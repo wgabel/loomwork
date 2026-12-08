@@ -17,3 +17,5 @@ Read docs/architecture.md and docs/roadmap.md before changing features.
 - Every operation belongs to the application command/query boundary, never to a renderer, DOM handler or CLI parser. All future actions must be callable without a GUI; expose them through CLI and transport adapters with equivalent validation.
 - All presentation implementations must consume shared domain/application contracts. Keep stable IDs, selection and containment across projections. View changes must morph geometry rather than replace entities or re-fetch data. Respect reduced motion; measure transition performance on 10k+ nodes.
 - Never confuse a person record with an authenticated user identity. The local prototype API is not production-ready or authenticated.
+
+- Node inspector actions must be discovered from shared application/domain contracts; reuse one inspector and common controls across node kinds. Never duplicate containment rules in presentation code. All mutations must use the same revisioned API as CLI; keep view-specific state out of the domain.

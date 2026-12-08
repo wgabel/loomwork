@@ -41,3 +41,5 @@ npm run benchmark:browser
 ```
 
 The browser benchmark launches an isolated temporary local workspace and measures four 10,513-node transitions in Chromium, then verifies CLI-to-browser synchronization. It reports frame interval p95 and CPU update/draw p95 separately. CI installs browser tooling only for the browser job.
+
+Select a node to open the right-side inspector. Save its name, move it to a valid parent, or add an allowed child. Changes use the shared command API and are persisted. The large demo datasets are read-only. Close the inspector to gain canvas space; selecting a node opens it again.

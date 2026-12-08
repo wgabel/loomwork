@@ -8,6 +8,9 @@ import {SpatialIndex} from './canvas/spatial.js';
 import {Camera} from './canvas/camera.js';
 import {CanvasRenderer,visibleNode} from './canvas/renderer.js';
 import {bindCanvas} from './canvas/interaction.js';
+import {describeEntity} from './application/entity-inspector.js';
+import {Inspector} from './presentation/inspector.js';
+import {button} from './presentation/dom.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas);
@@ -59,7 +62,28 @@ function changeView(){
   };
   transition=requestAnimationFrame(animate);
 }
-const button=(text,action,className='')=>{const el=document.createElement('button');el.type='button';el.textContent=text;el.className=className;el.addEventListener('click',action);return el;};
+const inspector=new Inspector(byId('details'),{
+  execute:executeCommand,focus,toggle,
+  collapsed:id=>workspace.isCollapsed(id),
+  name:id=>workspace.organization.get(id).name,
+  select:id=>scene.byId.has(id)?select(id):reveal(id),
+  refresh:()=>{updatePanels();refreshShared();}
+});
+function openInspector(){byId('inspector-panel').hidden=false;}
+byId('close-inspector').addEventListener('click',()=>{byId('inspector-panel').hidden=true;});
+async function executeCommand(command,expectedRevision){
+  if(byId('dataset').value!=='shared'||revision===null)throw new Error('Choose Local workspace to edit');
+  const token=loading,selected=workspace.selectedId;
+  const snapshot=await client.execute(command,expectedRevision);
+  if(token!==loading||byId('dataset').value!=='shared')return;
+  if(snapshot.revision<revision)return;
+  workspace.replaceOrganization(new Organization(snapshot.records));revision=snapshot.revision;
+  if(command.type==='add'&&workspace.selectedId===selected&&selected===command.parentId){
+    if(workspace.isCollapsed(selected))workspace.toggle(selected);
+    workspace.select(command.id);
+  }
+  updateSearch();rebuild({refit:false});
+}
 function invalidate() {
   if (frame||transition) return;
   frame=requestAnimationFrame(()=>{
@@ -72,10 +96,10 @@ function rebuild({refit=true}={}) {
   if (refit) {Object.assign(camera,fitCamera(scene,view()));invalidate();} else invalidate();
   updatePanels();
 }
-function select(id) { if(workspace?.select(id)){updatePanels();invalidate();} }
-function focus(id) { if(workspace?.focus(id)) rebuild(); }
-function reveal(id) { if(workspace.reveal(id)) {rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}} }
-function toggle(id) { if(workspace.toggle(id)) rebuild(); }
+function select(id) { if(workspace?.select(id)){openInspector();updatePanels();invalidate();} }
+function focus(id) { if(workspace?.focus(id)){openInspector();rebuild();} }
+function reveal(id) { if(workspace.reveal(id)) {openInspector();rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}} }
+function toggle(id) { if(workspace.toggle(id)){inspector.reset();rebuild();} }
 function updatePanels() {
   const org=workspace.organization;
   const node=org.get(workspace.selectedId);
@@ -83,15 +107,7 @@ function updatePanels() {
   byId('counts').textContent=scene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
   const crumbs=org.pathTo(workspace.focusId).map((item,i)=>{const b=button('› '+item.name,()=>focus(item.id),'nav-item'+(item.id===workspace.focusId?' current':''));b.style.paddingLeft=(8+i*12)+'px';return b;});
   byId('breadcrumbs').replaceChildren(...crumbs);
-  const heading=document.createElement('h2');heading.textContent=node.name;
-  const subtitle=document.createElement('p');subtitle.textContent=node.kind+' · '+org.childrenOf(node.id).length+' direct children';
-  const actions=document.createElement('div');actions.className='actions';
-  if(node.kind!=='person') actions.append(button('Focus',()=>focus(node.id)));
-  if(org.childrenOf(node.id).length) actions.append(button(workspace.isCollapsed(node.id)?'Expand':'Collapse',()=>toggle(node.id)));
-  const children=document.createElement('div');children.className='children';
-  for(const id of org.childrenOf(node.id).slice(0,100)) children.append(button(org.get(id).name,()=>scene.byId.has(id)?select(id):reveal(id),'nav-item'));
-  if(org.childrenOf(node.id).length>100){const p=document.createElement('p');p.textContent='Use search for remaining children.';children.append(p);}
-  byId('details').replaceChildren(heading,subtitle,actions,children);
+  inspector.render(describeEntity(org,node.id),{writable:revision!==null&&byId('dataset').value==='shared',revision});
 }
 function updateSearch() {
   if(!workspace)return;
@@ -105,7 +121,7 @@ function updateSearch() {
 }
 async function loadDemo() {
   const token=++loading,mode=byId('dataset').value;
-  revision=null;
+  inspector.reset();openInspector();revision=null;
   let org;
   if(mode==='shared'){
     try {
@@ -128,11 +144,11 @@ async function loadDemo() {
   byId('search').value='';updateSearch();rebuild();
 }
 async function refreshShared(){
-  if(byId('dataset').value!=='shared'||revision===null||transition)return;
+  if(byId('dataset').value!=='shared'||revision===null||transition||inspector.busy)return;
   const token=loading;
   try {
     const snapshot=await client.snapshot();
-    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition)return;
+    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||inspector.busy)return;
     workspace.replaceOrganization(new Organization(snapshot.records));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent='Local workspace · synced with CLI';

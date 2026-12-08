@@ -33,3 +33,19 @@ canvas.dragging { cursor: grabbing; }
 .canvas-hint { bottom: 16px; left: 16px; font-size: 11px; color: var(--muted); pointer-events: none; }
 @media (max-width: 740px) { .sidebar { flex-basis: 185px; width: 185px; padding: 10px; } .canvas-hint { display: none; } .topbar { padding: 8px; } .tools { gap: 4px; } .canvas-heading { top: 7px; left: 7px; } }
 @media (max-width: 460px) { .workspace { flex-direction: column-reverse; } .sidebar { width: 100%; flex: 0 0 36%; border-right: 0; border-top: 1px solid var(--border); } .canvas-controls { bottom: 7px; right: 7px; } }
+
+.inspector-panel { width: 300px; flex: 0 0 300px; overflow: auto; padding: 16px; border-left: 1px solid var(--border); background: #171e29; }
+.inspector-panel[hidden] { display: none; }
+.inspector-title { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; font-weight: 700; text-transform: uppercase; margin-bottom: 20px; }
+.inspector-title button { font-size: 18px; padding: 2px 9px; }
+.inspector-properties,.inspector-actions,.inspector-form { display: grid; gap: 10px; }
+.inspector-field { display: grid; gap: 5px; min-width: 0; color: var(--muted); font-size: 12px; }
+.inspector-field input,.inspector-field select { min-width: 0; width: 100%; font-size: 13px; }
+.inspector-form button { justify-self: start; }
+.entity-id { overflow-wrap: anywhere; color: #cbd5e1; }
+#details .entity-kind { margin: 0; color: #cbd5e1; }
+#details h3 { font-size: 13px; margin: 15px 0 0; }
+.inspector-actions { border-top: 1px solid var(--border); margin-top: 20px; }
+.inspector-status:not(:empty) { padding: 8px; border-radius: 6px; background: #202a39; overflow-wrap: anywhere; }
+@media(max-width: 950px) { .inspector-panel { width: 250px; flex-basis: 250px; padding: 12px; } .sidebar { flex-basis: 175px; width: 175px; } }
+@media(max-width: 700px) { .workspace { position: relative; flex-direction: row; } .sidebar { width: 145px; flex-basis: 145px; border-top: 0; } .inspector-panel { position: absolute; right: 0; top: 0; bottom: 0; width: min(300px,85vw); z-index: 3; box-shadow: -10px 0 25px #0005; } }

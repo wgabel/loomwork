@@ -42,6 +42,16 @@ try{
  await page.fill('#search','Browser sync check');
  await page.waitForFunction(()=>document.querySelector('#results').textContent.includes('Browser sync check'));
  await page.locator('#results button').first().click();assert.equal(await page.locator('#details h2').textContent(),'Browser sync check');
+ await page.locator('#details input[name="entity-name"]').fill('Renamed in browser');
+ await page.getByRole('button',{name:'Save name',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Renamed in browser');
+ await page.click('#root');
+ await page.locator('#details input[name="child-name"]').fill('Browser department');
+ await page.getByRole('button',{name:'Add department',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Browser department');
+ const snapshot=await (await page.request.get(url+'/api/organization')).json();
+ assert.ok(snapshot.records.some(n=>n.id==='browser-sync'&&n.name==='Renamed in browser'));
+ assert.ok(snapshot.records.some(n=>n.kind==='department'&&n.name==='Browser department'));
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{

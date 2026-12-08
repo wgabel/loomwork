@@ -3,6 +3,10 @@
 
 const allowedParent = Object.freeze({company: null, department: 'company', team: 'department', person: 'team'});
 
+/** Containment metadata for command discovery and validation. */
+export function parentKind(kind){return allowedParent[kind];}
+export function childKinds(kind){return Object.keys(allowedParent).filter(child=>allowedParent[child]===kind);}
+
 /** Validated normalized read model. IDs are opaque and unique; input order defines sibling order. */
 export class Organization {
   #nodes = new Map();

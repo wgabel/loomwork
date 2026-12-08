@@ -18,8 +18,6 @@
       <div id="results" class="results" aria-label="Search results"></div><p id="connection" class="muted" role="status"></p>
       <div class="section-title">Navigation</div>
       <nav id="breadcrumbs" aria-label="Organization hierarchy"></nav>
-      <div class="section-title">Selection</div>
-      <section id="details" aria-live="polite"></section>
     </aside>
     <section class="canvas-shell" aria-label="Organization map">
       <canvas id="canvas" tabindex="0" aria-label="Organization canvas. Drag to pan, wheel to zoom, double click to focus. Use search and selection controls for keyboard navigation."></canvas>
@@ -27,6 +25,10 @@
       <div class="canvas-controls" aria-label="Canvas controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit</button></div>
       <div class="canvas-hint">Drag to pan · Scroll to zoom · Double-click to focus</div>
     </section>
+    <aside id="inspector-panel" class="inspector-panel" aria-label="Node inspector">
+      <div class="inspector-title"><span>Properties</span><button id="close-inspector" aria-label="Close properties">×</button></div>
+      <section id="details"></section>
+    </aside>
   </main>
   <script type="module" src="./src/main.js"></script>
 </body>
