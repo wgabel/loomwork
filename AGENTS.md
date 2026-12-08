@@ -20,6 +20,8 @@ Read docs/architecture.md and docs/roadmap.md before changing features.
 
 - Node inspector actions must be discovered from shared application/domain contracts; reuse one inspector and common controls across node kinds. Never duplicate containment rules in presentation code. All mutations must use the same revisioned API as CLI; keep view-specific state out of the domain.
 
+- Expansion, collapse and view changes share the projection transition engine. Preserve stable IDs, animate entering/exiting geometry, respect reduced motion, and avoid rebuilding spatial indexes each frame.
+
 ## Mandatory UI/UX workflow
 
 For any UI, canvas, motion, accessibility or interaction task, read .agents/skills/loomwork-design/SKILL.md and docs/design/DESIGN.md before changes. Follow its routing to relevant local skills, and read the appropriate design documents. These project-authored adapters are pinned to reviewed upstream references in docs/design/skill-sources.json; no external scripts or automatic upstream updates. Explicit user requirements and architecture contracts take precedence.

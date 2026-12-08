@@ -17,3 +17,27 @@ test('prepared morph agrees with reference and retains buffers at 10k nodes',()=
  assert.equal(start.byId.get('p-0').x,m.scene.byId.get('p-0').x);
  assert.deepEqual(reverse.sample(1).nodes,a.nodes);
 });
+
+for(const view of ['radial','folder'])test(view+' branch morph retains exits, anchors entries, and can reverse',()=>{
+ const w=new Workspace(createDemo(2,2,2));
+ const closed=project(w,view);w.toggle('d-0-t-0');const open=project(w,view);
+ const expansion=new SceneMorph(closed,open),start=expansion.sample(0);
+ const parent=closed.byId.get('d-0-t-0'),person=start.byId.get('p-0');
+ assert.equal(person.x,parent.x);assert.equal(person.y,parent.y);assert.equal(person.radius,0);assert.equal(person.opacity,0);
+ const mid=expansion.sample(.5);assert.equal(mid.byId.get('p-0').opacity,.5);
+ const before={...mid.byId.get('p-0')};
+ const reverse=new SceneMorph(mid,closed);const reversed=reverse.sample(0).byId.get('p-0');
+ assert.equal(reversed.x,before.x);assert.equal(reversed.y,before.y);assert.equal(reversed.opacity,before.opacity);
+ assert.equal(reverse.sample(.5).byId.get('p-0').opacity,.25);
+ assert.equal(reverse.sample(1),closed);assert.equal(expansion.sample(1),open);
+ const collapse=new SceneMorph(open,closed);
+ assert.equal(collapse.sample(.75).byId.get('p-0').opacity,.25);
+ assert.equal(collapse.sample(1).byId.has('p-0'),false);
+});
+test('bulk expansion and collapse preserve all 10k node identities until settled',()=>{
+ const w=new Workspace(createDemo(16,16,40)),closed=project(w,'radial');
+ w.expandAll();const open=project(w,'radial');
+ const m=new SceneMorph(open,closed);
+ assert.equal(m.sample(.5).nodes.length,10513);
+ assert.equal(m.sample(1).nodes.length,closed.nodes.length);
+});
