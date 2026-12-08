@@ -37,3 +37,7 @@ The shell uses a 54 px desktop header, 244 px navigation and 320 px inspector; b
 ## Multi-company implementation
 
 Overview renders the primary tree at its existing origin and external roots in a separated right-hand band with smaller gold roots, dashed outlines, type labels and dashed collaboration edges. External roots are first-class entities, not children of the primary company. Organization navigation and inspector actions expose create/link/unlink; folder mode lists independent root rows. Optional external-company demo shows the pattern without modifying existing stored workspaces. Cluster placement is deterministic but not yet manually rearrangeable.
+
+## Work management
+
+Keep work contextual: an expandable Work section in the shared inspector lists owned projects and assigned work; project owners can inspect all their project items. The primary root offers workspace-wide projects. Work item details expose explicit status text, project and assignee path, blocked state and predecessor controls. Use batched rows and lazily materialized task editors, bounded search for assignees/dependencies, existing form and status patterns. A switchable Work overlay adds open counts to existing graph labels without changing layout or entity identity. Task-centric projections and dependency visualization will be separate slices.

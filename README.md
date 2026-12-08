@@ -53,3 +53,7 @@ The Pages build selects a browser-local workspace adapter using the same domain 
 ### External companies
 
 Select the primary company and use **Add external company** in the inspector, then add departments/teams/people to the new root and link it to an internal company, department or team. Overview shows all roots; Focus isolates one subtree. Choose External companies (demo) in workspace settings for a read-only example. CLI: `npm run cli -- add --kind company --organization-type vendor --name "Supplier"`, `npm run cli -- link --external EXTERNAL_ID --internal d-0-t-0`, `npm run cli -- unlink --id LINK_ID`. Existing saved workspaces are migrated on read without changing entity IDs.
+
+### Work management
+
+Open the Work section in an organization inspector. Create a project on a company, department or team. Select a team/person (internal or external), then create an assigned work item in a project. Expand a work item to edit its title, status, assignee and dependencies. The Work toggle adds open-assignment counts to graph labels. CLI examples: `npm run cli -- project-add --title "Migration" --owner d-0`, `npm run cli -- work-add --title "Review API" --project PROJECT_ID --assignee d-0-t-0`, `npm run cli -- work-update --id ITEM_ID --status in-progress`, `npm run cli -- dependency-add --id ITEM_ID --dependency PREDECESSOR_ID`. See --help for more.

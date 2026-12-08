@@ -84,7 +84,25 @@ try{
  await page.locator('#details select[name="collaboration-target"]').selectOption('d-0-t-0');
  await page.getByRole('button',{name:'Link to internal team',exact:true}).click();
  await page.getByRole('button',{name:'Remove link',exact:true}).waitFor();
+ // Create a project and assign a task through the same contextual inspector.
+ await page.click('#root');
+ await page.locator('#details .work-section>summary').click();
+ await page.locator('#details input[name="project-title"]').fill('Browser project');
+ await page.getByRole('button',{name:'Create project',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#details .work-section').textContent.includes('Browser project'));
+ await page.fill('#search','Renamed in browser');
+ await page.locator('#results button').first().click();
+ await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Renamed in browser');
+ await page.locator('#details input[name="work-title"]').fill('Browser task');
+ await page.getByRole('button',{name:'Create work item',exact:true}).click();
+ const taskRow=page.locator('#details .work-row').filter({hasText:'Browser task'});
+ await taskRow.locator('summary').click();
+ await taskRow.locator('select[name="work-status"]').selectOption('in-progress');
+ await taskRow.getByRole('button',{name:'Save work item',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#details .work-section').textContent.includes('Browser task · In progress'));
  const snapshot=await (await page.request.get(url+'/api/organization')).json();
+ assert.ok(snapshot.work.projects.some(p=>p.title==='Browser project'));
+ assert.ok(snapshot.work.items.some(i=>i.title==='Browser task'&&i.assigneeId==='browser-sync'&&i.status==='in-progress'));
  const vendor=snapshot.records.find(n=>n.name==='External browser vendor');
  assert.equal(vendor.parentId,null);assert.equal(vendor.organizationType,'vendor');
  assert.ok(snapshot.relationships.some(l=>l.externalId===vendor.id&&l.internalId==='d-0-t-0'));

@@ -14,9 +14,9 @@ const port=Number(process.env.PORT??4173);
 let organization,revision;
 if(existsSync(file)){
   const saved=JSON.parse(readFileSync(file,'utf8'));
-  organization=new Organization(saved.records,saved.relationships??[]);revision=saved.revision;
+  organization=new Organization(saved.records,saved.relationships??[],saved.work??{});revision=saved.revision;
 }else{organization=createDemo(2,2,3);revision=0;}
-function snapshot(org=organization,rev=revision){return {revision:rev,records:Array.from(org.values()),relationships:org.relationships};}
+function snapshot(org=organization,rev=revision){return {revision:rev,records:Array.from(org.values()),relationships:org.relationships,work:org.work.snapshot()};}
 function persist(next,rev){
   mkdirSync(dirname(file),{recursive:true});
   writeFileSync(file+'.tmp',JSON.stringify(snapshot(next,rev),null,2)+'\n',{mode:0o600});

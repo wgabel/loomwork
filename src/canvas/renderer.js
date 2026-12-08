@@ -19,7 +19,7 @@ export class CanvasRenderer {
     this.#canvas.width=Math.max(1,Math.round(this.#width*this.#dpr));
     this.#canvas.height=Math.max(1,Math.round(this.#height*this.#dpr));
   }
-  draw(scene,index,camera,selectedId) {
+  draw(scene,index,camera,selectedId,{showWork=false}={}) {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
     c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
     c.fillStyle=theme.background; c.fillRect(0,0,this.#width,this.#height);
@@ -91,13 +91,13 @@ export class CanvasRenderer {
       }
       if (table>0.5&&p.y>=-20&&p.y<=this.#height+20&&(scale>=0.35||n.id===selectedId)) {
         c.font=theme.font;c.fillStyle=theme.label;c.textAlign=table>0.5?'left':'center';
-        c.fillText(n.name,p.x+(r+7)*table,p.y+(r+5)*(1-table)-6*table,table>0.5?300:160);
+        c.fillText(n.name+(showWork&&n.openWork?' · '+n.openWork+' open':''),p.x+(r+7)*table,p.y+(r+5)*(1-table)-6*table,table>0.5?300:160);
       }
     }
     c.globalAlpha=1;
     if(table<=0.5){
       c.font=theme.font;c.textAlign='center';c.textBaseline='top';
-      const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height);
+      const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height,showWork);
       for(const label of packLabels(candidates,this.#width,this.#height,name=>c.measureText(name).width)){
         c.globalAlpha=opacity(label.node);c.fillStyle=theme.background;
         c.fillRect(label.box.left,label.box.top,label.box.right-label.box.left,label.box.bottom-label.box.top);

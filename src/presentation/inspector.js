@@ -1,4 +1,5 @@
 import {element,button,field} from './dom.js';
+import {renderWorkSection} from './work-section.js';
 
 /** One inspector for every entity type. Receives data and commands through ports. */
 export class Inspector {
@@ -12,6 +13,7 @@ export class Inspector {
     const {node,parent,candidates,actions,children,canAddExternal,externalTypes,linkCandidates,links}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length]);
     if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';return;}
+    const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open);
     this.#toggleButton=null;
     this.#key=key;this.#dirty=false;this.#pending=false;
     const heading=element('h2',node.name);
@@ -108,6 +110,7 @@ export class Inspector {
     for(const childId of children.slice(0,100))childList.append(button(this.#callbacks.name(childId),()=>this.#callbacks.select(childId),'nav-item'));
     if(children.length>100)childList.append(element('p','Use search for remaining children.'));
     if(!writable)status.textContent='Read-only demo. Choose Local workspace to edit.';
-    this.#root.replaceChildren(header,props,actionBlock,status,...(writable?[reset]:[]),childList,...(links.length||linkCandidates.length?[collaboration]:[]),advanced);
+    const workSection=renderWorkSection(model.work,{writable,controls,draftChecks,updateDirty,run});workSection.open=workWasOpen;
+    this.#root.replaceChildren(header,props,actionBlock,status,workSection,...(writable?[reset]:[]),childList,...(links.length||linkCandidates.length?[collaboration]:[]),advanced);
   }
 }

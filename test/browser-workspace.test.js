@@ -7,6 +7,10 @@ test('static workspace shares command validation and persists across instances',
  const next=await a.execute({type:'add',id:'local-person',kind:'person',name:'Local person',parentId:'d-0-t-0'},initial.revision);
  assert.equal(next.revision,1);
  assert.deepEqual(await new BrowserWorkspace(storage).snapshot(),next);
- await assert.rejects(a.execute({type:'move',id:'local-person',parentId:'company'},1));
+ const project=await a.execute({type:'project-add',id:'project',title:'Browser project',ownerId:'company'},1);
+ const task=await a.execute({type:'work-add',id:'item',title:'Browser task',projectId:'project',assigneeId:'local-person'},project.revision);
+ assert.deepEqual(await new BrowserWorkspace(storage).snapshot(),task);
+ assert.equal(task.work.items[0].assigneeId,'local-person');
+ await assert.rejects(a.execute({type:'move',id:'local-person',parentId:'company'},3));
  await assert.rejects(a.execute({type:'rename',id:'local-person',name:'Changed'},0),/Revision conflict/);
 });

@@ -19,7 +19,9 @@ function edge(from,to) {return {from,to,minX:Math.min(from.x,to.x),minY:Math.min
 const registry=Object.freeze({radial:buildScene,folder:folderProjection});
 export function project(workspace,view) {
   if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
-  return registry[view](workspace);
+  const scene=registry[view](workspace);
+  for(const node of scene.nodes){const count=workspace.organization.work.openCount(node.id);if(count)node.openWork=count;}
+  return scene;
 }
 const lerp=(a,b,t)=>a+(b-a)*t;
 export const ease=t=>t*t*(3-2*t);

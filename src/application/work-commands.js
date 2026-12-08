@@ -1,0 +1,26 @@
+/** Work commands operate on snapshots; Organization revalidates the aggregate before persistence. */
+export const workCommandTypes=Object.freeze(['project-add','project-update','work-add','work-update','dependency-add','dependency-remove']);
+export function applyWorkCommand(organization,command){
+  const {projects,items}=organization.work.snapshot(),id=command.id;
+  const project=organization.work.project(id),item=organization.work.item(id);
+  const replace=(records,next)=>{records[records.findIndex(r=>r.id===id)]=next;};
+  switch(command.type){
+    case 'project-add':
+      projects.push({id,title:command.title,ownerId:command.ownerId});break;
+    case 'project-update':
+      if(!project)throw new Error('Unknown project');
+      replace(projects,{...project,...(command.title!==undefined?{title:command.title}:{}),...(command.ownerId!==undefined?{ownerId:command.ownerId}:{})});break;
+    case 'work-add':
+      items.push({id,title:command.title,projectId:command.projectId,assigneeId:command.assigneeId,status:command.status??'todo',dependsOn:[]});break;
+    case 'work-update':
+      if(!item)throw new Error('Unknown work item');
+      replace(items,{...item,...(command.title!==undefined?{title:command.title}:{}),...(command.status!==undefined?{status:command.status}:{}),...(command.assigneeId!==undefined?{assigneeId:command.assigneeId}:{})});break;
+    case 'dependency-add':
+    case 'dependency-remove':
+      if(!item)throw new Error('Unknown work item');
+      if(command.type==='dependency-remove'&&!item.dependsOn.includes(command.dependencyId))throw new Error('Unknown dependency');
+      replace(items,{...item,dependsOn:command.type==='dependency-add'?[...item.dependsOn,command.dependencyId]:item.dependsOn.filter(dep=>dep!==command.dependencyId)});break;
+    default:throw new Error('Unknown work command');
+  }
+  return {projects,items};
+}
