@@ -29,3 +29,7 @@ Render a forest of separate organization clusters, distinct internal and externa
 ## Design references
 
 Use Linear for compact operational clarity, Figma for canvas/inspector hierarchy and Miro for spatial navigation as qualitative benchmarks, not visual templates. See design-tokens.md, motion-system.md, interaction-patterns.md, canvas-ux.md and accessibility.md. Pin third-party references in skill-sources.json; no runtime dependency.
+
+## First implementation slice
+
+The shell uses a 54 px desktop header, 244 px navigation and 320 px inspector; both can be hidden. At 900 px and below, panels overlay rather than resize the canvas, and are mutually exclusive. On phones the inspector is a bottom sheet and navigation occupies the workspace. The dataset selector is in workspace settings. Native confirmations protect unsaved edits; closing a panel keeps its draft. No full canvas interaction rewrite is part of this slice. CI captures desktop and phone screenshots and checks responsive geometry, Escape focus restoration, CLI sync and draft protection; physical-device verification remains separate.

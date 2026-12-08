@@ -23,3 +23,5 @@ Type: system-ui sans, 13–14 px default controls, 14 px reading, 12 px suppleme
 Spacing: 4, 8, 12, 16, 24, 32 px. Control radius 6 px, popover radius 10 px; avoid rounded boxes around every group. Controls target 32–36 px on desktop, 44 px preferred for touch. Focus outline 2 px with clear contrast and no clipping. Use consistent SVG icon weight; pair unfamiliar icons with names.
 
 Canvas entity type colors and semantic status colors are separate systems. Never reuse a branch color to mean error or permission. Selection adds outline and accessible state, not just hue.
+
+The first shell implementation centralizes these semantic values in src/styles.css. CanvasRenderer consumes them via src/presentation/theme.js at startup. Entity branch palettes remain in projection modules for a later semantic palette review. No external fonts or UI framework added.

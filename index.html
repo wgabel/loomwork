@@ -7,27 +7,48 @@
   <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body>
+  <a class="skip-link" href="#canvas">Skip to canvas</a>
   <header class="topbar">
-    <div class="brand"><span class="mark">L</span><strong>Loomwork</strong><span class="muted">/ Organization</span></div>
-    <div class="tools"><label for="dataset">Demo</label><select id="dataset"><option value="shared">Local workspace</option><option value="small">1k people (demo)</option><option value="large">10k people</option></select><label for="view">View</label><select id="view"><option value="radial">Radial tree</option><option value="folder">Folder table</option></select><button id="root">Company</button><button id="expand-all">Expand all</button><button id="collapse-all">Collapse teams</button></div>
+    <div class="brand">
+      <button id="toggle-navigation" class="icon-button quiet" aria-label="Toggle navigation" aria-controls="navigation-panel" aria-expanded="true" title="Navigation">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+      </button>
+      <span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M7 5v9a3 3 0 0 0 3 3h7M12 5v6h6"/></svg></span>
+      <h1>Loomwork</h1><span class="brand-context">Organization</span>
+    </div>
+    <div class="view-tools">
+      <label class="sr-only" for="view">Visualization</label>
+      <select id="view" aria-label="Visualization"><option value="radial">Radial tree</option><option value="folder">Folder table</option></select>
+      <button id="root" class="quiet" title="Return to company overview"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 10 9-7 9 7M5 9v11h14V9M10 20v-6h4v6"/></svg><span class="wide-label">Overview</span></button>
+    </div>
+    <div class="header-end">
+      <details id="workspace-menu" class="workspace-menu">
+        <summary class="icon-button quiet" aria-label="Workspace settings" title="Workspace settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary>
+        <div class="menu-content"><h2>Workspace data</h2><label for="dataset">Dataset</label><select id="dataset"><option value="shared">Local workspace</option><option value="small">1k people (demo)</option><option value="large">10k people (demo)</option></select><p class="muted">Synthetic datasets are read-only.</p></div>
+      </details>
+      <button id="toggle-inspector" class="icon-button quiet" aria-label="Toggle inspector" aria-controls="inspector-panel" aria-expanded="true" title="Inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
+    </div>
   </header>
   <main class="workspace">
-    <aside class="sidebar">
-      <label for="search">Find anything</label>
-      <input id="search" type="search" placeholder="Department, team, person…" autocomplete="off">
-      <div id="results" class="results" aria-label="Search results"></div><p id="connection" class="muted" role="status"></p>
-      <div class="section-title">Navigation</div>
+    <aside id="navigation-panel" class="sidebar" aria-label="Navigation">
+      <div class="panel-header"><h2>Workspace</h2><button id="close-navigation" class="icon-button quiet" aria-label="Close navigation" title="Close navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+      <label class="sr-only" for="search">Find anything</label>
+      <div class="search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="search" type="search" placeholder="Find a team or person…" autocomplete="off"></div>
+      <div id="results" class="results" aria-label="Search results"></div>
+      <h3 class="section-title">Current location</h3>
       <nav id="breadcrumbs" aria-label="Organization hierarchy"></nav>
+      <footer class="workspace-status"><span class="status-dot" aria-hidden="true"></span><p id="connection" class="muted" role="status"></p></footer>
     </aside>
     <section class="canvas-shell" aria-label="Organization map">
       <canvas id="canvas" tabindex="0" aria-label="Organization canvas. Drag to pan, wheel to zoom, double click to focus. Use search and selection controls for keyboard navigation."></canvas>
       <div class="canvas-heading"><strong id="scope">Company</strong><span id="counts" class="muted"></span></div>
-      <div class="canvas-controls" aria-label="Canvas controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit</button></div>
+      <div class="branch-controls" aria-label="Hierarchy controls"><button id="expand-all" class="quiet">Expand all</button><button id="collapse-all" class="quiet">Collapse teams</button></div>
+      <div class="canvas-controls" aria-label="Canvas controls"><button id="zoom-out" class="icon-button quiet" aria-label="Zoom out">−</button><output id="zoom">100%</output><button id="zoom-in" class="icon-button quiet" aria-label="Zoom in">+</button><span class="toolbar-separator" aria-hidden="true"></span><button id="fit" class="quiet">Fit</button></div>
       <div class="canvas-hint">Drag to pan · Scroll to zoom · Double-click to focus</div>
     </section>
     <aside id="inspector-panel" class="inspector-panel" aria-label="Node inspector">
-      <div class="inspector-title"><span>Properties</span><button id="close-inspector" aria-label="Close properties">×</button></div>
-      <section id="details"></section>
+      <div class="panel-header"><h2>Inspector</h2><button id="close-inspector" class="icon-button quiet" aria-label="Close properties" title="Close properties"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+      <section id="details" aria-label="Selected entity"></section>
     </aside>
   </main>
   <script type="module" src="./src/main.js"></script>

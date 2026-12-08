@@ -12,15 +12,19 @@ import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {Inspector} from './presentation/inspector.js';
 import {button} from './presentation/dom.js';
+import {WorkspacePanels} from './presentation/panels.js';
+import {readCanvasTheme} from './presentation/theme.js';
 
 const byId=id=>document.getElementById(id);
-const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas);
+const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 let workspace,scene,index,frame=0,width=1,height=1,transition=0,revision=null,loading=0;
 const staticHosting=document.documentElement.dataset.hosting==='static';
 const client=staticHosting?new BrowserWorkspace(localStorage):new OrganizationClient();
 const connectionLabel=staticHosting?'Browser-local demo · not shared with CLI':'Local workspace · synced with CLI';
 if(staticHosting)byId('dataset').querySelector('[value="shared"]').textContent='Editable browser demo';
 const view=()=>byId('view').value;
+let activeDataset=byId('dataset').value;
+const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
 function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}canvas.dataset.transition='idle';}
 function drawNow(){
   if(!scene)return;
@@ -79,8 +83,8 @@ const inspector=new Inspector(byId('details'),{
   select:id=>scene.byId.has(id)?select(id):reveal(id),
   refresh:()=>{updatePanels();refreshShared();}
 });
-function openInspector(){byId('inspector-panel').hidden=false;}
-byId('close-inspector').addEventListener('click',()=>{byId('inspector-panel').hidden=true;});
+function openInspector(){panels.open('inspector');}
+function canChangeSelection(id){return !workspace||id===workspace.selectedId||inspector.canLeave();}
 async function executeCommand(command,expectedRevision){
   if(byId('dataset').value!=='shared'||revision===null)throw new Error('Choose Local workspace to edit');
   const token=loading,selected=workspace.selectedId;
@@ -92,7 +96,7 @@ async function executeCommand(command,expectedRevision){
     if(workspace.isCollapsed(selected))workspace.toggle(selected);
     workspace.select(command.id);
   }
-  updateSearch();rebuild({refit:false});
+  updateSearch();rebuild({refit:false});inspector.announce('Changes saved','success');
 }
 function invalidate() {
   if (frame||transition) return;
@@ -106,16 +110,16 @@ function rebuild({refit=true}={}) {
   if (refit) {Object.assign(camera,fitCamera(scene,view()));invalidate();} else invalidate();
   updatePanels();
 }
-function select(id) { if(workspace?.select(id)){openInspector();updatePanels();invalidate();} }
-function focus(id) { if(workspace?.focus(id)){openInspector();rebuild();} }
-function reveal(id) { if(workspace.reveal(id)) {openInspector();rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}} }
+function select(id) { if(!canChangeSelection(id))return false;if(workspace?.select(id)){openInspector();updatePanels();invalidate();return true;}return false; }
+function focus(id) { if(!canChangeSelection(id))return false;if(workspace?.focus(id)){openInspector();rebuild();return true;}return false; }
+function reveal(id) { if(!canChangeSelection(id))return false;if(workspace?.reveal(id)) {openInspector();rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}return true;}return false; }
 function toggle(id) { if(workspace.toggle(id))animateProjection('branch',id); }
 function updatePanels(targetScene=scene) {
   const org=workspace.organization;
   const node=org.get(workspace.selectedId);
   byId('scope').textContent=org.get(workspace.focusId).name;
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
-  const crumbs=org.pathTo(workspace.focusId).map((item,i)=>{const b=button('› '+item.name,()=>focus(item.id),'nav-item'+(item.id===workspace.focusId?' current':''));b.style.paddingLeft=(8+i*12)+'px';return b;});
+  const crumbs=org.pathTo(workspace.focusId).map((item,i)=>{const b=button('› '+item.name,()=>focus(item.id),'nav-item'+(item.id===workspace.focusId?' current':''));b.style.paddingLeft=(8+i*12)+'px';if(item.id===workspace.focusId)b.setAttribute('aria-current','location');return b;});
   byId('breadcrumbs').replaceChildren(...crumbs);
   inspector.render(describeEntity(org,node.id),{writable:revision!==null&&byId('dataset').value==='shared',revision});
 }
@@ -123,7 +127,7 @@ function updateSearch() {
   if(!workspace)return;
   const matches=workspace.search(byId('search').value);
   const items=matches.map(node=>{
-    const b=button(node.name,()=>{reveal(node.id);byId('search').value='';updateSearch();},'result');
+    const b=button(node.name,()=>{if(reveal(node.id)){byId('search').value='';updateSearch();}},'result');
     const small=document.createElement('small');small.textContent=node.kind+' · '+workspace.organization.pathTo(node.id).slice(0,-1).map(n=>n.name).join(' / ');b.append(small);return b;
   });
   if(!items.length&&byId('search').value.trim()){const message=document.createElement('p');message.className='muted';message.textContent='No matches';items.push(message);}
@@ -131,7 +135,7 @@ function updateSearch() {
 }
 async function loadDemo() {
   const token=++loading,mode=byId('dataset').value;
-  inspector.reset();openInspector();revision=null;
+  inspector.reset();if(!panels.compact)openInspector();revision=null;
   let org;
   if(mode==='shared'){
     try {
@@ -151,6 +155,7 @@ async function loadDemo() {
     byId('connection').textContent='Read-only synthetic demo';
   }
   if(token!==loading)return;
+  activeDataset=byId('dataset').value;
   workspace=new Workspace(org);
   byId('search').value='';updateSearch();rebuild();
 }
@@ -177,7 +182,10 @@ function hit(point) {
   return index.hit(p.x,p.y,3/camera.scale,n=>visibleNode(n,camera.scale));
 }
 bindCanvas(canvas,{camera,invalidate,pick:p=>{const n=hit(p);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
-byId('dataset').addEventListener('change',loadDemo);
+byId('dataset').addEventListener('change',()=>{
+  if(!inspector.canLeave()){byId('dataset').value=activeDataset;return;}
+  byId('workspace-menu').open=false;loadDemo();
+});
 byId('view').addEventListener('change',()=>animateProjection('view'));
 byId('search').addEventListener('input',updateSearch);
 byId('root').addEventListener('click',()=>{if(workspace)focus(workspace.organization.rootId);});

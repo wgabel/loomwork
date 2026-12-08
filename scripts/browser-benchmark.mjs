@@ -1,7 +1,7 @@
 import {chromium} from 'playwright';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,rm} from 'node:fs/promises';
+import {mkdtemp,rm,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir,cpus} from 'node:os';
 import assert from 'node:assert/strict';
@@ -22,7 +22,10 @@ try{
  page.on('requestfailed',request=>console.error('Request failed:',request.url(),request.failure()?.errorText));
  await page.goto(url);await page.locator('#counts').waitFor();
  await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
- await page.selectOption('#dataset','large');
+ const setDataset=async(value)=>{await page.locator('#workspace-menu summary').click();await page.selectOption('#dataset',value);};
+ const screenshotDir=process.env.LOOMWORK_SCREENSHOTS;
+ if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'desktop-overview.png')});}
+ await setDataset('large');
  const clickTransition=(selector)=>page.evaluate(selector=>new Promise((resolve,reject)=>{
   const canvas=document.querySelector('#canvas'),timer=setTimeout(()=>reject(new Error('Branch transition did not finish: '+selector)),5000);
   canvas.addEventListener('loomwork:transition',e=>{clearTimeout(timer);resolve(e.detail);},{once:true});
@@ -45,7 +48,7 @@ try{
  }
  const collapse=await clickTransition('#collapse-all');
  assert.equal(collapse.reason,'collapse-all');assert.equal(collapse.nodes,273);assert.ok(collapse.frames>1);metrics.push(collapse);
- await page.selectOption('#dataset','shared');
+ await setDataset('shared');
  await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')||document.querySelector('#connection').textContent.includes('Workspace unavailable'));
  assert.match(await page.locator('#connection').textContent(),/synced with CLI/);
  // A selected root can collapse and expand using its inspector without changing selection.
@@ -60,6 +63,13 @@ try{
  await page.fill('#search','Browser sync check');
  await page.waitForFunction(()=>document.querySelector('#results').textContent.includes('Browser sync check'));
  await page.locator('#results button').first().click();assert.equal(await page.locator('#details h2').textContent(),'Browser sync check');
+ await page.locator('#details input[name="entity-name"]').fill('Unsaved draft');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await page.click('#root');
+ assert.equal(await page.locator('#details h2').textContent(),'Browser sync check');
+ assert.equal(await page.locator('#details input[name="entity-name"]').inputValue(),'Unsaved draft');
+ await page.click('#close-inspector');await page.click('#toggle-inspector');
+ assert.equal(await page.locator('#details input[name="entity-name"]').inputValue(),'Unsaved draft');
  await page.locator('#details input[name="entity-name"]').fill('Renamed in browser');
  await page.getByRole('button',{name:'Save name',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Renamed in browser');
@@ -86,6 +96,27 @@ try{
  await staticPage.fill('#search','Static department');
  await staticPage.waitForFunction(()=>document.querySelector('#results').textContent.includes('Static department'));
  await staticPage.close();
+ const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true});
+ mobile.on('pageerror',e=>errors.push(e.message));
+ await mobile.goto(url+'/');await mobile.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
+ for(const width of [390,320]){
+  await mobile.setViewportSize({width,height:844});
+  assert.equal(await mobile.locator('#navigation-panel').isVisible(),false);
+  assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
+  assert.ok((await mobile.locator('#canvas').boundingBox()).width>=width-2);
+  assert.ok(await mobile.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-'+width+'.png')});
+  await mobile.click('#toggle-navigation');
+  assert.equal(await mobile.locator('#navigation-panel').isVisible(),true);
+  await mobile.click('#toggle-inspector');
+  assert.equal(await mobile.locator('#navigation-panel').isVisible(),false);
+  assert.equal(await mobile.locator('#inspector-panel').isVisible(),true);
+  if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-inspector-'+width+'.png')});
+  await mobile.keyboard.press('Escape');
+  assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
+  assert.equal(await mobile.locator('#toggle-inspector').evaluate(el=>el===document.activeElement),true);
+ }
+ await mobile.close();
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{

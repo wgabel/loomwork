@@ -2,10 +2,12 @@ import {element,button,field} from './dom.js';
 
 /** One inspector for every entity type. Receives data and commands through ports. */
 export class Inspector {
-  #root;#callbacks;#key=null;#dirty=false;#pending=false;#toggleButton=null;
+  #root;#callbacks;#key=null;#dirty=false;#pending=false;#toggleButton=null;#status=null;
   constructor(root,callbacks){this.#root=root;this.#callbacks=callbacks;}
   get busy(){return this.#dirty||this.#pending;}
-  reset(){this.#toggleButton=null;this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
+  announce(message,state=''){if(this.#status){this.#status.textContent=message;this.#status.dataset.state=state;}}
+  canLeave(){if(this.#pending){this.announce('Wait for the current save to finish.','error');return false;}return !this.#dirty||window.confirm('Discard unsaved changes to this entity?');}
+  reset(){this.#status=null;this.#toggleButton=null;this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
   render(model,{writable,revision}){
     const {node,parent,candidates,actions,children}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length]);
@@ -14,33 +16,36 @@ export class Inspector {
     this.#key=key;this.#dirty=false;this.#pending=false;
     const heading=element('h2',node.name);
     const subtitle=element('p',node.kind+' · '+children.length+' direct children');
-    const status=element('p','','inspector-status');status.setAttribute('role','status');
+    const status=element('p','','inspector-status');status.setAttribute('role','status');this.#status=status;
+    const header=element('div',undefined,'entity-heading');header.append(heading,subtitle);
     const controls=[],draftChecks=[];
     const updateDirty=()=>{this.#dirty=draftChecks.some(check=>check());};
     const form=element('form',undefined,'inspector-form');
     const name=element('input');name.name='entity-name';name.value=node.name;name.required=true;name.maxLength=200;name.disabled=!writable;
-    const save=button('Save name');save.type='submit';save.disabled=!writable;controls.push(name,save);
+    const save=button('Save name',null,'primary');save.type='submit';save.disabled=!writable;controls.push(name,save);
     form.append(field('Name',name),save);
-    draftChecks.push(()=>name.value!==node.name);name.addEventListener('input',updateDirty);
+    const nameDirty=()=>name.value!==node.name;draftChecks.push(nameDirty);name.addEventListener('input',updateDirty);
     const id=element('code',node.id,'entity-id');
     const kind=element('p',node.kind,'entity-kind');
     const props=element('div',undefined,'inspector-properties');
-    props.append(field('ID',id),field('Type',kind),form);
-    const run=async(command)=>{
+    props.append(element('h3','Properties'),form);
+    const advanced=element('details',undefined,'entity-advanced');advanced.append(element('summary','Entity details'),field('ID',id),field('Type',kind));
+    const run=async(command,ownDraft)=>{
       if(this.#pending||!writable)return;
+      if(draftChecks.some(check=>check!==ownDraft&&check())&&!window.confirm('Saving this action will discard other unsaved changes. Continue?'))return;
       this.#pending=true;
       for(const control of controls)control.disabled=true;
-      status.textContent='Saving…';
+      this.announce('Saving…');
       try{
         await this.#callbacks.execute(command,revision);
-        if(this.#key===key){this.#dirty=false;this.#pending=false;status.textContent='Saved';}
+        if(this.#key===key){this.#dirty=false;this.#pending=false;this.announce('Changes saved','success');}
       }catch(error){
-        if(this.#key===key){status.textContent=error.message;this.#pending=false;}
+        if(this.#key===key){this.announce(error.message,'error');this.#pending=false;}
       }finally{
         if(this.#key===key)for(const control of controls)control.disabled=false;
       }
     };
-    form.addEventListener('submit',e=>{e.preventDefault();if(name.value.trim()!==node.name)run({type:'rename',id:node.id,name:name.value.trim()});});
+    form.addEventListener('submit',e=>{e.preventDefault();if(name.value.trim()!==node.name)run({type:'rename',id:node.id,name:name.value.trim()},nameDirty);});
     if(parent){
       const moveForm=element('form',undefined,'inspector-form');
       const select=element('select');select.name='entity-parent';select.disabled=!writable;
@@ -48,8 +53,8 @@ export class Inspector {
       select.value=parent.id;
       const move=button('Move');move.type='submit';move.disabled=!writable;
       controls.push(select,move);moveForm.append(field('Parent',select),move);
-      moveForm.addEventListener('submit',e=>{e.preventDefault();if(select.value!==parent.id)run({type:'move',id:node.id,parentId:select.value});});
-      draftChecks.push(()=>select.value!==parent.id);select.addEventListener('change',updateDirty);
+      moveForm.addEventListener('submit',e=>{e.preventDefault();if(select.value!==parent.id)run({type:'move',id:node.id,parentId:select.value},parentDirty);});
+      const parentDirty=()=>select.value!==parent.id;draftChecks.push(parentDirty);select.addEventListener('change',updateDirty);
       props.append(moveForm);
     }
     const actionBlock=element('div',undefined,'inspector-actions');
@@ -59,20 +64,20 @@ export class Inspector {
       const input=element('input');input.name='child-name';input.required=true;input.maxLength=200;input.placeholder='New '+action.kind+' name';input.disabled=!writable;
       const add=button('Add '+action.kind);add.type='submit';add.disabled=!writable;controls.push(input,add);
       addForm.append(field('New '+action.kind,input),add);
-      draftChecks.push(()=>Boolean(input.value));input.addEventListener('input',updateDirty);
-      addForm.addEventListener('submit',e=>{e.preventDefault();if(input.value.trim())run({...action,id:crypto.randomUUID(),name:input.value.trim()});});
+      const childDirty=()=>Boolean(input.value);draftChecks.push(childDirty);input.addEventListener('input',updateDirty);
+      addForm.addEventListener('submit',e=>{e.preventDefault();if(input.value.trim())run({...action,id:crypto.randomUUID(),name:input.value.trim()},childDirty);});
       actionBlock.append(addForm);
     }
     const nav=element('div',undefined,'actions');
     if(node.kind!=='person')nav.append(button('Focus',()=>this.#callbacks.focus(node.id)));
     if(children.length){this.#toggleButton=button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>this.#callbacks.toggle(node.id));nav.append(this.#toggleButton);}
-    const reset=button('Discard draft / refresh',()=>{if(this.#pending)return;this.#dirty=false;this.#key=null;this.#callbacks.refresh();});
+    const reset=button('Discard draft / refresh',()=>{if(!this.canLeave())return;this.#dirty=false;this.#key=null;this.#callbacks.refresh();});
     actionBlock.append(nav);
     const childList=element('div',undefined,'children');
     if(children.length)childList.append(element('h3','Children'));
     for(const childId of children.slice(0,100))childList.append(button(this.#callbacks.name(childId),()=>this.#callbacks.select(childId),'nav-item'));
     if(children.length>100)childList.append(element('p','Use search for remaining children.'));
     if(!writable)status.textContent='Read-only demo. Choose Local workspace to edit.';
-    this.#root.replaceChildren(heading,subtitle,props,actionBlock,status,...(writable?[reset]:[]),childList);
+    this.#root.replaceChildren(header,props,actionBlock,status,...(writable?[reset]:[]),childList,advanced);
   }
 }
