@@ -1,4 +1,4 @@
-import {createDemo} from './infrastructure/demo.js';
+import {createDemo,createPartnerDemo} from './infrastructure/demo.js';
 import {Workspace} from './application/workspace.js';
 import {project,ease} from './canvas/projections.js';
 import {SceneMorph} from './canvas/morph.js';
@@ -97,12 +97,14 @@ async function executeCommand(command,expectedRevision){
   const snapshot=await client.execute(command,expectedRevision);
   if(token!==loading||byId('dataset').value!=='shared')return;
   if(snapshot.revision<revision)return;
-  workspace.replaceOrganization(new Organization(snapshot.records));revision=snapshot.revision;
+  workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[]));revision=snapshot.revision;
   if(command.type==='add'&&workspace.selectedId===selected&&selected===command.parentId){
     if(workspace.isCollapsed(selected))workspace.toggle(selected);
     workspace.select(command.id);
   }
-  updateSearch();rebuild({refit:false});inspector.announce('Changes saved','success');
+  if(command.type==='add'&&command.kind==='company'){workspace.overview();workspace.select(command.id);updateSearch();animateProjection('organization-added');}
+  else {updateSearch();rebuild({refit:false});}
+  inspector.announce('Changes saved','success');
 }
 function invalidate() {
   if (frame||transition) return;
@@ -123,7 +125,10 @@ function toggle(id) { if(workspace.toggle(id))animateProjection('branch',id); }
 function updatePanels(targetScene=scene) {
   const org=workspace.organization;
   const node=org.get(workspace.selectedId);
-  byId('scope').textContent=org.get(workspace.focusId).name;
+  byId('scope').textContent=workspace.isOverview&&org.rootIds.length>1?'Workspace overview':org.get(workspace.focusId).name;
+  byId('relationship-legend').hidden=!workspace.isOverview||org.rootIds.length===1;
+  const companies=org.rootIds.map(id=>button(org.get(id).name+(id===org.rootId?' · internal':' · '+org.get(id).organizationType),()=>{if(scene.byId.has(id))select(id);else reveal(id);},'nav-item'));
+  byId('companies').replaceChildren(...companies);
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
   const crumbs=org.pathTo(workspace.focusId).map((item,i)=>{const b=button('› '+item.name,()=>focus(item.id),'nav-item'+(item.id===workspace.focusId?' current':''));b.style.paddingLeft=(8+i*12)+'px';if(item.id===workspace.focusId)b.setAttribute('aria-current','location');return b;});
   byId('breadcrumbs').replaceChildren(...crumbs);
@@ -147,7 +152,7 @@ async function loadDemo() {
     try {
       const snapshot=await client.snapshot();
       if(token!==loading)return;
-      org=new Organization(snapshot.records);revision=snapshot.revision;
+      org=new Organization(snapshot.records,snapshot.relationships??[]);revision=snapshot.revision;
       byId('connection').textContent=connectionLabel;
     } catch(error) {
       if(token!==loading)return;
@@ -157,7 +162,7 @@ async function loadDemo() {
       org=createDemo();
     }
   } else {
-    org=mode==='large'?createDemo(16,16,40):createDemo();
+    org=mode==='large'?createDemo(16,16,40):mode==='partners'?createPartnerDemo():createDemo();
     byId('connection').textContent='Read-only synthetic demo';
   }
   if(token!==loading)return;
@@ -171,7 +176,7 @@ async function refreshShared(){
   try {
     const snapshot=await client.snapshot();
     if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||inspector.busy)return;
-    workspace.replaceOrganization(new Organization(snapshot.records));revision=snapshot.revision;
+    workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[]));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent=connectionLabel;
   }catch{byId('connection').textContent='Local API disconnected';}
@@ -188,7 +193,7 @@ byId('dataset').addEventListener('change',()=>{
 });
 byId('view').addEventListener('change',()=>animateProjection('view'));
 byId('search').addEventListener('input',updateSearch);
-byId('root').addEventListener('click',()=>{if(workspace)focus(workspace.organization.rootId);});
+byId('root').addEventListener('click',()=>{if(workspace&&canChangeSelection(workspace.organization.rootId)){workspace.overview();openInspector();animateProjection('overview');}});
 byId('expand-all').addEventListener('click',()=>{if(workspace){workspace.expandAll();animateProjection('expand-all');}});
 byId('collapse-all').addEventListener('click',()=>{if(workspace){workspace.collapseTeams();animateProjection('collapse-all');}});
 byId('fit').addEventListener('click',fit);

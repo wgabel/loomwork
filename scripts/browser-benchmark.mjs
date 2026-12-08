@@ -77,7 +77,17 @@ try{
  await page.locator('#details input[name="child-name"]').fill('Browser department');
  await page.getByRole('button',{name:'Add department',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Browser department');
+ await page.click('#root');
+ await page.locator('#details input[name="external-name"]').fill('External browser vendor');
+ await page.getByRole('button',{name:'Add external company',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='External browser vendor');
+ await page.locator('#details select[name="collaboration-target"]').selectOption('d-0-t-0');
+ await page.getByRole('button',{name:'Link to internal team',exact:true}).click();
+ await page.getByRole('button',{name:'Remove link',exact:true}).waitFor();
  const snapshot=await (await page.request.get(url+'/api/organization')).json();
+ const vendor=snapshot.records.find(n=>n.name==='External browser vendor');
+ assert.equal(vendor.parentId,null);assert.equal(vendor.organizationType,'vendor');
+ assert.ok(snapshot.relationships.some(l=>l.externalId===vendor.id&&l.internalId==='d-0-t-0'));
  assert.ok(snapshot.records.some(n=>n.id==='browser-sync'&&n.name==='Renamed in browser'));
  assert.ok(snapshot.records.some(n=>n.kind==='department'&&n.name==='Browser department'));
  const staticPage=await browser.newPage({viewport:{width:1440,height:900}});

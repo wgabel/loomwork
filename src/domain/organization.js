@@ -1,6 +1,7 @@
 /** @typedef {'company'|'department'|'team'|'person'} NodeKind */
 /** @typedef {{id:string, kind:NodeKind, name:string, parentId:string|null}} OrgNode */
 
+export const externalTypes=Object.freeze(['vendor','contractor','partner']);
 const allowedParent = Object.freeze({company: null, department: 'company', team: 'department', person: 'team'});
 
 /** Containment metadata for command discovery and validation. */
@@ -12,20 +13,32 @@ export class Organization {
   #nodes = new Map();
   #children = new Map();
   #rootId;
+  #rootIds=[];
+  #relationships=[];
   /** @param {readonly OrgNode[]} records */
-  constructor(records) {
+  constructor(records,relationships=[]) {
     for (const record of records) {
       if (typeof record.id !== 'string' || !record.id.trim() || typeof record.name !== 'string' || !record.name.trim() ||
           !Object.hasOwn(allowedParent, record.kind) || this.#nodes.has(record.id)) {
         throw new Error('Invalid or duplicate organization node: ' + record.id);
       }
-      this.#nodes.set(record.id, Object.freeze({...record}));
+      if(record.kind==='company'){
+        const type=record.organizationType??'internal';
+        if(type!=='internal'&&!externalTypes.includes(type))throw new Error('Invalid organization type');
+        this.#nodes.set(record.id,Object.freeze({...record,organizationType:type}));
+      }else{
+        if(record.organizationType!==undefined)throw new Error('Organization type belongs to company roots');
+        this.#nodes.set(record.id,Object.freeze({...record}));
+      }
       this.#children.set(record.id, []);
     }
     for (const node of this.#nodes.values()) {
       if (node.kind === 'company') {
-        if (node.parentId !== null || this.#rootId !== undefined) throw new Error('Exactly one root company required');
-        this.#rootId = node.id;
+        if(node.parentId!==null)throw new Error('Company must be a root');
+        if(node.organizationType==='internal'){
+          if(this.#rootId!==undefined)throw new Error('Exactly one primary company required');
+          this.#rootId=node.id;
+        }else this.#rootIds.push(node.id);
       } else {
         const parent = this.#nodes.get(node.parentId);
         if (!parent || parent.kind !== allowedParent[node.kind]) throw new Error('Invalid parent for ' + node.id);
@@ -33,9 +46,23 @@ export class Organization {
       }
     }
     if (this.#rootId === undefined) throw new Error('Missing company');
+    this.#rootIds=Object.freeze([this.#rootId,...this.#rootIds]);
     for (const children of this.#children.values()) Object.freeze(children);
+    const ids=new Set(),pairs=new Set();
+    for(const link of relationships){
+      const external=this.get(link.externalId),internal=this.get(link.internalId),pair=JSON.stringify([link.externalId,link.internalId]);
+      if(typeof link.id!=='string'||!link.id.trim()||ids.has(link.id)||this.get(link.id)||pairs.has(pair)||
+        external?.kind!=='company'||external.organizationType==='internal'||!internal||internal.kind==='person'||
+        this.companyOf(internal.id)!==this.#rootId)throw new Error('Invalid or duplicate collaboration link');
+      ids.add(link.id);pairs.add(pair);
+      this.#relationships.push(Object.freeze({id:link.id,externalId:link.externalId,internalId:link.internalId}));
+    }
+    Object.freeze(this.#relationships);
   }
   get rootId() { return this.#rootId; }
+  get rootIds(){return this.#rootIds;}
+  get relationships(){return this.#relationships;}
+  companyOf(id){return this.pathTo(id)[0]?.id;}
   get size() { return this.#nodes.size; }
   /** @param {string} id */
   get(id) { return this.#nodes.get(id); }

@@ -9,13 +9,13 @@ export class Inspector {
   canLeave(){if(this.#pending){this.announce('Wait for the current save to finish.','error');return false;}return !this.#dirty||window.confirm('Discard unsaved changes to this entity?');}
   reset(){this.#status=null;this.#toggleButton=null;this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
   render(model,{writable,revision}){
-    const {node,parent,candidates,actions,children}=model;
+    const {node,parent,candidates,actions,children,canAddExternal,externalTypes,linkCandidates,links}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length]);
     if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';return;}
     this.#toggleButton=null;
     this.#key=key;this.#dirty=false;this.#pending=false;
     const heading=element('h2',node.name);
-    const subtitle=element('p',node.kind+' · '+children.length+' direct children');
+    const subtitle=element('p',(node.organizationType??node.kind)+' · '+children.length+' direct children');
     const status=element('p','','inspector-status');status.setAttribute('role','status');this.#status=status;
     const header=element('div',undefined,'entity-heading');header.append(heading,subtitle);
     const controls=[],draftChecks=[];
@@ -68,6 +68,36 @@ export class Inspector {
       addForm.addEventListener('submit',e=>{e.preventDefault();if(input.value.trim())run({...action,id:crypto.randomUUID(),name:input.value.trim()},childDirty);});
       actionBlock.append(addForm);
     }
+    if(canAddExternal){
+      const externalForm=element('form',undefined,'inspector-form');
+      const externalName=element('input');externalName.name='external-name';externalName.required=true;externalName.maxLength=200;externalName.disabled=!writable;
+      const type=element('select');type.name='organization-type';type.disabled=!writable;
+      for(const value of externalTypes){const option=element('option',value);option.value=value;type.append(option);}
+      const add=button('Add external company');add.type='submit';add.disabled=!writable;
+      controls.push(externalName,type,add);
+      externalForm.append(field('External company name',externalName),field('Relationship type',type),add);
+      const dirty=()=>Boolean(externalName.value);draftChecks.push(dirty);externalName.addEventListener('input',updateDirty);
+      externalForm.addEventListener('submit',e=>{e.preventDefault();if(externalName.value.trim())run({type:'add',kind:'company',id:crypto.randomUUID(),parentId:null,organizationType:type.value,name:externalName.value.trim()},dirty);});
+      actionBlock.append(externalForm);
+    }
+    const collaboration=element('div',undefined,'children');
+    if(links.length||linkCandidates.length){
+      collaboration.append(element('h3','Collaboration'));
+      for(const link of links){
+        const row=element('div',undefined,'actions'),other=link.externalId===node.id?link.internalId:link.externalId;
+        row.append(button(this.#callbacks.name(other),()=>this.#callbacks.select(other),'nav-item'));
+        const remove=button('Remove link',()=>{if(window.confirm('Remove this collaboration link?'))run({type:'unlink',id:link.id});});
+        remove.disabled=!writable;controls.push(remove);row.append(remove);collaboration.append(row);
+      }
+      if(linkCandidates.length){
+        const form=element('form',undefined,'inspector-form'),target=element('select');target.name='collaboration-target';target.disabled=!writable;
+        for(const candidate of linkCandidates){const option=element('option',candidate.name);option.value=candidate.id;target.append(option);}
+        const add=button('Link to internal team');add.type='submit';add.disabled=!writable;controls.push(target,add);
+        form.append(field('Internal organization or team',target),add);
+        form.addEventListener('submit',e=>{e.preventDefault();run({type:'link',id:crypto.randomUUID(),externalId:node.id,internalId:target.value});});
+        collaboration.append(form);
+      }
+    }
     const nav=element('div',undefined,'actions');
     if(node.kind!=='person')nav.append(button('Focus',()=>this.#callbacks.focus(node.id)));
     if(children.length){this.#toggleButton=button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>this.#callbacks.toggle(node.id));nav.append(this.#toggleButton);}
@@ -78,6 +108,6 @@ export class Inspector {
     for(const childId of children.slice(0,100))childList.append(button(this.#callbacks.name(childId),()=>this.#callbacks.select(childId),'nav-item'));
     if(children.length>100)childList.append(element('p','Use search for remaining children.'));
     if(!writable)status.textContent='Read-only demo. Choose Local workspace to edit.';
-    this.#root.replaceChildren(header,props,actionBlock,status,...(writable?[reset]:[]),childList,advanced);
+    this.#root.replaceChildren(header,props,actionBlock,status,...(writable?[reset]:[]),childList,...(links.length||linkCandidates.length?[collaboration]:[]),advanced);
   }
 }

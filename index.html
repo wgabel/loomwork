@@ -24,7 +24,7 @@
     <div class="header-end">
       <details id="workspace-menu" class="workspace-menu">
         <summary class="icon-button quiet" aria-label="Workspace settings" title="Workspace settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary>
-        <div class="menu-content"><h2>Workspace data</h2><label for="dataset">Dataset</label><select id="dataset"><option value="shared">Local workspace</option><option value="small">1k people (demo)</option><option value="large">10k people (demo)</option></select><p class="muted">Synthetic datasets are read-only.</p></div>
+        <div class="menu-content"><h2>Workspace data</h2><label for="dataset">Dataset</label><select id="dataset"><option value="shared">Local workspace</option><option value="small">1k people (demo)</option><option value="large">10k people (demo)</option><option value="partners">External companies (demo)</option></select><p class="muted">Synthetic datasets are read-only.</p></div>
       </details>
       <button id="toggle-inspector" class="icon-button quiet" aria-label="Toggle inspector" aria-controls="inspector-panel" aria-expanded="true" title="Inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
     </div>
@@ -37,6 +37,7 @@
       <div id="results" class="results" aria-label="Search results"></div>
       <h3 class="section-title">Current location</h3>
       <nav id="breadcrumbs" aria-label="Organization hierarchy"></nav>
+      <h3 class="section-title">Organizations</h3><nav id="companies" aria-label="Organizations"></nav>
       <footer class="workspace-status"><span class="status-dot" aria-hidden="true"></span><p id="connection" class="muted" role="status"></p></footer>
     </aside>
     <section class="canvas-shell" aria-label="Organization map">
@@ -44,6 +45,7 @@
       <div class="canvas-heading"><strong id="scope">Company</strong><span id="counts" class="muted"></span></div>
       <div class="branch-controls" aria-label="Hierarchy controls"><button id="expand-all" class="quiet">Expand all</button><button id="collapse-all" class="quiet">Collapse teams</button></div>
       <div class="canvas-controls" aria-label="Canvas controls"><button id="zoom-out" class="icon-button quiet" aria-label="Zoom out">−</button><output id="zoom">100%</output><button id="zoom-in" class="icon-button quiet" aria-label="Zoom in">+</button><span class="toolbar-separator" aria-hidden="true"></span><button id="fit" class="quiet">Fit</button></div>
+      <div id="relationship-legend" class="relationship-legend" hidden><span aria-hidden="true"></span> Collaboration</div>
       <div class="canvas-hint">Drag to pan · Scroll or pinch to zoom · Double-click to focus</div>
     </section>
     <aside id="inspector-panel" class="inspector-panel" aria-label="Node inspector">

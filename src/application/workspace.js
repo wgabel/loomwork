@@ -5,6 +5,7 @@ export class Workspace {
   #focusId;
   #selectedId;
   #searchIndex;
+  #overview=true;
   constructor(organization) {
     this.#organization = organization;
     this.#focusId = this.#selectedId = organization.rootId;
@@ -20,6 +21,9 @@ export class Workspace {
   }
   get organization() { return this.#organization; }
   get focusId() { return this.#focusId; }
+  get isOverview(){return this.#overview;}
+  get visibleRoots(){return this.#overview?this.#organization.rootIds:[this.#focusId];}
+  overview(){this.#overview=true;this.#focusId=this.#selectedId=this.#organization.rootId;return true;}
   get selectedId() { return this.#selectedId; }
   isCollapsed(id) { return this.#collapsed.has(id); }
   visibleChildren(id) { return this.isCollapsed(id) ? [] : this.#organization.childrenOf(id); }
@@ -30,6 +34,7 @@ export class Workspace {
   }
   focus(id) {
     if (!this.select(id)) return false;
+    this.#overview=false;
     this.#focusId = id;
     this.#collapsed.delete(id);
     return true;

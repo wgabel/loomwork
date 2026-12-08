@@ -26,3 +26,16 @@ export function createDemo(departmentCount = 8, teamCount = 8, peopleCount = 16)
   }
   return new Organization(records);
 }
+
+/** Optional multi-company fixture; existing datasets and IDs stay unchanged. */
+export function createPartnerDemo(){
+  const records=Array.from(createDemo(3,3,6).values()),links=[];
+  for(const [id,name,type,internalId] of [['ext-studio','Northstar Studio','contractor','d-1'],['ext-systems','Harbor Systems','vendor','d-0-t-0']]){
+    records.push({id,kind:'company',name,parentId:null,organizationType:type});
+    records.push({id:id+'-d',kind:'department',name:'Delivery',parentId:id});
+    records.push({id:id+'-t',kind:'team',name:'Project team',parentId:id+'-d'});
+    for(let p=0;p<3;p++)records.push({id:id+'-p'+p,kind:'person',name:first[p]+' '+last[p],parentId:id+'-t'});
+    links.push({id:id+'-link',externalId:id,internalId});
+  }
+  return new Organization(records,links);
+}
