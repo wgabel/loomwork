@@ -1,6 +1,6 @@
 # Loomwork engineering contract
 
-Read docs/architecture.md and docs/roadmap.md before changing features.
+Read [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) first for the complete product direction, user requirements, approved interactions, implementation history and unresolved work. Then read docs/architecture.md and docs/roadmap.md before changing features. The context handoff records a dated baseline; verify current code and CI rather than assuming its implementation status is still current.
 
 - Keep domain rules independent of browser, UI, transport and persistence. Use explicit types/contracts (JSDoc in the dependency-free first slice) and stable opaque IDs; never encode business rules in rendering.
 - Keep organization containment separate from work assignment and cross-team membership. A canvas projection is not a database.
