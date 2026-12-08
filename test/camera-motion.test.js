@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Camera} from '../src/canvas/camera.js';
+import {CameraMotion,FOCUS_DURATION} from '../src/canvas/camera-motion.js';
+import {organizationFocusCamera} from '../src/canvas/organization-focus.js';
+import {createPartnerDemo} from '../src/infrastructure/demo.js';
+import {Workspace} from '../src/application/workspace.js';
+import {project} from '../src/canvas/projections.js';
+
+test('both maps share 320ms smooth camera motion, retargeting from current pose',()=>{
+ const c=new Camera(),states=[],m=new CameraMotion(c,state=>states.push(state));
+ m.start({x:100,y:80,scale:4},100);
+ assert.equal(FOCUS_DURATION,320);assert.equal(m.advance(260),true);
+ assert.equal(c.x,50);assert.equal(c.y,40);assert.equal(c.scale,2);
+ const mid={...c};m.start({x:-10,y:30,scale:1},260);
+ m.advance(260);assert.deepEqual({...c},mid);
+ assert.equal(m.advance(580),false);assert.deepEqual({...c},{x:-10,y:30,scale:1});
+ assert.deepEqual(states,['running','running','idle']);
+});
+test('reduced motion settles immediately, manual cancellation preserves pose',()=>{
+ const c=new Camera(),m=new CameraMotion(c);
+ m.start({x:50,y:10,scale:3},0,0);assert.equal(m.active,false);assert.equal(c.scale,3);
+ m.start({x:100,y:50,scale:6},100);m.advance(180);m.cancel();const pose={...c};
+ m.advance(420);assert.deepEqual({...c},pose);
+});
+test('organization focus centers every node kind without changing hierarchy or colors',()=>{
+ const w=new Workspace(createPartnerDemo());w.expandAll();
+ const s=project(w,'radial'),c=new Camera();c.scale=.3;
+ for(const id of ['company','d-0','d-0-t-0','p-0','ext-studio']){
+   const n=s.byId.get(id),target=organizationFocusCamera(s,n,800,600,c);
+   assert.ok(target.scale>c.scale);const p=target.worldToScreen(n.x,n.y);
+   assert.ok(Math.abs(p.x-370)<1e-8&&Math.abs(p.y-300)<1e-8);
+ }
+ assert.equal(w.selectedId,'company');assert.equal(w.isOverview,true);assert.equal(w.isCollapsed('d-0-t-0'),false);
+ const table=project(w,'folder'),n=table.byId.get('d-0-t-0'),target=organizationFocusCamera(table,n,800,600,c);
+ assert.equal(target.x,12);assert.ok(Math.abs(target.worldToScreen(n.x,n.y).y-300)<1e-8);
+});

@@ -3,12 +3,13 @@ import {SpatialIndex} from './spatial.js';
 import {bindCanvas} from './interaction.js';
 import {drawAtlas} from './atlas-renderer.js';
 import {focusCamera} from './atlas-focus.js';
+import {CameraMotion,FOCUS_DURATION} from './camera-motion.js';
 
 /** Reuses the camera, pointer adapter and spatial index, with a different projection/drawing adapter. */
 export class AtlasMap {
   constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true){
-    this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;this.motion=null;
-    this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.width=1;this.height=1;
+    this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;
+    this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.motion=new CameraMotion(this.camera,state=>{canvas.dataset.cameraTransition=state;});canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
     this.scene=null;this.selectedId=null;this.frame=0;this.initial=true;
     bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),pick:(point,options)=>this.pick(point,options),focus:point=>{if(this.kind!=='projects'){const node=this.pick(point);if(node)this.center(node,true);}}});
     new ResizeObserver(()=>this.resize()).observe(canvas);this.resize();
@@ -16,7 +17,7 @@ export class AtlasMap {
   reset(){this.cancelMotion();this.initial=true;this.selectedId=null;this.scene=null;this.invalidate();}
   resize(){
     const w=Math.max(1,this.canvas.clientWidth),h=Math.max(1,this.canvas.clientHeight);
-    const changed=w!==this.width||h!==this.height,retarget=changed&&this.motion&&this.scene?.byId.get(this.selectedId);
+    const changed=w!==this.width||h!==this.height,retarget=changed&&this.motion.active&&this.scene?.byId.get(this.selectedId);
     if(changed)this.cancelMotion();
     const center=this.camera.screenToWorld(this.width/2,this.height/2);
     this.width=w;this.height=h;this.dpr=Math.max(1,Math.min(2,window.devicePixelRatio));
@@ -34,12 +35,11 @@ export class AtlasMap {
     if(!this.scene)return;this.cancelMotion();this.camera.fit(this.scene.bounds,this.width,this.height,Math.min(70,this.width*.12));this.initial=false;this.invalidate();
   }
   zoom(factor){this.cancelMotion();this.camera.zoomAt(this.width/2,this.height/2,factor);this.invalidate();}
-  cancelMotion(){this.motion=null;this.canvas.dataset.cameraTransition='idle';}
+  cancelMotion(){this.motion.cancel();}
   center(node,detail=false){
     const target=detail?focusCamera(this.scene,node,this.width,this.height,this.camera):new Camera();
     if(!detail){target.scale=this.camera.scale;target.center(node.x,node.y,this.width,this.height);}
-    this.motion={from:{...this.camera},target,started:performance.now(),duration:matchMedia('(prefers-reduced-motion: reduce)').matches?0:320};
-    this.canvas.dataset.cameraTransition='running';this.invalidate();
+    this.motion.start(target,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:FOCUS_DURATION);this.invalidate();
   }
   clearSelection(){this.selectedId=null;this.fit();}
   select(id,{center=false}={}){
@@ -54,9 +54,9 @@ export class AtlasMap {
     if(this.frame)return;
     this.frame=requestAnimationFrame(now=>{
       this.frame=0;
-      if(this.motion){const {from,target,started,duration}=this.motion,p=duration?Math.max(0,Math.min(1,(now-started)/duration)):1,t=p*p*(3-2*p);this.camera.x=from.x+(target.x-from.x)*t;this.camera.y=from.y+(target.y-from.y)*t;this.camera.scale=Math.exp(Math.log(from.scale)+(Math.log(target.scale)-Math.log(from.scale))*t);if(p===1){Object.assign(this.camera,target);this.cancelMotion();}}
+      this.motion.advance(now);
       drawAtlas(this.ctx,this.scene,this.index,this.camera,this.selectedId,this.width,this.height,this.dpr,this.theme,this.kind);this.output.textContent=Math.round(this.camera.scale*1000)/10+'%';
-      if(this.motion)this.invalidate();
+      if(this.motion.active)this.invalidate();
     });
   }
 }

@@ -5,10 +5,12 @@ import {mkdtemp,rm,mkdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir,cpus} from 'node:os';
 import assert from 'node:assert/strict';
-import {createPartnerDemo} from '../src/infrastructure/demo.js';
+import {createDemo,createPartnerDemo} from '../src/infrastructure/demo.js';
 import {buildProjectMap} from '../src/canvas/atlas-layout.js';
 import {focusCamera} from '../src/canvas/atlas-focus.js';
 import {Camera} from '../src/canvas/camera.js';
+import {Workspace} from '../src/application/workspace.js';
+import {project} from '../src/canvas/projections.js';
 
 const dir=await mkdtemp(join(tmpdir(),'loomwork-browser-'));
 const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'0',LOOMWORK_DATA:join(dir,'org.json')},stdio:['ignore','pipe','inherit']});
@@ -32,6 +34,24 @@ try{
  // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
  const layer=name=>page.locator('[data-layer-target="'+name+'"]');
  const settle=async name=>{await page.waitForFunction(name=>document.querySelector('#atlas-stage').dataset.layer===name,name);await page.locator('[data-surface="'+name+'"]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});};
+ // A real organization node click uses the same camera tween as a project click.
+ await page.click('#fit');
+ const orgRect=await page.locator('#canvas').boundingBox();
+ const organizationScene=project(new Workspace(createDemo(2,2,3)),'radial');
+ const orgCamera=new Camera();orgCamera.fit(organizationScene.bounds,orgRect.width,orgRect.height);
+ for(let i=0;i<3;i++){await page.click('#zoom-out');orgCamera.zoomAt(orgRect.width/2,orgRect.height/2,1/1.3);}
+ await page.waitForFunction(expected=>Math.abs(parseFloat(document.querySelector('#zoom').textContent)-expected)<.11,orgCamera.scale*100);
+ const dept=organizationScene.byId.get('d-0'),deptPoint=orgCamera.worldToScreen(dept.x,dept.y);
+ const beforeCompanyZoom=parseFloat(await page.locator('#zoom').textContent());
+ await page.mouse.click(orgRect.x+deptPoint.x,orgRect.y+deptPoint.y);
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='running');
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#details h2')?.textContent==='Engineering');
+ assert.ok(parseFloat(await page.locator('#zoom').textContent())>=120);
+ assert.ok(parseFloat(await page.locator('#zoom').textContent())>beforeCompanyZoom);
+ assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering');
+ assert.equal(await page.locator('#counts').textContent(),organizationScene.nodes.length+' visible / 19 total nodes');
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'company-focus.png')});
+ await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  const beforeAtlasZoom=await page.locator('#zoom').textContent();
  await page.click('#zoom-in');
  await page.waitForFunction(before=>document.querySelector('#zoom').textContent!==before,beforeAtlasZoom);
