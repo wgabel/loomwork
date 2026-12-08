@@ -10,6 +10,10 @@ PR #11 (manual radial company layout) merged; PR CI run 48183473848 passed. Runt
 
 Repository agent tooling: installed the upstream Find Skills, full Superpowers skill library, and Impeccable skill package under .agents/skills; pinned sources, added PRODUCT.md and DESIGN.md context, documented activation in [AGENT_SKILLS.md](AGENT_SKILLS.md). Upstream Superpowers and Impeccable payloads match all 149 source blob hashes and file modes. No runtime application edits. Claude-Mem host activation, native hooks and actual execution are unverified; configure only on the intended host with user choices.
 
+## UI review update
+
+The user opted not to use Claude-Mem; do not install or activate it. Repository handoff remains the portable memory mechanism. Impeccable-guided review completed using actual CI desktop/mobile screenshots and source; see [UI critique](design/UI_CRITIQUE_2026-12-09.md). Provisional score 24/40, detector/subagents unavailable. Main CI 48183890367 and Pages 48183890339 passed. Priority is read-first inspector, mobile peek, overview labels and rail exclusion; no runtime changes made.
+
 ## Next action
 
 Read the latest user request. If continuing product development, validate current company placement and prioritize professional contact details and the actual meeting journal, as described in PROJECT_CONTEXT.md. Read the relevant Superpowers skill before a nontrivial change and Impeccable before UI changes.
