@@ -205,7 +205,7 @@ else window.addEventListener('storage',e=>{if(e.key==='loomwork:demo:v1')refresh
 function hit(point,options={}){
   return pickScene(scene,index,camera,point,{...options,target:transitionTarget,eligible:n=>(scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
-bindCanvas(canvas,{camera,invalidate,beginManipulation,pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:()=>{}});
+bindCanvas(canvas,{camera,invalidate,beginManipulation,pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
 byId('dataset').addEventListener('change',()=>{
   if(!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=activeDataset;return;}
   byId('workspace-menu').open=false;loadDemo();

@@ -53,4 +53,4 @@ The top bar carries a single color-accented clickable breadcrumb trail across Co
 
 ## Consistent click-to-focus
 
-Clicking a company, department, team or person selects it and animates the camera to its location, using the same focus tween as the Projects layer. Clicking does not hide other nodes or change collapse state. The explicit Focus inspector action still isolates a subtree. Zoomed-out people remain discoverable by zoom/search. The folder projection centers the selected row while preserving left-aligned text. Direct manipulation overrides automatic focus; reduced motion avoids animated travel.
+Clicking a company, department, team or person selects it and animates the camera to its location, using the same focus tween as the Projects layer. Clicking does not hide other nodes or change collapse state. The explicit Focus inspector action and double-click still isolate a subtree. Zoomed-out people remain discoverable by zoom/search. The folder projection centers the selected row while preserving left-aligned text. Direct manipulation overrides automatic focus; reduced motion avoids animated travel.

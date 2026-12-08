@@ -39,6 +39,8 @@ try{
  const orgRect=await page.locator('#canvas').boundingBox();
  const organizationScene=project(new Workspace(createDemo(2,2,3)),'radial');
  const orgCamera=new Camera();orgCamera.fit(organizationScene.bounds,orgRect.width,orgRect.height);
+ for(let i=0;i<3;i++){await page.click('#zoom-out');orgCamera.zoomAt(orgRect.width/2,orgRect.height/2,1/1.3);}
+ await page.waitForFunction(expected=>Math.abs(parseFloat(document.querySelector('#zoom').textContent)-expected)<.11,orgCamera.scale*100);
  const dept=organizationScene.byId.get('d-0'),deptPoint=orgCamera.worldToScreen(dept.x,dept.y);
  const beforeCompanyZoom=parseFloat(await page.locator('#zoom').textContent());
  await page.mouse.click(orgRect.x+deptPoint.x,orgRect.y+deptPoint.y);
