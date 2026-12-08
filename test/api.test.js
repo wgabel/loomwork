@@ -41,3 +41,13 @@ test('CLI and API share revisioned state that survives server restart',{timeout:
   assert.deepEqual(await new OrganizationClient(server.url).snapshot(),current);
  }finally{if(server)await stop(server.proc);await rm(dir,{recursive:true,force:true});}
 });
+
+test('HTTP adapter invokes host fetch with the global receiver and injected requests without a receiver',async()=>{
+ const original=globalThis.fetch;
+ try{
+  globalThis.fetch=function(url){assert.equal(this,globalThis);assert.equal(url,'/api/organization');return Promise.resolve({ok:true,json:async()=>({revision:0})});};
+  assert.deepEqual(await new OrganizationClient().snapshot(),{revision:0});
+  const injected=function(){assert.equal(this,undefined);return Promise.resolve({ok:true,json:async()=>({revision:1})});};
+  assert.deepEqual(await new OrganizationClient('',injected).snapshot(),{revision:1});
+ }finally{globalThis.fetch=original;}
+});

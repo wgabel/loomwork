@@ -133,10 +133,11 @@ async function loadDemo() {
       if(token!==loading)return;
       org=new Organization(snapshot.records);revision=snapshot.revision;
       byId('connection').textContent=connectionLabel;
-    } catch {
+    } catch(error) {
       if(token!==loading)return;
+      console.error('Workspace initialization failed:',error);
       byId('dataset').value='small';
-      byId('connection').textContent='Local API unavailable; showing read-only demo.';
+      byId('connection').textContent='Workspace unavailable: '+error.message+'; showing read-only demo.';
       org=createDemo();
     }
   } else {

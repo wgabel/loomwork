@@ -17,7 +17,9 @@ try{
  });
  browser=await chromium.launch({headless:true});
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'no-preference'});
- const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Browser error:',e.message);});
+ page.on('console',message=>{if(message.type()==='error')console.error('Browser console:',message.text());});
+ page.on('requestfailed',request=>console.error('Request failed:',request.url(),request.failure()?.errorText));
  await page.goto(url);await page.locator('#counts').waitFor();
  await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  await page.selectOption('#dataset','large');
@@ -36,7 +38,8 @@ try{
   assert.equal(await page.locator('#details h2').textContent(),selected);metrics.push(result);
  }
  await page.selectOption('#dataset','shared');
- await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI'));
+ await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')||document.querySelector('#connection').textContent.includes('Workspace unavailable'));
+ assert.match(await page.locator('#connection').textContent(),/synced with CLI/);
  const cli=spawn(process.execPath,['scripts/cli.mjs','--url',url,'add','--kind','person','--parent','d-0-t-0','--name','Browser sync check','--id','browser-sync'],{stdio:'ignore'});
  const [code]=await once(cli,'exit');assert.equal(code,0);
  await page.fill('#search','Browser sync check');
@@ -52,6 +55,22 @@ try{
  const snapshot=await (await page.request.get(url+'/api/organization')).json();
  assert.ok(snapshot.records.some(n=>n.id==='browser-sync'&&n.name==='Renamed in browser'));
  assert.ok(snapshot.records.some(n=>n.kind==='department'&&n.name==='Browser department'));
+ const staticPage=await browser.newPage({viewport:{width:1440,height:900}});
+ staticPage.on('pageerror',e=>{errors.push(e.message);console.error('Static browser error:',e.message);});
+ await staticPage.route(url+'/',async route=>{
+  const response=await route.fetch();
+  await route.fulfill({response,body:(await response.text()).replace('<html lang="en">','<html lang="en" data-hosting="static">')});
+ });
+ await staticPage.goto(url+'/');
+ await staticPage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Browser-local demo'));
+ await staticPage.locator('#details input[name="child-name"]').fill('Static department');
+ await staticPage.getByRole('button',{name:'Add department',exact:true}).click();
+ await staticPage.waitForFunction(()=>document.querySelector('#details h2').textContent==='Static department');
+ await staticPage.reload();
+ await staticPage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Browser-local demo'));
+ await staticPage.fill('#search','Static department');
+ await staticPage.waitForFunction(()=>document.querySelector('#results').textContent.includes('Static department'));
+ await staticPage.close();
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{

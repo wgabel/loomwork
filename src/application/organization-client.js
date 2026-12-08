@@ -1,8 +1,9 @@
 /** Transport adapter shared by browser and CLI. */
 export class OrganizationClient {
-  constructor(baseUrl='',request=globalThis.fetch) {this.baseUrl=baseUrl.replace(/\/$/,'');this.request=request;}
+  constructor(baseUrl='',request=(...args)=>globalThis.fetch(...args)) {this.baseUrl=baseUrl.replace(/\/$/,'');this.request=request;}
   async call(path,options) {
-    const response=await this.request(this.baseUrl+path,options);
+    const request=this.request;
+    const response=await request(this.baseUrl+path,options);
     const data=await response.json();
     if(!response.ok) throw new Error(data.error??'Request failed: '+response.status);
     return data;
