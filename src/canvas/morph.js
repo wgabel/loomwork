@@ -16,16 +16,17 @@ export class SceneMorph {
   }
   sample(t){
     t=Math.max(0,Math.min(1,t));
+    const blend=(x,y)=>t===1?y:t===0?x:x+(y-x)*t;
     for(let i=0;i<this.nodes.length;i++){
       const n=this.nodes[i],a=this.starts[i],b=this.ends[i];
-      n.x=a[0]+(b[0]-a[0])*t;n.y=a[1]+(b[1]-a[1])*t;n.radius=a[2]+(b[2]-a[2])*t;
+      n.x=blend(a[0],b[0]);n.y=blend(a[1],b[1]);n.radius=blend(a[2],b[2]);
     }
     for(const e of this.edges){
       e.minX=Math.min(e.from.x,e.to.x);e.minY=Math.min(e.from.y,e.to.y);
       e.maxX=Math.max(e.from.x,e.to.x);e.maxY=Math.max(e.from.y,e.to.y);
     }
-    for(const k of Object.keys(this.bounds))this.bounds[k]=this.startBounds[k]+(this.to.bounds[k]-this.startBounds[k])*t;
-    this.scene.table=this.fromTable+(this.toTable-this.fromTable)*t;
+    for(const k of Object.keys(this.bounds))this.bounds[k]=blend(this.startBounds[k],this.to.bounds[k]);
+    this.scene.table=blend(this.fromTable,this.toTable);
     return this.scene;
   }
 }

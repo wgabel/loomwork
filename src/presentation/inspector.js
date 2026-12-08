@@ -14,12 +14,13 @@ export class Inspector {
     const heading=element('h2',node.name);
     const subtitle=element('p',node.kind+' · '+children.length+' direct children');
     const status=element('p','','inspector-status');status.setAttribute('role','status');
-    const controls=[];
+    const controls=[],draftChecks=[];
+    const updateDirty=()=>{this.#dirty=draftChecks.some(check=>check());};
     const form=element('form',undefined,'inspector-form');
     const name=element('input');name.name='entity-name';name.value=node.name;name.required=true;name.maxLength=200;name.disabled=!writable;
     const save=button('Save name');save.type='submit';save.disabled=!writable;controls.push(name,save);
     form.append(field('Name',name),save);
-    name.addEventListener('input',()=>{this.#dirty=name.value!==node.name;});
+    draftChecks.push(()=>name.value!==node.name);name.addEventListener('input',updateDirty);
     const id=element('code',node.id,'entity-id');
     const kind=element('p',node.kind,'entity-kind');
     const props=element('div',undefined,'inspector-properties');
@@ -47,7 +48,7 @@ export class Inspector {
       const move=button('Move');move.type='submit';move.disabled=!writable;
       controls.push(select,move);moveForm.append(field('Parent',select),move);
       moveForm.addEventListener('submit',e=>{e.preventDefault();if(select.value!==parent.id)run({type:'move',id:node.id,parentId:select.value});});
-      select.addEventListener('change',()=>{this.#dirty=select.value!==parent.id||name.value!==node.name;});
+      draftChecks.push(()=>select.value!==parent.id);select.addEventListener('change',updateDirty);
       props.append(moveForm);
     }
     const actionBlock=element('div',undefined,'inspector-actions');
@@ -57,14 +58,14 @@ export class Inspector {
       const input=element('input');input.name='child-name';input.required=true;input.maxLength=200;input.placeholder='New '+action.kind+' name';input.disabled=!writable;
       const add=button('Add '+action.kind);add.type='submit';add.disabled=!writable;controls.push(input,add);
       addForm.append(field('New '+action.kind,input),add);
-      input.addEventListener('input',()=>{this.#dirty=Boolean(input.value)||name.value!==node.name;});
+      draftChecks.push(()=>Boolean(input.value));input.addEventListener('input',updateDirty);
       addForm.addEventListener('submit',e=>{e.preventDefault();if(input.value.trim())run({...action,id:crypto.randomUUID(),name:input.value.trim()});});
       actionBlock.append(addForm);
     }
     const nav=element('div',undefined,'actions');
     if(node.kind!=='person')nav.append(button('Focus',()=>this.#callbacks.focus(node.id)));
     if(children.length)nav.append(button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>{this.#callbacks.toggle(node.id);}));
-    const reset=button('Discard draft / refresh',()=>{this.#dirty=false;this.#key=null;this.#callbacks.refresh();});
+    const reset=button('Discard draft / refresh',()=>{if(this.#pending)return;this.#dirty=false;this.#key=null;this.#callbacks.refresh();});
     actionBlock.append(nav);
     const childList=element('div',undefined,'children');
     if(children.length)childList.append(element('h3','Children'));
