@@ -1,0 +1,19 @@
+# Session handoff
+
+Updated: 2026-12-09.
+
+## Current baseline
+
+PR #11 (manual radial company layout) merged; PR CI run 48183473848 passed. Runtime baseline at commit 3a2c7eb34654e662bbc12352a850dbd1fe122bae. Check latest main CI and Pages deployment before claiming live status. Product context is in [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md).
+
+## Latest work
+
+Repository agent tooling: installed the upstream Find Skills, full Superpowers skill library, and Impeccable skill package under .agents/skills; pinned sources, added PRODUCT.md and DESIGN.md context, documented activation in [AGENT_SKILLS.md](AGENT_SKILLS.md). Upstream Superpowers and Impeccable payloads match all 149 source blob hashes and file modes. No runtime application edits. Claude-Mem host activation, native hooks and actual execution are unverified; configure only on the intended host with user choices.
+
+## Next action
+
+Read the latest user request. If continuing product development, validate current company placement and prioritize professional contact details and the actual meeting journal, as described in PROJECT_CONTEXT.md. Read the relevant Superpowers skill before a nontrivial change and Impeccable before UI changes.
+
+## Updating this file
+
+Keep this concise and current. Record latest relevant PR/commit, changed behavior, evidence, remaining blockers and next action. Use durable product docs for long-lived decisions. Never include sensitive client content, raw session transcripts, credentials or private personal information.

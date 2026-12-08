@@ -1,0 +1,45 @@
+{
+  "schemaVersion": 1,
+  "recorded": "2026-12-09",
+  "sources": [
+    {
+      "name": "find-skills",
+      "repository": "https://github.com/vercel-labs/skills",
+      "commit": "1c51a11654c2a8eded1b2ab21f48c76d18795ab2",
+      "upstreamPath": "skills/find-skills",
+      "destination": ".agents/skills/find-skills",
+      "license": "MIT",
+      "cliVersion": "1.10.1",
+      "status": "vendored"
+    },
+    {
+      "name": "superpowers",
+      "repository": "https://github.com/obra/superpowers",
+      "commit": "22f0b463e7a5e579904dd6211a520321035526f7",
+      "upstreamPath": "skills/",
+      "destination": ".agents/skills/",
+      "fileCount": 80,
+      "license": "MIT",
+      "status": "vendored skill library; native marketplace integration optional"
+    },
+    {
+      "name": "impeccable",
+      "repository": "https://github.com/pbakaus/impeccable",
+      "commit": "ecf7424fc08556a0f51dd58c92332def5bd6d68c",
+      "upstreamPath": ".agents/skills/impeccable/",
+      "destination": ".agents/skills/impeccable/",
+      "fileCount": 69,
+      "version": "4.13.1",
+      "license": "Apache-2.0",
+      "status": "vendored generated skill payload; hooks not enabled"
+    },
+    {
+      "name": "claude-mem",
+      "repository": "https://github.com/thedotmack/claude-mem",
+      "documentationCommit": "f8e3fb995fdd542a69e7fb08fee809a3ae575a10",
+      "observedSourceVersion": "17.3.1",
+      "license": "Apache-2.0",
+      "status": "host setup required; not installed or verified"
+    }
+  ]
+}

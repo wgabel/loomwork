@@ -346,3 +346,7 @@ The user has repeatedly emphasized context, visual recognition and low informati
 - Are the implementation status, CI results and remaining limitations reported accurately?
 
 **Guiding principle:** Never make a user remember something in order to find something they have already recorded.
+
+## Agent tooling update
+
+The user subsequently requested Find Skills, Superpowers, Claude-Mem and Impeccable for all future project agents. The repository vendors upstream skill packages for Find Skills, Superpowers and Impeccable, with pinned versions and explicit routing in AGENTS.md. Claude-Mem requires actual host installation and user setup; use the repository session handoff as the portable memory baseline. See docs/AGENT_SKILLS.md and docs/agent-skill-sources.json. Do not treat host memory or hooks as activated until verified.
