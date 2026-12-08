@@ -1,0 +1,37 @@
+import {buildScene} from './layout.js';
+
+/** A projection maps shared entity IDs to geometry. No domain mutation. */
+export function folderProjection(workspace) {
+  const org=workspace.organization,nodes=[],edges=[],byId=new Map();
+  const colors={company:'#9bb9ff',department:'#7e9ef3',team:'#45c1ad',person:'#b49aee'};
+  function visit(id,depth,parentId) {
+    const node=org.get(id);
+    const item={id,kind:node.kind,name:node.name,x:24+depth*28,y:24+nodes.length*36,radius:8,color:colors[node.kind],childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
+    nodes.push(item);byId.set(id,item);
+    if(parentId!==null) edges.push(edge(byId.get(parentId),item));
+    for(const child of workspace.visibleChildren(id)) visit(child,depth+1,id);
+  }
+  visit(workspace.focusId,0,null);
+  return {nodes,edges,byId,bounds:{minX:0,minY:0,maxX:570,maxY:nodes.length*36+12},table:1};
+}
+function edge(from,to) {return {from,to,minX:Math.min(from.x,to.x),minY:Math.min(from.y,to.y),maxX:Math.max(from.x,to.x),maxY:Math.max(from.y,to.y)};}
+const registry=Object.freeze({radial:buildScene,folder:folderProjection});
+export function project(workspace,view) {
+  if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
+  return registry[view](workspace);
+}
+const lerp=(a,b,t)=>a+(b-a)*t;
+export const ease=t=>t*t*(3-2*t);
+/** Both endpoints represent the same visible entity set. Interpolation retains identity. */
+export function interpolateScene(from,to,t) {
+  if(t<=0)return from;if(t>=1)return to;
+  const nodes=to.nodes.map(n=>{
+    const a=from.byId.get(n.id)??n;
+    return {...n,x:lerp(a.x,n.x,t),y:lerp(a.y,n.y,t),radius:lerp(a.radius,n.radius,t)};
+  });
+  const byId=new Map(nodes.map(n=>[n.id,n]));
+  const edges=to.edges.map(e=>edge(byId.get(e.from.id),byId.get(e.to.id)));
+  const bounds={};
+  for(const key of ['minX','minY','maxX','maxY']) bounds[key]=lerp(from.bounds[key],to.bounds[key],t);
+  return {nodes,edges,byId,bounds,table:lerp(from.table??0,to.table??0,t)};
+}

@@ -15,7 +15,7 @@ export class CanvasRenderer {
     this.#canvas.height=Math.max(1,Math.round(this.#height*this.#dpr));
   }
   draw(scene,index,camera,selectedId) {
-    const c=this.#ctx, scale=camera.scale;
+    const c=this.#ctx, scale=camera.scale, table=scene.table??0;
     c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
     c.fillStyle='#10151e'; c.fillRect(0,0,this.#width,this.#height);
     const bounds=camera.bounds(this.#width,this.#height);
@@ -23,13 +23,13 @@ export class CanvasRenderer {
     const edgeBounds={minX:bounds.minX-pad,minY:bounds.minY-pad,maxX:bounds.maxX+pad,maxY:bounds.maxY+pad};
     c.setTransform(this.#dpr*scale,0,0,this.#dpr*scale,this.#dpr*camera.x,this.#dpr*camera.y);
     c.lineWidth=1/scale;
-    c.strokeStyle='#40516a'; c.beginPath();
+    c.strokeStyle='#40516a'; c.globalAlpha=1-table*0.85;c.beginPath();
     for (const edge of scene.edges) {
-      if (!visibleNode(edge.to,scale)||!intersects(edge,edgeBounds)) continue;
+      if ((!table&&!visibleNode(edge.to,scale))||!intersects(edge,edgeBounds)) continue;
       c.moveTo(edge.from.x,edge.from.y); c.lineTo(edge.to.x,edge.to.y);
     }
-    c.stroke();
-    const nodes=index.query(bounds,index.maxRadius+110/scale).filter(n=>visibleNode(n,scale));
+    c.stroke();c.globalAlpha=1;
+    const nodes=index.query(bounds,index.maxRadius+(table?580:110)/scale).filter(n=>table>0||visibleNode(n,scale));
     const groups=new Map();
     for (const n of nodes) {
       if (!groups.has(n.color)) groups.set(n.color,[]);
@@ -53,9 +53,17 @@ export class CanvasRenderer {
       if (n.collapsed && n.childCount && r>=8) {
         c.fillStyle='#10151e'; c.font='bold 11px system-ui'; c.textBaseline='middle'; c.fillText('+',p.x,p.y); c.textBaseline='top';
       }
-      if ((n.kind==='company'&&r>=8)||r>=10||(n.kind==='person'&&r>=6)||n.id===selectedId) {
-        c.font='12px system-ui, sans-serif'; c.fillStyle='#cbd5e1';
-        c.fillText(n.name,p.x,p.y+r+5,160);
+      if(table>0){
+        c.globalAlpha=table;
+        const left=camera.worldToScreen(0,0).x,right=camera.worldToScreen(570,0).x;
+        c.strokeStyle='#283344';c.lineWidth=1;c.beginPath();c.moveTo(left,p.y+18*scale);c.lineTo(right,p.y+18*scale);c.stroke();
+        c.textBaseline='middle';c.textAlign='left';c.font='12px system-ui, sans-serif';c.fillStyle='#9aa8bb';
+        if(table>0.85&&scale>=0.35)c.fillText(n.kind,camera.worldToScreen(465,0).x,p.y,100);
+        c.globalAlpha=1;c.textBaseline='top';
+      }
+      if (table>0.25||(n.kind==='company'&&r>=8)||r>=10||(n.kind==='person'&&r>=6)||n.id===selectedId) {
+        c.font='12px system-ui, sans-serif';c.fillStyle='#cbd5e1';c.textAlign=table>0.5?'left':'center';
+        c.fillText(n.name,p.x+(r+7)*table,p.y+(r+5)*(1-table)-6*table,table>0.5?300:160);
       }
     }
   }

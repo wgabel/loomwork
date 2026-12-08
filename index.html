@@ -9,13 +9,13 @@
 <body>
   <header class="topbar">
     <div class="brand"><span class="mark">L</span><strong>Loomwork</strong><span class="muted">/ Organization</span></div>
-    <div class="tools"><label for="dataset">Demo</label><select id="dataset"><option value="small">1k people</option><option value="large">10k people</option></select><button id="root">Company</button><button id="expand-all">Expand all</button><button id="collapse-all">Collapse teams</button></div>
+    <div class="tools"><label for="dataset">Demo</label><select id="dataset"><option value="shared">Local workspace</option><option value="small">1k people (demo)</option><option value="large">10k people</option></select><label for="view">View</label><select id="view"><option value="radial">Radial tree</option><option value="folder">Folder table</option></select><button id="root">Company</button><button id="expand-all">Expand all</button><button id="collapse-all">Collapse teams</button></div>
   </header>
   <main class="workspace">
     <aside class="sidebar">
       <label for="search">Find anything</label>
       <input id="search" type="search" placeholder="Department, team, person…" autocomplete="off">
-      <div id="results" class="results" aria-label="Search results"></div>
+      <div id="results" class="results" aria-label="Search results"></div><p id="connection" class="muted" role="status"></p>
       <div class="section-title">Navigation</div>
       <nav id="breadcrumbs" aria-label="Organization hierarchy"></nav>
       <div class="section-title">Selection</div>

@@ -7,3 +7,5 @@
 5. **Collaboration and security** — authenticated tenant-scoped backend, permissions, audit trail, concurrent edits, import/export and deployment.
 
 Each phase should deliver a usable vertical slice with tests. Avoid recreating Jira administration and configuration by default. Work items should be quick to create, inspect and update; visible complexity must be proportional to the user's task.
+
+Cross-cutting requirements: every view is a projection of shared entities with animated transitions; every business operation must have a headless command/query contract and a CLI adapter. The local CLI supports add, rename and move now. Browser editing, deployment, browser-scale morph benchmarks, virtualized table controls and additional projections remain follow-up work.

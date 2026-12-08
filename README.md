@@ -16,3 +16,18 @@ npm run benchmark
 The prototype is a static ES-module web application. It contains synthetic organizations only. Choose **10k people** to exercise the larger data set, use the mouse wheel to zoom, drag to pan, click to inspect and double-click to focus a branch. Search also supports keyboard navigation through ordinary browser controls. Teams are collapsed initially; expand a selected team or use Expand all.
 
 See [architecture](docs/architecture.md), [roadmap](docs/roadmap.md) and [agent instructions](AGENTS.md). Benchmark numbers are machine-dependent and do not establish browser frame rates. Authentication, real storage, authorization and task management are not implemented yet.
+
+## Projections and CLI
+
+Choose Radial tree or Folder table. The view animates the same visible IDs over 450 ms (reduced-motion preference respected). The local workspace is shared with the CLI; synthetic 1k/10k demos remain read-only. The browser refreshes local changes approximately every 2.5 seconds.
+
+Run `npm start`, then in a second terminal:
+
+```sh
+npm run cli -- list
+npm run cli -- add --kind person --parent d-0-t-0 --name "Alex Example"
+npm run cli -- rename --id ENTITY --name "New name"
+npm run cli -- move --id ENTITY --parent d-1-t-0
+```
+
+The server persists mutations atomically in ignored `.loomwork/organization.json`. Set LOOMWORK_DATA to choose a different file. This is a local single-process, unauthenticated prototype: never expose it publicly or enter real employee data. People are organization records, not authenticated user accounts. Browser write controls, real authentication and multi-user storage are future work.

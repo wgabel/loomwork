@@ -29,3 +29,9 @@ Performance acceptance targets (not yet verified): 10,000 nodes, 60 FPS desktop 
 ## Future backend
 
 Start with a modular monolith, not microservices. A relational database with tenant-scoped IDs, parent relationships, membership joins, work items, revisions and explicit authorization is a reasonable starting point. Establish API contracts, validation, concurrency and audit log when real persistence is introduced. Use authorization on the server for every query and mutation. Do not store real employee data in public demo assets. Technology selection for the backend is intentionally deferred.
+
+## Projection and headless command contracts
+
+The radial and folder projections implement a common scene contract and preserve the same visible entity IDs. A projection registry is the extension seam. Interpolate positions and geometry by ID, and interpolate the camera during the 450 ms transition; honor reduced motion. Current renderer uses a shared drawing path with a table blend. Folder view orders the tree in preorder and uses fixed-height rows with indentation and type columns. Pan/zoom remains available. The initial morph rebuilds scene/index each frame, so it must be browser-benchmarked before claiming scalability; pointer selection is disabled during transitions.
+
+Application commands are serializable data, validated through applyCommand and Organization. CLI and browser transport adapters use the same local HTTP API, which owns revision checking and persistence. The browser is currently a read-only synchronized viewer; future UI actions call the same OrganizationClient.execute contract. Core model and commands do not import browser, CLI, Node or HTTP modules. The command adapter has no presentation dependencies. The local server binds loopback and uses an ignored JSON file with atomic replacement, not a production database. Authentication, authorization, multiple processes, auditing and actual accounts are deferred.
