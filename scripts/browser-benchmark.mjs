@@ -25,6 +25,35 @@ try{
  const setDataset=async(value)=>{await page.locator('#workspace-menu summary').click();await page.selectOption('#dataset',value);};
  const screenshotDir=process.env.LOOMWORK_SCREENSHOTS;
  if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'desktop-overview.png')});}
+ // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
+ const layer=name=>page.locator('[data-layer-target="'+name+'"]');
+ const settle=async name=>{await page.waitForFunction(name=>document.querySelector('#atlas-stage').dataset.layer===name,name);await page.locator('[data-surface="'+name+'"]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});};
+ await page.click('#zoom-in');
+ await page.waitForFunction(()=>document.querySelector('#zoom').textContent!=='');
+ const savedZoom=await page.locator('#zoom').textContent();
+ await layer('projects').click();await settle('projects');
+ assert.equal(await layer('projects').getAttribute('aria-current'),'step');
+ assert.equal(await page.locator('[data-landmark="companies"]').isVisible(),true);
+ assert.equal(await page.locator('[data-surface="companies"]').evaluate(el=>el.inert),true);
+ await page.locator('[data-map="projects"][data-action="in"]').click();
+ const savedProjectZoom=await page.locator('#project-zoom').textContent();
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-projects.png')});
+ await layer('notes').click();await settle('notes');
+ assert.equal(await page.locator('[data-landmark="projects"]').isVisible(),true);
+ assert.ok((await page.locator('#history-scope').textContent()).includes('example'));
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-history.png')});
+ await page.locator('[data-landmark="projects"]').click();await settle('projects');
+ assert.equal(await page.locator('#project-zoom').textContent(),savedProjectZoom);
+ await layer('companies').click();await settle('companies');
+ assert.equal(await page.locator('#zoom').textContent(),savedZoom);
+ // Rapid layer changes are last-intent-wins, without waiting for transition completion.
+ await page.evaluate(()=>{for(const name of ['projects','notes','companies','notes','companies'])document.querySelector('[data-layer-target="'+name+'"]').click();});
+ await settle('companies');assert.equal(await layer('companies').getAttribute('aria-current'),'step');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await layer('companies').focus();await page.keyboard.press('ArrowDown');await settle('projects');
+ assert.equal(await page.locator('[data-surface="projects"]').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+ await page.keyboard.press('Home');await settle('companies');
+ await page.emulateMedia({reducedMotion:'no-preference'});
  await setDataset('large');
  const clickTransition=(selector)=>page.evaluate(selector=>new Promise((resolve,reject)=>{
   const canvas=document.querySelector('#canvas'),timer=setTimeout(()=>reject(new Error('Branch transition did not finish: '+selector)),5000);

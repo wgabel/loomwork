@@ -1,0 +1,138 @@
+import {LayerDeck,layerNames} from './layer-deck.js';
+import {AtlasMap} from '../canvas/atlas-map.js';
+import {buildProjectMap,buildHistoryMap} from '../canvas/atlas-layout.js';
+import {projectsInContext} from '../application/atlas-query.js';
+import {createPartnerDemo} from '../infrastructure/demo.js';
+import {exampleHistory} from '../infrastructure/history-example.js';
+import {readCanvasTheme} from './theme.js';
+import {button,element,field} from './dom.js';
+const byId=id=>document.getElementById(id);
+const statusNames={'todo':'To do','in-progress':'In progress','done':'Done'};
+
+/** Composition adapter for the atlas prototype. No new mutations or synthetic persisted data. */
+export class AtlasController {
+  constructor({root,getWorkspace,openInspector,onReturn}){
+    this.getWorkspace=getWorkspace;this.openInspector=openInspector;this.onReturn=onReturn;
+    this.sample=createPartnerDemo();this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;
+    this.projectOrg=null;this.sampleProjects=false;this.projectContext=null;
+    const theme=readCanvasTheme(document.documentElement);
+    this.maps={
+      projects:new AtlasMap(byId('project-canvas'),byId('project-zoom'),'projects',theme,node=>this.selected('projects',node)),
+      notes:new AtlasMap(byId('history-canvas'),byId('history-zoom'),'notes',theme,node=>this.selected('notes',node))
+    };
+    this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous));
+    for(const b of this.deck.buttons)b.setAttribute('aria-label',layerNames[b.dataset.layerTarget]);
+    for(const b of root.querySelectorAll('[data-map]'))b.addEventListener('click',()=>{
+      const map=this.maps[b.dataset.map],action=b.dataset.action;if(action==='fit')map.fit();else map.zoom(action==='in'?1.3:1/1.3);
+    });
+    byId('clear-project-scope').addEventListener('click',()=>{
+      this.anchor=null;this.updateProjects();this.renderNavigation();this.renderDetails();this.updateLandmarks();
+    });
+  }
+  reset(){
+    this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;this.projectOrg=null;this.projectContext=null;
+    for(const map of Object.values(this.maps))map.reset();
+    this.deck.go('companies');
+    this.maps.notes.setScene(buildHistoryMap(exampleHistory));
+  }
+  update(){
+    if(!this.getWorkspace())return;
+    if(this.deck.active==='projects'){this.updateProjects();this.renderNavigation();this.renderDetails();}
+    this.updateLandmarks();
+  }
+  change(layer,previous){
+    const w=this.getWorkspace();if(!w)return;
+    const companies=layer==='companies';
+    for(const id of ['organization-tools','organization-navigation','details'])byId(id).hidden=!companies;
+    for(const id of ['atlas-title','atlas-navigation','atlas-details'])byId(id).hidden=companies;
+    byId('atlas-title').textContent=layerNames[layer];
+    if(previous==='companies'&&!companies){
+      const selected=w.selectedId===w.organization.rootId?null:w.selectedId;
+      if(selected!==this.lastAnchor){this.anchor=selected;this.lastAnchor=selected;}
+    }
+    if(!companies)this.updateProjects();
+    if(layer==='notes'&&!this.maps.notes.scene)this.maps.notes.setScene(buildHistoryMap(exampleHistory));
+    if(companies)this.onReturn();
+    else {this.renderNavigation();this.renderDetails();}
+    this.updateLandmarks();
+  }
+  updateProjects(){
+    const org=this.getWorkspace()?.organization;if(!org)return;
+    const sample=!org.work.projects.length;
+    const source=sample?this.sample:org;
+    const scope=sample?null:this.anchor;
+    if(this.source!==source||this.lastScope!==scope){
+      const refit=this.lastScope!==scope||!this.source;
+      this.source=source;this.lastScope=scope;this.projectOrg=source;this.sampleProjects=sample;
+      this.maps.projects.setScene(buildProjectMap(source,projectsInContext(source,scope)),{refit});
+      if(!this.maps.projects.selectedId)this.projectContext=null;
+    }
+    const label=scope?org.get(scope)?.name:null;
+    byId('project-scope').textContent=sample?'Example project · not saved':label?'Related to '+label:'All projects';
+    byId('clear-project-scope').hidden=!scope;
+    byId('project-empty').hidden=Boolean(this.maps.projects.scene?.nodes.length);
+  }
+  selected(layer,node){
+    if(layer==='projects'){
+      this.projectContext=node.kind==='project'?node.id:node.record.projectId;
+    }
+    if(this.deck.active!==layer)return;
+    this.renderDetails();this.updateLandmarks();this.openInspector();
+  }
+  updateLandmarks(){
+    const org=this.getWorkspace()?.organization;if(!org)return;
+    const selected=org.get(this.getWorkspace().selectedId);
+    byId('company-landmark').textContent=selected?.name??'All organizations';
+    const project=this.projectOrg?.work.project(this.projectContext);
+    byId('project-landmark').textContent=project?.title??'All projects';
+    byId('history-scope').textContent=project&&!this.sampleProjects
+      ?'No stored notes for '+project.title+' · fictional example below'
+      :'Fictional example · not saved';
+  }
+  renderNavigation(){
+    const layer=this.deck.active,map=this.maps[layer],root=byId('atlas-navigation');
+    if(!map)return;
+    const nodes=map.scene?.nodes??[];
+    const title=element('h3',layer==='projects'?'Find a project or ticket':'Find an example meeting','section-title');
+    const search=element('input');search.type='search';search.placeholder='Search this layer';search.setAttribute('aria-label','Search '+layerNames[layer].toLowerCase());
+    const list=element('div',undefined,'atlas-list');
+    const render=()=>{
+      const query=search.value.toLowerCase().trim();
+      const matches=nodes.filter(n=>!query?n.kind==='project'||layer==='notes':n.name.toLowerCase().includes(query)).slice(0,30);
+      const rows=matches.map(n=>{
+        const b=button(n.name,()=>map.select(n.id,{center:true}),'nav-item');
+        b.append(element('small',layer==='notes'?n.record.day+' · '+n.record.time:n.kind==='ticket'?'Ticket · '+statusNames[n.record.status]:'Project · '+n.total+' tickets'));
+        return b;
+      });
+      list.replaceChildren(...(rows.length?rows:[element('p','No matches','muted')]));
+    };
+    search.addEventListener('input',render);root.replaceChildren(title,search,list);render();
+  }
+  renderDetails(){
+    const layer=this.deck.active,map=this.maps[layer],root=byId('atlas-details');if(!map)return;
+    const node=map.scene?.byId.get(map.selectedId);
+    if(!node){
+      root.replaceChildren(element('h2',layerNames[layer]),element('p',layer==='projects'?'Select a project or ticket on the map. Edit work through the existing company inspector.':'Zoom into a day or select a meeting. This history is a fictional example, not your saved notes.','muted'));return;
+    }
+    const children=[element('h2',node.name)];
+    if(layer==='notes'){
+      children.push(element('p',node.record.day+' · '+node.record.time+' · '+node.kind,'muted'),element('p',node.record.body),element('p','Example note · not saved','muted'));
+    }else if(node.kind==='project'){
+      children.push(element('p',node.done+' of '+node.total+' tickets done','muted'),element('p','Owner: '+this.projectOrg.pathTo(node.record.ownerId).map(n=>n.name).join(' / ')));
+      const items=this.projectOrg.work.inProject(node.id),assignees=[...new Set(items.map(i=>i.assigneeId))];
+      if(assignees.length){
+        children.push(element('h3','Assigned teams and people'));
+        for(const id of assignees.slice(0,20))children.push(element('p',this.projectOrg.pathTo(id).map(n=>n.name).join(' / '),'muted'));
+        if(assignees.length>20)children.push(element('p','And '+(assignees.length-20)+' more','muted'));
+      }
+    }else{
+      children.push(element('p',statusNames[node.record.status]+(node.blocked&&node.record.status!=='done'?' · Blocked':''),'muted'));
+      children.push(element('p','Assigned to: '+this.projectOrg.pathTo(node.record.assigneeId).map(n=>n.name).join(' / ')));
+      children.push(element('p','Project: '+this.projectOrg.work.project(node.record.projectId).title));
+      for(const id of node.record.dependsOn)children.push(element('p','Depends on: '+this.projectOrg.work.item(id).title,'muted'));
+      const parent=button('Go to project',()=>map.select(node.record.projectId,{center:true}),'quiet');children.push(parent);
+    }
+    if(layer==='projects'&&this.sampleProjects)children.push(element('p','Example project · not saved','muted'));
+    root.replaceChildren(...children);
+  }
+}

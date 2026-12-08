@@ -27,3 +27,8 @@ Read docs/architecture.md and docs/roadmap.md before changing features.
 For any UI, canvas, motion, accessibility or interaction task, read .agents/skills/loomwork-design/SKILL.md and docs/design/DESIGN.md before changes. Follow its routing to relevant local skills, and read the appropriate design documents. These project-authored adapters are pinned to reviewed upstream references in docs/design/skill-sources.json; no external scripts or automatic upstream updates. Explicit user requirements and architecture contracts take precedence.
 
 Review actual rendered output when possible, and report source evidence separately from browser/device measurements. UI PRs must preserve headless commands, reusable presentation boundaries, reduced motion, accessibility and large-dataset performance. Do not claim visual validation if only source was inspected. Design-only updates must not deploy the site.
+
+
+## Cognitive accessibility contract
+
+Loomwork serves users including autistic people and people with cognitive disabilities. Prioritize recognition over recall, context inheritance, predictable spatial landmarks, low information density and semantic zoom before scrolling. Do not treat all entity types as identical card rows. Companies → Projects → History is a stable vertical atlas; separate layer navigation from panning/zooming, retain per-layer camera and selection, make inactive surfaces inert, and respect reduced motion. Provide explicit accessible names, keyboard navigation and contextual text equivalents. Clearly mark examples and never attach fictional history to real data. Consult docs/design/DESIGN.md and the revised roadmap before expanding project management.

@@ -15,6 +15,7 @@ import {button} from './presentation/dom.js';
 import {WorkspacePanels} from './presentation/panels.js';
 import {readCanvasTheme} from './presentation/theme.js';
 import {pickScene} from './canvas/picking.js';
+import {AtlasController} from './presentation/atlas-controller.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
@@ -27,6 +28,7 @@ if(staticHosting)byId('dataset').querySelector('[value="shared"]').textContent='
 const view=()=>byId('view').value;
 let activeDataset=byId('dataset').value;
 const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
+const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,openInspector:()=>panels.open('inspector'),onReturn:()=>{invalidate();}});
 function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
 function beginManipulation(){if(transition)manualCamera=true;}
 function drawNow(){
@@ -133,6 +135,7 @@ function updatePanels(targetScene=scene) {
   const crumbs=org.pathTo(workspace.focusId).map((item,i)=>{const b=button('› '+item.name,()=>focus(item.id),'nav-item'+(item.id===workspace.focusId?' current':''));b.style.paddingLeft=(8+i*12)+'px';if(item.id===workspace.focusId)b.setAttribute('aria-current','location');return b;});
   byId('breadcrumbs').replaceChildren(...crumbs);
   inspector.render(describeEntity(org,node.id),{writable:revision!==null&&byId('dataset').value==='shared',revision});
+  atlas.update();
 }
 function updateSearch() {
   if(!workspace)return;
@@ -167,7 +170,7 @@ async function loadDemo() {
   }
   if(token!==loading)return;
   activeDataset=byId('dataset').value;
-  workspace=new Workspace(org);
+  workspace=new Workspace(org);atlas.reset();
   byId('search').value='';updateSearch();rebuild();
 }
 async function refreshShared(){
@@ -201,7 +204,7 @@ byId('fit').addEventListener('click',fit);
 byId('zoom-in').addEventListener('click',()=>{beginManipulation();camera.zoomAt(width/2,height/2,1.3);invalidate();});
 byId('zoom-out').addEventListener('click',()=>{beginManipulation();camera.zoomAt(width/2,height/2,1/1.3);invalidate();});
 const resize=()=>{
-  const rect=canvas.getBoundingClientRect();
+  const rect={width:canvas.clientWidth,height:canvas.clientHeight};
   const first=width===1&&height===1;
   const center=camera.screenToWorld(width/2,height/2);
   width=Math.max(1,rect.width);height=Math.max(1,rect.height);
