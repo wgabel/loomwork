@@ -47,3 +47,7 @@ One presentation-neutral describeEntity query exposes properties, valid parent c
 ## Static deployment
 
 GitHub Pages hosts a static build containing only index.html and browser source modules. A build-time hosting flag selects BrowserWorkspace rather than the HTTP client. Both implement snapshot/execute and reuse the domain command contract. Static demo persistence is localStorage, not a server, shared account, or concurrency-safe multi-user database. The HTTP adapter remains the default for local development and CLI synchronization.
+
+## Animated branch changes
+
+Branch toggles and bulk expand/collapse reuse the same 450 ms projection transition as view changes. SceneMorph prepares a union of stable IDs and edge endpoints; entries grow and fade in from their nearest previously visible ancestor, exits shrink and fade into the nearest surviving ancestor, and surviving nodes interpolate to their new layout. Retargeting starts from the current intermediate geometry and opacity. Geometry is discarded only at completion. The folder view preserves the toggled row's screen position; bulk actions and radial actions animate camera fit. Reduced motion is respected. No application commands or domain state are coupled to animation; labels and edges respect transition opacity. Browser tests cover bulk transitions and inspector toggles.
