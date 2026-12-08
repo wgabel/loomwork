@@ -10,7 +10,6 @@ export function focusCamera(scene,node,width,height,current){
       bounds.minY=Math.min(bounds.minY,n.y-n.radius-20);bounds.maxY=Math.max(bounds.maxY,n.y+n.radius+45);
     }
     c.fit(bounds,usableWidth,height,Math.min(45,usableWidth*.1));
-    c.x+=0; // Reserve the fixed right-hand navigation rail.
   }else{
     c.scale=Math.min(6,Math.max(current.scale,node.kind==='ticket'?2.4:1.5));
     c.center(node.x,node.y,usableWidth,height);

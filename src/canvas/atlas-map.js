@@ -16,11 +16,13 @@ export class AtlasMap {
   reset(){this.cancelMotion();this.initial=true;this.selectedId=null;this.scene=null;this.invalidate();}
   resize(){
     const w=Math.max(1,this.canvas.clientWidth),h=Math.max(1,this.canvas.clientHeight);
-    if(w!==this.width||h!==this.height)this.cancelMotion();
+    const changed=w!==this.width||h!==this.height,retarget=changed&&this.motion&&this.scene?.byId.get(this.selectedId);
+    if(changed)this.cancelMotion();
     const center=this.camera.screenToWorld(this.width/2,this.height/2);
     this.width=w;this.height=h;this.dpr=Math.max(1,Math.min(2,window.devicePixelRatio));
     this.canvas.width=Math.round(w*this.dpr);this.canvas.height=Math.round(h*this.dpr);
     if(this.scene){if(this.initial)this.fit();else this.camera.center(center.x,center.y,w,h);}
+    if(retarget)this.center(retarget,true);
     this.invalidate();
   }
   setScene(scene,{refit=false}={}){

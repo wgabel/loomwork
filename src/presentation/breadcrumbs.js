@@ -11,7 +11,7 @@ export class Breadcrumbs {
     items.forEach((item,i)=>{
       if(i){const divider=element('span','›','crumb-divider');divider.setAttribute('aria-hidden','true');nodes.push(divider);}
       const crumb=button('',item.activate,'crumb');crumb.dataset.crumbId=item.id;
-      if(item.id==='companies')crumb.id='root'; // Stable DOM hook, now a breadcrumb rather than an Overview button.
+      if(item.id==='layer:companies')crumb.id='root'; // Stable DOM hook, now a breadcrumb rather than an Overview button.
       crumb.title=item.title;crumb.setAttribute('aria-label',item.title);crumb.style.setProperty('--crumb-color',item.color);
       const dot=element('span',undefined,'crumb-color');dot.setAttribute('aria-hidden','true');
       crumb.append(dot,element('span',item.title,'crumb-text'));

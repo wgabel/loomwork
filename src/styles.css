@@ -204,3 +204,7 @@ canvas.dragging { cursor:grabbing; }
   .canvas-controls button {width:40px;height:40px;min-height:40px;}
   .canvas-controls output {min-width:38px;}
 }
+
+.atlas-context-label:empty {display:none;}
+.canvas-controls svg {width:15px;height:15px;}
+.crumb-color {outline:1px solid var(--border-subtle);}

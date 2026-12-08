@@ -74,8 +74,7 @@ export class AtlasController {
       this.maps.projects.setScene(buildProjectMap(source,projectsInContext(source,scope)),{refit});
       if(!this.maps.projects.selectedId)this.projectContext=null;
     }
-    const label=scope?org.get(scope)?.name:null;
-    byId('project-scope').textContent=sample?'Example project · not saved':label?'Related to '+label:'All projects';
+    byId('project-scope').textContent=sample?'Example project · not saved':'';
     byId('project-empty').hidden=Boolean(this.maps.projects.scene?.nodes.length);
   }
   selected(layer,node){
@@ -105,18 +104,18 @@ export class AtlasController {
   goProject(id){if(!this.canLeave())return;this.deck.go('projects');this.maps.projects.select(id,{center:true});}
   renderBreadcrumbs(){
     const w=this.getWorkspace(),org=w.organization,layer=this.deck.active;
-    const items=[{id:'companies',title:'Companies',color:layerColors.companies,activate:()=>this.goOrganization(null)}];
+    const items=[{id:'layer:companies',title:'Companies',color:layerColors.companies,activate:()=>this.goOrganization(null)}];
     const pathId=layer==='companies'?w.selectedId:this.anchor;
-    for(const n of org.pathTo(pathId))items.push({id:n.id,title:n.name,color:organizationColor(org,n.id),activate:()=>this.goOrganization(n.id)});
+    for(const n of org.pathTo(pathId))items.push({id:'org:'+n.id,title:n.name,color:organizationColor(org,n.id),activate:()=>this.goOrganization(n.id)});
     if(layer!=='companies'){
-      items.push({id:'projects',title:'Projects',color:layerColors.projects,activate:()=>this.allProjects()});
+      items.push({id:'layer:projects',title:'Projects',color:layerColors.projects,activate:()=>this.allProjects()});
       const p=this.projectOrg?.work.project(this.projectContext),selected=this.maps.projects.scene?.byId.get(this.maps.projects.selectedId);
-      if(p)items.push({id:p.id,title:p.title,color:projectColor(p),activate:()=>this.goProject(p.id)});
-      if(p&&selected?.kind==='ticket')items.push({id:selected.id,title:selected.name,color:ticketColor(this.projectOrg,selected.record),activate:()=>this.goProject(selected.id)});
+      if(p)items.push({id:'project:'+p.id,title:p.title,color:projectColor(p),activate:()=>this.goProject(p.id)});
+      if(p&&selected?.kind==='ticket')items.push({id:'ticket:'+selected.id,title:selected.name,color:ticketColor(this.projectOrg,selected.record),activate:()=>this.goProject(selected.id)});
       if(layer==='notes'){
-        items.push({id:'history',title:'History',color:layerColors.notes,activate:()=>{this.maps.notes.clearSelection();this.renderDetails();this.updateLandmarks();}});
+        items.push({id:'layer:history',title:'History',color:layerColors.notes,activate:()=>{this.maps.notes.clearSelection();this.renderDetails();this.updateLandmarks();}});
         const note=this.maps.notes.scene?.byId.get(this.maps.notes.selectedId);
-        if(note)items.push({id:note.id,title:note.name,color:layerColors.notes,activate:()=>this.maps.notes.select(note.id,{center:true})});
+        if(note)items.push({id:'note:'+note.id,title:note.name,color:layerColors.notes,activate:()=>this.maps.notes.select(note.id,{center:true})});
       }
     }
     this.breadcrumbs.render(items);
