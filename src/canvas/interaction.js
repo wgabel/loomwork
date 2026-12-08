@@ -1,21 +1,36 @@
 /** Pointer gestures use CSS pixels, independent of DPR and graph representation.
- * A pinch never becomes a click when one of its fingers is released.
+ * A pinch never becomes a click. Optional node drag is armed on mouse down or touch hold.
  */
-export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulation=()=>{}}) {
+export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulation=()=>{},dragCandidate=()=>null,beginNodeDrag=()=>null}) {
   const pointers=new Map();
-  let dragged=false,wasPinch=false;
+  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null;
   const position=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.clientWidth/Math.max(1,r.width),y:(e.clientY-r.top)*canvas.clientHeight/Math.max(1,r.height)};};
   const pair=()=>{
     const [a,b]=pointers.values();
     return {center:{x:(a.x+b.x)/2,y:(a.y+b.y)/2},distance:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};
   };
+  const clearHold=()=>{if(hold!==null)clearTimeout(hold);hold=null;};
+  const cancelNodeDrag=()=>{
+    clearHold();candidate=null;
+    if(nodeDrag){nodeDrag.cancel();nodeDrag=null;canvas.classList.remove('moving-node');invalidate();}
+  };
+  const startNodeDrag=()=>{
+    if(!candidate)return false;
+    beginManipulation();nodeDrag=beginNodeDrag(candidate);candidate=null;
+    if(nodeDrag){dragged=true;canvas.classList.add('moving-node');return true;}
+    return false;
+  };
   const down=e=>{
     if(e.button!==0||pointers.has(e.pointerId)||pointers.size>=2)return;
     const p=position(e);
-    if(!pointers.size){dragged=false;wasPinch=false;}
-    pointers.set(e.pointerId,{...p,startX:p.x,startY:p.y});
+    if(!pointers.size){
+      dragged=false;wasPinch=false;
+      candidate=dragCandidate(p,{touch:e.pointerType==='touch',single:e.shiftKey});
+      if(candidate&&e.pointerType==='touch')hold=setTimeout(()=>{hold=null;if(pointers.size===1&&!dragged)startNodeDrag();},380);
+    }
+    pointers.set(e.pointerId,{...p,startX:p.x,startY:p.y,touch:e.pointerType==='touch'});
     canvas.setPointerCapture(e.pointerId);
-    if(pointers.size===2){wasPinch=true;dragged=true;beginManipulation();}
+    if(pointers.size===2){cancelNodeDrag();wasPinch=true;dragged=true;beginManipulation();}
     canvas.classList.add('dragging');
   };
   const move=e=>{
@@ -26,30 +41,39 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulatio
       camera.gesture(before.center,after.center,after.distance/before.distance);invalidate();return;
     }
     if(!dragged&&Math.hypot(p.x-tracked.startX,p.y-tracked.startY)<4)return;
-    if(!dragged){beginManipulation();dragged=true;}
-    camera.pan(p.x-tracked.x,p.y-tracked.y);Object.assign(tracked,p);invalidate();
+    if(!dragged){
+      clearHold();if(tracked.touch)candidate=null;
+      if(!startNodeDrag()){beginManipulation();dragged=true;}
+    }
+    if(nodeDrag)nodeDrag.move((p.x-tracked.startX)/camera.scale,(p.y-tracked.startY)/camera.scale);
+    else camera.pan(p.x-tracked.x,p.y-tracked.y);
+    Object.assign(tracked,p);invalidate();
   };
   const up=e=>{
     if(!pointers.has(e.pointerId))return;
     pointers.delete(e.pointerId);
     if(pointers.size)return;
-    canvas.classList.remove('dragging');
+    clearHold();candidate=null;
+    canvas.classList.remove('dragging','moving-node');
+    if(nodeDrag){const session=nodeDrag;nodeDrag=null;if(e.type==='pointerup')session.finish();else session.cancel();invalidate();return;}
     if(!dragged&&!wasPinch&&e.type==='pointerup')pick(position(e),{touch:e.pointerType==='touch'});
   };
   const wheel=e=>{
-    e.preventDefault();beginManipulation();
+    e.preventDefault();cancelNodeDrag();beginManipulation();
     const p=position(e),delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
     camera.zoomAt(p.x,p.y,Math.exp(Math.max(-2,Math.min(2,-delta*0.0015))));invalidate();
   };
-  const dbl=e=>focus(position(e));
+  const dbl=e=>{if(!dragged)focus(position(e));};
   const keys=e=>{
+    if(e.key==='Escape'&&(nodeDrag||candidate)){cancelNodeDrag();e.preventDefault();return;}
     const moves={ArrowLeft:[50,0],ArrowRight:[-50,0],ArrowUp:[0,50],ArrowDown:[0,-50]};
-    if(Object.hasOwn(moves,e.key)){beginManipulation();camera.pan(...moves[e.key]);}
-    else if(['+','=','-'].includes(e.key)){beginManipulation();camera.zoomAt(canvas.clientWidth/2,canvas.clientHeight/2,e.key==='-'?0.8:1.25);}
+    if(Object.hasOwn(moves,e.key)){cancelNodeDrag();beginManipulation();camera.pan(...moves[e.key]);}
+    else if(['+','=','-'].includes(e.key)){cancelNodeDrag();beginManipulation();camera.zoomAt(canvas.clientWidth/2,canvas.clientHeight/2,e.key==='-'?0.8:1.25);}
     else return;
     e.preventDefault();invalidate();
   };
   const listeners=[['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up],['lostpointercapture',up],['wheel',wheel,{passive:false}],['dblclick',dbl],['keydown',keys]];
   for(const [type,fn,options] of listeners)canvas.addEventListener(type,fn,options);
-  return ()=>{for(const [type,fn,options] of listeners)canvas.removeEventListener(type,fn,options);pointers.clear();canvas.classList.remove('dragging');};
+  const dispose=()=>{cancelNodeDrag();for(const [type,fn,options] of listeners)canvas.removeEventListener(type,fn,options);pointers.clear();canvas.classList.remove('dragging');};
+  dispose.cancelDrag=cancelNodeDrag;return dispose;
 }

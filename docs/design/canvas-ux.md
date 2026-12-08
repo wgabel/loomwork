@@ -9,3 +9,7 @@ Do not force a renderer rewrite without measured evidence. Keep scene generation
 ## Canvas interaction slice
 
 The canvas now supports two-finger pinch with a moving midpoint, single-finger pan and larger touch hit tolerance. Pointer selection during morphs uses the rendered scene and filters nodes that are exiting the destination; manual pan/zoom takes over the camera while geometry continues moving. Radial labels are prioritized selected > company > department > team > person, with screen-space occupancy and a viewport-scaled budget. Folder labels remain row-aligned. These are first-pass rules, not a fully adaptive clustering or semantic accessibility implementation. CDP touch simulation and unit tests cover the gesture contract; physical-device and visual review remain required.
+
+## Manual placement
+
+Radial layout preferences are local to the browser and dataset, independent of domain records. Drag thresholds distinguish click from movement. Touch hold arms dragging; pinch cancels a preview, and pointer cancellation/Escape discard it. Existing geometry is translated in place with a static index for fixed nodes and a moving subset, then a single projection/index rebuild commits a drop. Branch reset also removes hidden descendant pins. Folder mode ignores radial pins. Pinned offsets persist through reload, collapse, layer switches and automatic recomputation relative to their parent anchor. Explicit reparenting invalidates an outdated placement. Collision avoidance is bounded at drop, not a global packing solver.

@@ -208,3 +208,13 @@ canvas.dragging { cursor:grabbing; }
 .atlas-context-label:empty {display:none;}
 .canvas-controls svg {width:15px;height:15px;}
 .crumb-color {outline:1px solid var(--border-subtle);}
+
+/* Manual placement remains contextual; no new persistent canvas toolbar. */
+#canvas.moving-node {cursor:move;}
+.layout-settings {padding-top:8px;}
+.layout-settings>summary {cursor:pointer;font-size:12px;color:var(--text-secondary);}
+.layout-actions,.layout-nudge {display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;}
+.layout-mode {display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;}
+.layout-mode input {min-height:0;}
+.layout-nudge button {min-width:36px;min-height:32px;}
+@media(max-width:600px){.layout-nudge button {min-width:44px;min-height:44px;}}

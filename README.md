@@ -61,3 +61,7 @@ Open the Work section in an organization inspector. Create a project on a compan
 ### Atlas navigation and colors
 
 Use the vertical rail to move between Companies, Projects and History. Select a project or ticket to zoom into it. Header breadcrumbs return to ancestor contexts; the Companies crumb returns to the workspace overview. Layout, expand/collapse and work counts are under workspace settings. Select an editable organization node, project or ticket and use Color / Save color (Use default clears the override). CLI: `npm run cli -- set-color --id ENTITY_ID --color "#7398d1"` or `--color inherit`. Synthetic examples remain read-only.
+
+### Arrange the company map
+
+In the radial company view, drag a node to move its branch or Shift-drag to move only that node. Touch: hold then drag. Drag empty space to pan. Moved nodes are pinned automatically. The inspector's Canvas placement section also offers pin/unpin, directional movement and branch reset; workspace settings reset all placements. These are browser-local visual preferences, not organization edits. Folder view retains automatic rows.

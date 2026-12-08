@@ -11,6 +11,8 @@ import {focusCamera} from '../src/canvas/atlas-focus.js';
 import {Camera} from '../src/canvas/camera.js';
 import {Workspace} from '../src/application/workspace.js';
 import {project} from '../src/canvas/projections.js';
+import {LayoutPreferences} from '../src/application/layout-preferences.js';
+import {layoutStorageKey} from '../src/infrastructure/layout-storage.js';
 
 const dir=await mkdtemp(join(tmpdir(),'loomwork-browser-'));
 const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'0',LOOMWORK_DATA:join(dir,'org.json')},stdio:['ignore','pipe','inherit']});
@@ -34,6 +36,33 @@ try{
  // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
  const layer=name=>page.locator('[data-layer-target="'+name+'"]');
  const settle=async name=>{await page.waitForFunction(name=>document.querySelector('#atlas-stage').dataset.layer===name,name);await page.locator('[data-surface="'+name+'"]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});};
+ // Drag a real department, verify persistent layout and unchanged organization data.
+ const layoutKey=layoutStorageKey('shared'),beforeLayout=await (await page.request.get(url+'/api/organization')).json();
+ await page.click('#fit');
+ const dragRect=await page.locator('#canvas').boundingBox();
+ const dragScene=project(new Workspace(createDemo(2,2,3)),'radial'),dragCamera=new Camera();
+ dragCamera.fit(dragScene.bounds,dragRect.width,dragRect.height);
+ const startNode=dragScene.byId.get('d-0'),startPoint=dragCamera.worldToScreen(startNode.x,startNode.y);
+ await page.mouse.move(dragRect.x+startPoint.x,dragRect.y+startPoint.y);
+ await page.mouse.down();await page.mouse.move(dragRect.x+startPoint.x-80,dragRect.y+startPoint.y+25,{steps:10});await page.mouse.up();
+ await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').some(p=>p.id==='d-0'),layoutKey);
+ const storedPins=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),layoutKey);
+ const pin=storedPins.find(p=>p.id==='d-0');
+ assert.equal(pin.parentId,'company');assert.ok(Math.abs(pin.anchor.x-startNode.x)>10);
+ assert.deepEqual(await (await page.request.get(url+'/api/organization')).json(),beforeLayout);
+ await page.reload();await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
+ const restoredScene=project(new Workspace(createDemo(2,2,3),new LayoutPreferences(storedPins)),'radial');
+ const restoredRect=await page.locator('#canvas').boundingBox(),restoredCamera=new Camera();
+ restoredCamera.fit(restoredScene.bounds,restoredRect.width,restoredRect.height);
+ const restoredNode=restoredScene.byId.get('d-0'),restoredPoint=restoredCamera.worldToScreen(restoredNode.x,restoredNode.y);
+ await page.mouse.click(restoredRect.x+restoredPoint.x,restoredRect.y+restoredPoint.y);
+ await page.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
+ await page.locator('#details .layout-settings>summary').click();
+ assert.equal(await page.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manual-branch-layout.png')});
+ await page.getByRole('button',{name:'Reset branch layout',exact:true}).click();
+ await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').length===0,layoutKey);
+ await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  // A real organization node click uses the same camera tween as a project click.
  await page.click('#fit');
  const orgRect=await page.locator('#canvas').boundingBox();

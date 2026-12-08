@@ -14,8 +14,8 @@ const statusNames={'todo':'To do','in-progress':'In progress','done':'Done'};
 
 /** Composition adapter for the atlas prototype. No new mutations or synthetic persisted data. */
 export class AtlasController {
-  constructor({root,getWorkspace,openInspector,onReturn,navigateOrganization,execute,getEditState}){
-    this.getWorkspace=getWorkspace;this.openInspector=openInspector;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
+  constructor({root,getWorkspace,openInspector,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState}){
+    this.onLayerChange=onLayerChange;this.getWorkspace=getWorkspace;this.openInspector=openInspector;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
     this.breadcrumbs=new Breadcrumbs(byId('breadcrumbs'));this.detailKey=null;this.colorDraft=null;this.pending=false;
     this.sample=createPartnerDemo();this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;
     this.projectOrg=null;this.sampleProjects=false;this.projectContext=null;
@@ -47,6 +47,7 @@ export class AtlasController {
     this.updateLandmarks();
   }
   change(layer,previous){
+    this.onLayerChange(layer,previous);
     const w=this.getWorkspace();if(!w)return;
     const companies=layer==='companies';
     for(const id of ['organization-tools','organization-navigation','details'])byId(id).hidden=!companies;
