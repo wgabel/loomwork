@@ -1,3 +1,4 @@
+import {LayoutPreferences} from './layout-preferences.js';
 /** Navigation state and commands; no DOM or canvas dependencies. */
 export class Workspace {
   #organization;
@@ -6,14 +7,15 @@ export class Workspace {
   #selectedId;
   #searchIndex;
   #overview=true;
-  constructor(organization) {
+  constructor(organization,layout=new LayoutPreferences()) {
+    this.layout=layout;layout.prune(organization);
     this.#organization = organization;
     this.#focusId = this.#selectedId = organization.rootId;
     this.#searchIndex = Array.from(organization.values(), node => ({node, key: node.name.toLowerCase()}));
     this.collapseTeams();
   }
   replaceOrganization(organization) {
-    this.#organization=organization;
+    this.#organization=organization;this.layout.prune(organization);
     this.#searchIndex=Array.from(organization.values(),node=>({node,key:node.name.toLowerCase()}));
     for(const id of this.#collapsed) if(!organization.get(id)) this.#collapsed.delete(id);
     if(!organization.get(this.#focusId)) this.#focusId=organization.rootId;

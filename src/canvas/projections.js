@@ -1,4 +1,5 @@
 import {buildScene} from './layout.js';
+import {applyManualLayout} from './manual-layout.js';
 import {organizationColors} from '../presentation/entity-colors.js';
 import {projectRelationships} from './relationships.js';
 
@@ -21,6 +22,7 @@ const registry=Object.freeze({radial:buildScene,folder:folderProjection});
 export function project(workspace,view) {
   if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
   const scene=registry[view](workspace);
+  if(view==='radial')applyManualLayout(scene,workspace);
   for(const node of scene.nodes){const count=workspace.organization.work.openCount(node.id);if(count)node.openWork=count;}
   return scene;
 }

@@ -4,17 +4,26 @@ import {colorEditor} from './color-editor.js';
 
 /** One inspector for every entity type. Receives data and commands through ports. */
 export class Inspector {
-  #root;#callbacks;#key=null;#dirty=false;#pending=false;#toggleButton=null;#status=null;
+  #root;#callbacks;#key=null;#dirty=false;#pending=false;#toggleButton=null;#status=null;#layoutControls=null;
   constructor(root,callbacks){this.#root=root;this.#callbacks=callbacks;}
   get busy(){return this.#dirty||this.#pending;}
   announce(message,state=''){if(this.#status){this.#status.textContent=message;this.#status.dataset.state=state;}}
   canLeave(){if(this.#pending){this.announce('Wait for the current save to finish.','error');return false;}return !this.#dirty||window.confirm('Discard unsaved changes to this entity?');}
-  reset(){this.#status=null;this.#toggleButton=null;this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
-  render(model,{writable,revision,color}){
+  reset(){this.#status=null;this.#toggleButton=null;this.#layoutControls=null;this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
+  syncLayout(layout){
+    if(!this.#layoutControls)return;
+    const {section,pin,reset,arrows,mode}=this.#layoutControls;
+    section.hidden=!layout?.radial;
+    pin.textContent=layout?.pinned?'Unpin position':'Pin position';
+    pin.disabled=!layout?.enabled&&!layout?.pinned;
+    reset.disabled=!layout?.radial;
+    for(const control of [...arrows,mode])control.disabled=!layout?.enabled;
+  }
+  render(model,{writable,revision,color,layout}){
     const {node,parent,candidates,actions,children,canAddExternal,externalTypes,linkCandidates,links}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length,color]);
-    if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';return;}
-    const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open);
+    if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';this.syncLayout(layout);return;}
+    const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open),layoutWasOpen=Boolean(this.#layoutControls?.section.open);
     this.#toggleButton=null;
     this.#key=key;this.#dirty=false;this.#pending=false;
     const heading=element('h2',node.name);
@@ -109,6 +118,22 @@ export class Inspector {
     if(children.length){this.#toggleButton=button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>this.#callbacks.toggle(node.id));nav.append(this.#toggleButton);}
     const reset=button('Discard draft / refresh',()=>{if(!this.canLeave())return;this.#dirty=false;this.#key=null;this.#callbacks.refresh();});
     actionBlock.append(nav);
+    const layoutSection=element('details',undefined,'layout-settings');
+    layoutSection.append(element('summary','Canvas placement'));
+    layoutSection.open=layoutWasOpen;
+    const pin=button('Pin position',()=>this.#callbacks.layout(pin.textContent==='Pin position'?'pin':'unpin',node.id));
+    const resetLayout=button('Reset branch layout',()=>this.#callbacks.layout('reset-branch',node.id));
+    const pinActions=element('div',undefined,'layout-actions');pinActions.append(pin,resetLayout);
+    const mode=element('input');mode.type='checkbox';
+    const modeLabel=element('label',undefined,'layout-mode');modeLabel.append(mode,element('span','Move only selected node'));
+    const direction=element('div',undefined,'layout-nudge');
+    const arrows=[['←','left',-24,0],['↑','up',0,-24],['↓','down',0,24],['→','right',24,0]].map(([symbol,label,x,y])=>{
+      const b=button(symbol,()=>this.#callbacks.layout('nudge',node.id,x,y,mode.checked));
+      b.setAttribute('aria-label','Move '+label);return b;
+    });
+    direction.append(...arrows);layoutSection.append(pinActions,modeLabel,direction);
+    this.#layoutControls={section:layoutSection,pin,reset:resetLayout,mode,arrows};this.syncLayout(layout);
+    actionBlock.append(layoutSection);
     const childList=element('div',undefined,'children');
     if(children.length)childList.append(element('h3','Children'));
     for(const childId of children.slice(0,100))childList.append(button(this.#callbacks.name(childId),()=>this.#callbacks.select(childId),'nav-item'));

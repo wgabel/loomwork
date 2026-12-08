@@ -74,6 +74,10 @@ export class CanvasRenderer {
       if (n.id===selectedId) {
         c.beginPath(); c.strokeStyle=theme.selection; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
       }
+      if(n.pinned&&table<.5&&r>=5){
+        c.strokeStyle=theme.label;c.lineWidth=1.2;c.beginPath();
+        const x=p.x+r+4,y=p.y-r-4;c.moveTo(x-3,y-3);c.lineTo(x+3,y-3);c.lineTo(x,y+1);c.lineTo(x,y+5);c.stroke();
+      }
       if(n.organizationType&&n.organizationType!=='internal'&&table<.5){
         c.strokeStyle='#e5b763';c.lineWidth=1.5;c.setLineDash([3,3]);
         c.beginPath();c.arc(p.x,p.y,r+3,0,Math.PI*2);c.stroke();c.setLineDash([]);
