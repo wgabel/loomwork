@@ -119,3 +119,17 @@ canvas.dragging { cursor:grabbing; }
 #companies {display:grid;gap:4px;}
 .relationship-legend {position:absolute;bottom:62px;right:16px;background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:var(--radius-control);padding:6px 10px;font-size:12px;display:flex;align-items:center;gap:8px;pointer-events:none;}
 .relationship-legend span {width:24px;border-top:2px dashed #e5b763;}
+
+.work-overlay-toggle {display:inline-flex;align-items:center;gap:4px;padding:0 6px;font-size:12px;white-space:nowrap;}
+.work-overlay-toggle input {min-height:0;accent-color:var(--accent-selection);}
+.work-section {border-top:1px solid var(--border-subtle);padding-top:12px;min-width:0;}
+.work-section>summary {font-weight:650;font-size:14px;cursor:pointer;padding:6px 0;}
+.work-body,.work-editor,.work-list {display:grid;gap:12px;min-width:0;}
+.work-body {padding-top:12px;}
+.work-row {border-bottom:1px solid var(--border-subtle);padding-bottom:8px;min-width:0;}
+.work-row>summary {font-size:13px;overflow-wrap:anywhere;cursor:pointer;padding:6px 0;}
+.work-row[open]>summary {color:var(--accent-selection);}
+.work-editor {padding-top:8px;}
+.work-dependency {display:grid;gap:4px;}
+.work-dependency button {justify-self:start;}
+@media(max-width:600px){.work-overlay-toggle {min-height:44px;}.branch-controls {max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:flex-end;}}

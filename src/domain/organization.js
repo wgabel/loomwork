@@ -1,3 +1,5 @@
+import {WorkPortfolio} from './work.js';
+
 /** @typedef {'company'|'department'|'team'|'person'} NodeKind */
 /** @typedef {{id:string, kind:NodeKind, name:string, parentId:string|null}} OrgNode */
 
@@ -15,8 +17,9 @@ export class Organization {
   #rootId;
   #rootIds=[];
   #relationships=[];
+  #work;
   /** @param {readonly OrgNode[]} records */
-  constructor(records,relationships=[]) {
+  constructor(records,relationships=[],work={}) {
     for (const record of records) {
       if (typeof record.id !== 'string' || !record.id.trim() || typeof record.name !== 'string' || !record.name.trim() ||
           !Object.hasOwn(allowedParent, record.kind) || this.#nodes.has(record.id)) {
@@ -58,10 +61,12 @@ export class Organization {
       this.#relationships.push(Object.freeze({id:link.id,externalId:link.externalId,internalId:link.internalId}));
     }
     Object.freeze(this.#relationships);
+    this.#work=new WorkPortfolio(this,work);
   }
   get rootId() { return this.#rootId; }
   get rootIds(){return this.#rootIds;}
   get relationships(){return this.#relationships;}
+  get work(){return this.#work;}
   companyOf(id){return this.pathTo(id)[0]?.id;}
   get size() { return this.#nodes.size; }
   /** @param {string} id */

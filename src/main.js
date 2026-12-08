@@ -31,7 +31,7 @@ function cancelTransition(){if(transition){cancelAnimationFrame(transition);tran
 function beginManipulation(){if(transition)manualCamera=true;}
 function drawNow(){
   if(!scene)return;
-  renderer.draw(scene,index,camera,workspace.selectedId);
+  renderer.draw(scene,index,camera,workspace.selectedId,{showWork:byId('show-work').checked});
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
 }
 function setScene(next){scene=next;index=new SpatialIndex(scene.nodes);}
@@ -97,7 +97,7 @@ async function executeCommand(command,expectedRevision){
   const snapshot=await client.execute(command,expectedRevision);
   if(token!==loading||byId('dataset').value!=='shared')return;
   if(snapshot.revision<revision)return;
-  workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[]));revision=snapshot.revision;
+  workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{}));revision=snapshot.revision;
   if(command.type==='add'&&workspace.selectedId===selected&&selected===command.parentId){
     if(workspace.isCollapsed(selected))workspace.toggle(selected);
     workspace.select(command.id);
@@ -152,7 +152,7 @@ async function loadDemo() {
     try {
       const snapshot=await client.snapshot();
       if(token!==loading)return;
-      org=new Organization(snapshot.records,snapshot.relationships??[]);revision=snapshot.revision;
+      org=new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{});revision=snapshot.revision;
       byId('connection').textContent=connectionLabel;
     } catch(error) {
       if(token!==loading)return;
@@ -176,7 +176,7 @@ async function refreshShared(){
   try {
     const snapshot=await client.snapshot();
     if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||inspector.busy)return;
-    workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[]));revision=snapshot.revision;
+    workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{}));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent=connectionLabel;
   }catch{byId('connection').textContent='Local API disconnected';}
@@ -192,6 +192,7 @@ byId('dataset').addEventListener('change',()=>{
   byId('workspace-menu').open=false;loadDemo();
 });
 byId('view').addEventListener('change',()=>animateProjection('view'));
+byId('show-work').addEventListener('change',invalidate);
 byId('search').addEventListener('input',updateSearch);
 byId('root').addEventListener('click',()=>{if(workspace&&canChangeSelection(workspace.organization.rootId)){workspace.overview();openInspector();animateProjection('overview');}});
 byId('expand-all').addEventListener('click',()=>{if(workspace){workspace.expandAll();animateProjection('expand-all');}});

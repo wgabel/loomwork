@@ -9,3 +9,5 @@
 Each phase should deliver a usable vertical slice with tests. Avoid recreating Jira administration and configuration by default. Work items should be quick to create, inspect and update; visible complexity must be proportional to the user's task.
 
 Cross-cutting requirements: every view is a projection of shared entities with animated transitions; every business operation must have a headless command/query contract and a CLI adapter. The local CLI supports add, rename and move now. Browser editing, deployment, browser-scale morph benchmarks, virtualized table controls and additional projections remain follow-up work.
+
+Work management v1: project creation/editing, task creation/editing, team/person assignment, status, dependency validation and contextual inspector queues plus optional open-count canvas overlay. Next: task/project-centric projection, filtering and richer assignment workflows, followed by comments/activity and security.

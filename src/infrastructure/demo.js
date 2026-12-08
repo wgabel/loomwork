@@ -37,5 +37,9 @@ export function createPartnerDemo(){
     for(let p=0;p<3;p++)records.push({id:id+'-p'+p,kind:'person',name:first[p]+' '+last[p],parentId:id+'-t'});
     links.push({id:id+'-link',externalId:id,internalId});
   }
-  return new Organization(records,links);
+  return new Organization(records,links,{projects:[{id:'demo-project',title:'Platform migration',ownerId:'d-0'}],items:[
+    {id:'demo-work-1',title:'Review integration requirements',projectId:'demo-project',assigneeId:'d-0-t-0',status:'done'},
+    {id:'demo-work-2',title:'Prepare delivery assets',projectId:'demo-project',assigneeId:'ext-studio-t',status:'in-progress',dependsOn:['demo-work-1']},
+    {id:'demo-work-3',title:'Validate vendor integration',projectId:'demo-project',assigneeId:'ext-systems-t',status:'todo',dependsOn:['demo-work-2']}
+  ]});
 }

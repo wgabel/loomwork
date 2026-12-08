@@ -1,4 +1,5 @@
 import {Organization,externalTypes} from '../domain/organization.js';
+import {applyWorkCommand,workCommandTypes} from './work-commands.js';
 
 /** The application command boundary. No UI, HTTP, filesystem or Node dependencies.
  * Commands are data; adapters may supply identity, authorization and persistence.
@@ -8,6 +9,7 @@ import {Organization,externalTypes} from '../domain/organization.js';
 export function applyCommand(organization,command) {
   if(!command || typeof command.id!=='string' || !command.id.trim()) throw new Error('Command requires a stable entity ID');
   const records=Array.from(organization.values()),links=[...organization.relationships];
+  if(workCommandTypes.includes(command.type))return new Organization(records,links,applyWorkCommand(organization,command));
   const current=organization.get(command.id);
   switch(command.type) {
     case 'add':
@@ -29,5 +31,5 @@ export function applyCommand(organization,command) {
     case 'unlink': {const i=links.findIndex(l=>l.id===command.id);if(i<0)throw new Error('Unknown collaboration link');links.splice(i,1);break;}
     default: throw new Error('Unknown command: '+command.type);
   }
-  return new Organization(records,links);
+  return new Organization(records,links,organization.work.snapshot());
 }

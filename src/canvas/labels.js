@@ -2,7 +2,7 @@
  * Priority passes are O(n), with bounded spatial cells and a screen-area budget.
  */
 const priority={company:1,department:2,team:3,person:4};
-export function labelCandidates(nodes,camera,selectedId,width,height){
+export function labelCandidates(nodes,camera,selectedId,width,height,showWork=false){
   const groups=[[],[],[],[],[]];
   for(const node of nodes){
     const selected=node.id===selectedId,p=camera.worldToScreen(node.x,node.y);
@@ -10,7 +10,7 @@ export function labelCandidates(nodes,camera,selectedId,width,height){
     if(p.x<-100||p.x>width+100||p.y<-20||p.y>height+20)continue;
     if(!selected&&(node.opacity??1)<.45)continue;
     if(!selected&&r<(node.kind==='company'?6:node.kind==='department'?8:node.kind==='team'?9:6))continue;
-    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+r+5,selected,text:node.organizationType&&node.organizationType!=='internal'?node.name+' · '+node.organizationType:node.name});
+    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+r+5,selected,text:(node.organizationType&&node.organizationType!=='internal'?node.name+' · '+node.organizationType:node.name)+(showWork&&node.openWork?' · '+node.openWork+' open':'')});
   }
   return groups.flat();
 }
