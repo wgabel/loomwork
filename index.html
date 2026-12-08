@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Loomwork · Organization</title>
+  <link rel="stylesheet" href="./src/styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="mark">L</span><strong>Loomwork</strong><span class="muted">/ Organization</span></div>
+    <div class="tools"><label for="dataset">Demo</label><select id="dataset"><option value="small">1k people</option><option value="large">10k people</option></select><button id="root">Company</button><button id="expand-all">Expand all</button><button id="collapse-all">Collapse teams</button></div>
+  </header>
+  <main class="workspace">
+    <aside class="sidebar">
+      <label for="search">Find anything</label>
+      <input id="search" type="search" placeholder="Department, team, person…" autocomplete="off">
+      <div id="results" class="results" aria-label="Search results"></div>
+      <div class="section-title">Navigation</div>
+      <nav id="breadcrumbs" aria-label="Organization hierarchy"></nav>
+      <div class="section-title">Selection</div>
+      <section id="details" aria-live="polite"></section>
+    </aside>
+    <section class="canvas-shell" aria-label="Organization map">
+      <canvas id="canvas" tabindex="0" aria-label="Organization canvas. Drag to pan, wheel to zoom, double click to focus. Use search and selection controls for keyboard navigation."></canvas>
+      <div class="canvas-heading"><strong id="scope">Company</strong><span id="counts" class="muted"></span></div>
+      <div class="canvas-controls" aria-label="Canvas controls"><button id="zoom-out" aria-label="Zoom out">−</button><output id="zoom">100%</output><button id="zoom-in" aria-label="Zoom in">+</button><button id="fit">Fit</button></div>
+      <div class="canvas-hint">Drag to pan · Scroll to zoom · Double-click to focus</div>
+    </section>
+  </main>
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

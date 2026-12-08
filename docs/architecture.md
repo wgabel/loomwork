@@ -1,0 +1,31 @@
+# Architecture — initial decisions
+
+## Product boundary
+
+The organization tree is a primary navigation projection: company → departments → teams → people. Work items, assignments, membership and permissions will become independent domain concepts. A person may eventually belong to multiple teams without duplicating their identity. A task may belong to a project and be assigned to a person; neither ownership nor permissions can be inferred from screen coordinates.
+
+## Modules
+
+- `src/domain/organization.js`: normalized read model and containment validation, independent of browser.
+- `src/application/workspace.js`: navigation and expansion state; search, focus, selection.
+- `src/infrastructure/demo.js`: deterministic synthetic data provider.
+- `src/canvas/layout.js`: pure deterministic radial scene, based on the visible tree; leaf-weighted angular sectors with separate depth rings.
+- `src/canvas/spatial.js`: grid-based world-space node index.
+- `src/canvas/camera.js`: coordinate transforms and fit.
+- `src/canvas/renderer.js`: Canvas2D drawing, viewport filtering and detail thresholds.
+- `src/canvas/interaction.js`: browser pointer and wheel input.
+- `src/main.js`: composition root and accessible DOM shell; connects domain/application state to scene and renderer.
+
+The domain knows nothing about coordinates, rendering, browser or synthetic data. The renderer consumes a read-only scene with positions, edges and styles, not domain objects. Application operations do not depend on Canvas2D. In a later slice a WebGL renderer can replace the existing renderer behind the same scene/camera contract. No service locator or event bus is required for this slice.
+
+## Performance
+
+Keep normalized IDs and adjacency indexes. Build a scene only when focus/expansion changes; selection and camera changes invalidate only rendering. Coalesce invalidation into a single animation frame, cap backing-store DPR at 2, cull nodes through a uniform spatial grid and use edge bounding-box filtering and batched edge strokes. Edges currently require a linear scan; measure whether an edge index or GPU buffers are justified. Labels and person dots have scale thresholds. Collapsing branches reduces geometry; zooming alone does not mutate the hierarchy.
+
+The initial radial layout uses visible leaf weights; expansion can move nodes. Stable incremental layout and semantic clustering are future work. Deep or unusually unbalanced trees need a separate layout evaluation; the initial domain allows the specified four levels only.
+
+Performance acceptance targets (not yet verified): 10,000 nodes, 60 FPS desktop pan/zoom (p95 frame ≤ 16.7 ms), 30 FPS mobile (p95 ≤ 33.3 ms), no continuous idle render loop, scene generation ≤ 250 ms on a representative desktop. Browser measurements must record hardware, browser, DPR, visible nodes and frame timings; Node benchmarks measure model/layout/index only. GPU rendering is a candidate if Canvas2D misses targets, not a default complexity tax.
+
+## Future backend
+
+Start with a modular monolith, not microservices. A relational database with tenant-scoped IDs, parent relationships, membership joins, work items, revisions and explicit authorization is a reasonable starting point. Establish API contracts, validation, concurrency and audit log when real persistence is introduced. Use authorization on the server for every query and mutation. Do not store real employee data in public demo assets. Technology selection for the backend is intentionally deferred.
