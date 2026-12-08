@@ -9,8 +9,8 @@ export function layerPosition(layer,active){
 /** Three stable surfaces. Navigation never alters a camera or a domain entity. */
 export class LayerDeck {
   #active='companies';
-  constructor(root,onChange){
-    this.root=root;this.onChange=onChange;
+  constructor(root,onChange,canChange=()=>true){
+    this.root=root;this.onChange=onChange;this.canChange=canChange;
     this.buttons=[...root.querySelectorAll('[data-layer-target]')];
     this.surfaces=[...root.querySelectorAll('[data-surface]')];
     this.landmarks=[...root.querySelectorAll('[data-landmark]')];
@@ -18,13 +18,13 @@ export class LayerDeck {
     for(const button of this.landmarks)button.addEventListener('click',()=>this.go(button.dataset.landmark));
     root.querySelector('.atlas-rail').addEventListener('keydown',e=>{
       const i=layers.indexOf(this.#active),next=e.key==='ArrowDown'?Math.min(2,i+1):e.key==='ArrowUp'?Math.max(0,i-1):e.key==='Home'?0:e.key==='End'?2:-1;
-      if(next<0)return;e.preventDefault();this.go(layers[next]);this.buttons[next].focus();
+      if(next<0)return;e.preventDefault();this.go(layers[next]);this.buttons[layers.indexOf(this.#active)].focus();
     });
     this.sync();
   }
   get active(){return this.#active;}
   go(layer){
-    if(!layers.includes(layer)||layer===this.#active)return false;
+    if(!layers.includes(layer)||layer===this.#active||!this.canChange(layer))return false;
     const previous=this.#active;
     this.#active=layer;this.sync();this.onChange(layer,previous);return true;
   }

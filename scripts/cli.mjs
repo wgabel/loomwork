@@ -16,21 +16,22 @@ const help=`Loomwork CLI (run npm start in another terminal)
   npm run cli -- dependency-add --id ITEM --dependency PREDECESSOR
   npm run cli -- dependency-remove --id ITEM --dependency PREDECESSOR
   npm run cli -- rename --id ENTITY --name "New name"
+  npm run cli -- set-color --id ENTITY --color "#7398d1" (or inherit)
   npm run cli -- move --id ENTITY --parent NEW_PARENT
 Options: --url http://127.0.0.1:4173, --id (optional for add).
 Output is JSON; failures use stderr and nonzero exit status.`;
 try{
-  const {values,positionals}=parseArgs({allowPositionals:true,options:{help:{type:'boolean'},url:{type:'string',default:process.env.LOOMWORK_URL??'http://127.0.0.1:4173'},id:{type:'string'},kind:{type:'string'},parent:{type:'string'},name:{type:'string'},'organization-type':{type:'string'},external:{type:'string'},internal:{type:'string'},title:{type:'string'},owner:{type:'string'},project:{type:'string'},assignee:{type:'string'},status:{type:'string'},dependency:{type:'string'}}});
+  const {values,positionals}=parseArgs({allowPositionals:true,options:{help:{type:'boolean'},url:{type:'string',default:process.env.LOOMWORK_URL??'http://127.0.0.1:4173'},id:{type:'string'},kind:{type:'string'},parent:{type:'string'},name:{type:'string'},'organization-type':{type:'string'},external:{type:'string'},internal:{type:'string'},title:{type:'string'},owner:{type:'string'},project:{type:'string'},assignee:{type:'string'},status:{type:'string'},dependency:{type:'string'},color:{type:'string'}}});
   const [type,...extra]=positionals;
   if(values.help||!type){console.log(help);}
   else{
-    if(extra.length||!['list','add','rename','move','link','unlink',...workCommandTypes].includes(type))throw new Error('Unknown command; use --help');
+    if(extra.length||!['list','add','rename','move','link','unlink','set-color',...workCommandTypes].includes(type))throw new Error('Unknown command; use --help');
     const client=new OrganizationClient(values.url);
     const snapshot=await client.snapshot();
     if(type==='list')console.log(JSON.stringify(snapshot,null,2));
     else{
       const id=values.id??(['add','link','project-add','work-add'].includes(type)?randomUUID():undefined);
-      const result=await client.execute({type,id,kind:values.kind,parentId:values.kind==='company'&&!values.parent?null:values.parent,name:values.name,organizationType:values['organization-type'],externalId:values.external,internalId:values.internal,title:values.title,ownerId:values.owner,projectId:values.project,assigneeId:values.assignee,status:values.status,dependencyId:values.dependency},snapshot.revision);
+      const result=await client.execute({type,id,kind:values.kind,parentId:values.kind==='company'&&!values.parent?null:values.parent,name:values.name,organizationType:values['organization-type'],externalId:values.external,internalId:values.internal,title:values.title,ownerId:values.owner,projectId:values.project,assigneeId:values.assignee,status:values.status,dependencyId:values.dependency,color:values.color==='inherit'?null:values.color},snapshot.revision);
       console.log(JSON.stringify({revision:result.revision,entity:result.records.find(n=>n.id===id),relationship:result.relationships?.find(l=>l.id===id),project:result.work?.projects.find(p=>p.id===id),workItem:result.work?.items.find(i=>i.id===id)},null,2));
     }
   }

@@ -11,6 +11,12 @@ export function applyCommand(organization,command) {
   const records=Array.from(organization.values()),links=[...organization.relationships];
   if(workCommandTypes.includes(command.type))return new Organization(records,links,applyWorkCommand(organization,command));
   const current=organization.get(command.id);
+  if(command.type==='set-color'&&!current){
+    const type=organization.work.project(command.id)?'project-update':organization.work.item(command.id)?'work-update':null;
+    if(!type)throw new Error('Unknown entity: '+command.id);
+    if(command.color===undefined)throw new Error('Color is required');
+    return new Organization(records,links,applyWorkCommand(organization,{type,id:command.id,color:command.color}));
+  }
   switch(command.type) {
     case 'add':
       if(current||links.some(l=>l.id===command.id))throw new Error('Cannot add duplicate ID');
@@ -19,11 +25,13 @@ export function applyCommand(organization,command) {
         records.push({id:command.id,kind:'company',name:command.name,parentId:null,organizationType:command.organizationType});
       }else records.push({id:command.id,kind:command.kind,name:command.name,parentId:command.parentId});
       break;
+    case 'set-color':
     case 'rename':
     case 'move': {
       if(!current) throw new Error('Unknown entity: '+command.id);
       if(command.type==='move'&&(current.kind==='company'||organization.companyOf(current.id)!==organization.companyOf(command.parentId)))throw new Error('Cannot move company or transfer across organizations');
-      const next=command.type==='rename'?{...current,name:command.name}:{...current,parentId:command.parentId};
+      if(command.type==='set-color'&&command.color===undefined)throw new Error('Color is required');
+      const next=command.type==='rename'?{...current,name:command.name}:command.type==='set-color'?{...current,color:command.color}:{...current,parentId:command.parentId};
       records[records.findIndex(n=>n.id===current.id)]=next;
       break;
     }

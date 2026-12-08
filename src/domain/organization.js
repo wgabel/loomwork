@@ -1,4 +1,5 @@
 import {WorkPortfolio} from './work.js';
+import {validateEntityColor} from './entity-color.js';
 
 /** @typedef {'company'|'department'|'team'|'person'} NodeKind */
 /** @typedef {{id:string, kind:NodeKind, name:string, parentId:string|null}} OrgNode */
@@ -25,13 +26,15 @@ export class Organization {
           !Object.hasOwn(allowedParent, record.kind) || this.#nodes.has(record.id)) {
         throw new Error('Invalid or duplicate organization node: ' + record.id);
       }
+      const color=validateEntityColor(record.color),normalized={...record};
+      if(color===undefined)delete normalized.color;else normalized.color=color;
       if(record.kind==='company'){
         const type=record.organizationType??'internal';
         if(type!=='internal'&&!externalTypes.includes(type))throw new Error('Invalid organization type');
-        this.#nodes.set(record.id,Object.freeze({...record,organizationType:type}));
+        this.#nodes.set(record.id,Object.freeze({...normalized,organizationType:type}));
       }else{
         if(record.organizationType!==undefined)throw new Error('Organization type belongs to company roots');
-        this.#nodes.set(record.id,Object.freeze({...record}));
+        this.#nodes.set(record.id,Object.freeze(normalized));
       }
       this.#children.set(record.id, []);
     }

@@ -1,3 +1,4 @@
+import {colorProperty} from './entity-color.js';
 export const workStatuses=Object.freeze(['todo','in-progress','done']);
 const validId=id=>typeof id==='string'&&Boolean(id.trim());
 const validTitle=title=>typeof title==='string'&&Boolean(title.trim())&&title.length<=200;
@@ -14,14 +15,14 @@ export class WorkPortfolio {
     for(const p of data.projects??[]){
       if(!unique(p.id)||!validTitle(p.title)||!canOwnProject(org.get(p.ownerId)))throw new Error('Invalid or duplicate project');
       used.add(p.id);
-      const project=Object.freeze({id:p.id,title:p.title,ownerId:p.ownerId});
+      const project=Object.freeze({id:p.id,title:p.title,ownerId:p.ownerId,...colorProperty(p.color)});
       this.#projects.set(p.id,project);add(this.#byOwner,p.ownerId,project);
     }
     for(const item of data.items??[]){
       if(!unique(item.id)||!validTitle(item.title)||!this.#projects.has(item.projectId)||
         !canReceiveWork(org.get(item.assigneeId))||!workStatuses.includes(item.status)||!Array.isArray(item.dependsOn??[]))throw new Error('Invalid or duplicate work item');
       used.add(item.id);
-      const record=Object.freeze({id:item.id,title:item.title,projectId:item.projectId,assigneeId:item.assigneeId,status:item.status,dependsOn:Object.freeze([...(item.dependsOn??[])])});
+      const record=Object.freeze({id:item.id,title:item.title,projectId:item.projectId,assigneeId:item.assigneeId,status:item.status,dependsOn:Object.freeze([...(item.dependsOn??[])]),...colorProperty(item.color)});
       this.#items.set(record.id,record);add(this.#byProject,record.projectId,record);add(this.#byAssignee,record.assigneeId,record);
       if(record.status!=='done')for(const node of org.pathTo(record.assigneeId))this.#openCounts.set(node.id,(this.#openCounts.get(node.id)??0)+1);
     }
