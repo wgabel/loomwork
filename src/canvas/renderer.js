@@ -1,5 +1,7 @@
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
 export function visibleNode(node,scale) { return node.kind!=='person'||node.radius*scale>=0.65; }
+const opacity=n=>n.opacity??1;
+const bucket=n=>Math.ceil(opacity(n)*8);
 function intersects(a,b) { return a.minX<=b.maxX&&a.maxX>=b.minX&&a.minY<=b.maxY&&a.maxY>=b.minY; }
 
 export class CanvasRenderer {
@@ -23,31 +25,41 @@ export class CanvasRenderer {
     const edgeBounds={minX:bounds.minX-pad,minY:bounds.minY-pad,maxX:bounds.maxX+pad,maxY:bounds.maxY+pad};
     c.setTransform(this.#dpr*scale,0,0,this.#dpr*scale,this.#dpr*camera.x,this.#dpr*camera.y);
     c.lineWidth=1/scale;
-    c.strokeStyle='#40516a'; c.globalAlpha=1-table*0.85;c.beginPath();
+    c.strokeStyle='#40516a';
+    const edgeGroups=new Map();
     for (const edge of table>=0.95?[]:scene.edges) {
-      if ((!table&&!visibleNode(edge.to,scale))||!intersects(edge,edgeBounds)) continue;
-      c.moveTo(edge.from.x,edge.from.y); c.lineTo(edge.to.x,edge.to.y);
+      const alpha=Math.min(bucket(edge.from),bucket(edge.to));
+      if (!alpha||(!table&&!visibleNode(edge.to,scale))||!intersects(edge,edgeBounds)) continue;
+      if(!edgeGroups.has(alpha))edgeGroups.set(alpha,[]);
+      edgeGroups.get(alpha).push(edge);
     }
-    c.stroke();c.globalAlpha=1;
+    for(const [alpha,edges] of edgeGroups){
+      c.globalAlpha=(1-table*0.85)*alpha/8;c.beginPath();
+      for(const edge of edges){c.moveTo(edge.from.x,edge.from.y);c.lineTo(edge.to.x,edge.to.y);}
+      c.stroke();
+    }
+    c.globalAlpha=1;
     const queryBounds={minX:bounds.minX-(table?570:110/scale),maxX:bounds.maxX+110/scale,minY:bounds.minY-25/scale,maxY:bounds.maxY+25/scale};
-    const nodes=index.query(queryBounds).filter(n=>visibleNode(n,scale)||table>=0.95||n.id===selectedId);
+    const nodes=index.query(queryBounds).filter(n=>opacity(n)>0&&(visibleNode(n,scale)||table>=0.95||n.id===selectedId));
     const groups=new Map();
     for (const n of nodes) {
-      if (!groups.has(n.color)) groups.set(n.color,[]);
-      groups.get(n.color).push(n);
+      const key=n.color+':'+bucket(n);
+      if (!groups.has(key)) groups.set(key,{color:n.color,alpha:bucket(n)/8,items:[]});
+      groups.get(key).items.push(n);
     }
-    for (const [color,items] of groups) {
-      c.beginPath(); c.fillStyle=color;
+    for (const {color,alpha,items} of groups.values()) {
+      c.globalAlpha=alpha;c.beginPath(); c.fillStyle=color;
       for (const n of items) {
-        const r=Math.max(n.radius,2/scale);
+        const r=Math.max(n.radius,2*opacity(n)/scale);
         c.moveTo(n.x+r,n.y); c.arc(n.x,n.y,r,0,Math.PI*2);
       }
       c.fill();
     }
-    c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
+    c.globalAlpha=1;c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
     c.font='12px system-ui, sans-serif'; c.textAlign='center'; c.textBaseline='top';
     for (const n of nodes) {
-      const p=camera.worldToScreen(n.x,n.y),r=Math.max(n.radius*scale,2);
+      const p=camera.worldToScreen(n.x,n.y),r=Math.max(n.radius*scale,2*opacity(n));
+      c.globalAlpha=opacity(n);
       if (n.id===selectedId) {
         c.beginPath(); c.strokeStyle='#f8fafc'; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
       }
@@ -55,17 +67,18 @@ export class CanvasRenderer {
         c.fillStyle='#10151e'; c.font='bold 11px system-ui'; c.textBaseline='middle'; c.fillText('+',p.x,p.y); c.textBaseline='top';
       }
       if(table>0.65 && p.y>=-20 && p.y<=this.#height+20){
-        c.globalAlpha=table;
+        c.globalAlpha=table*opacity(n);
         const left=camera.worldToScreen(0,0).x,right=camera.worldToScreen(570,0).x;
         c.strokeStyle='#283344';c.lineWidth=1;c.beginPath();c.moveTo(left,p.y+18*scale);c.lineTo(right,p.y+18*scale);c.stroke();
         c.textBaseline='middle';c.textAlign='left';c.font='12px system-ui, sans-serif';c.fillStyle='#9aa8bb';
         if(table>0.85&&scale>=0.35)c.fillText(n.kind,camera.worldToScreen(465,0).x,p.y,100);
-        c.globalAlpha=1;c.textBaseline='top';
+        c.globalAlpha=opacity(n);c.textBaseline='top';
       }
       if (p.y>=-20&&p.y<=this.#height+20&&(table>0.65&&scale>=0.35||(n.kind==='company'&&r>=8)||r>=10||(n.kind==='person'&&r>=6)||n.id===selectedId)) {
         c.font='12px system-ui, sans-serif';c.fillStyle='#cbd5e1';c.textAlign=table>0.5?'left':'center';
         c.fillText(n.name,p.x+(r+7)*table,p.y+(r+5)*(1-table)-6*table,table>0.5?300:160);
       }
     }
+    c.globalAlpha=1;
   }
 }

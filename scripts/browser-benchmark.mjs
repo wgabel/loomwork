@@ -23,10 +23,16 @@ try{
  await page.goto(url);await page.locator('#counts').waitFor();
  await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  await page.selectOption('#dataset','large');
- await page.click('#expand-all');
+ const clickTransition=(selector)=>page.evaluate(selector=>new Promise((resolve,reject)=>{
+  const canvas=document.querySelector('#canvas'),timer=setTimeout(()=>reject(new Error('Branch transition did not finish: '+selector)),5000);
+  canvas.addEventListener('loomwork:transition',e=>{clearTimeout(timer);resolve(e.detail);},{once:true});
+  document.querySelector(selector).click();
+ }),selector);
+ const expansion=await clickTransition('#expand-all');
+ assert.equal(expansion.reason,'expand-all');assert.equal(expansion.nodes,10513);assert.ok(expansion.frames>1);
  await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('10,513 visible'));
  const selected=await page.locator('#details h2').textContent();
- const metrics=[];
+ const metrics=[expansion];
  for(const view of ['folder','radial','folder','radial']){
   const result=await page.evaluate(view=>new Promise((resolve,reject)=>{
    const canvas=document.querySelector('#canvas');
@@ -37,9 +43,18 @@ try{
   assert.equal(result.nodes,10513);assert.equal(result.view,view);assert.ok(result.frames>1);
   assert.equal(await page.locator('#details h2').textContent(),selected);metrics.push(result);
  }
+ const collapse=await clickTransition('#collapse-all');
+ assert.equal(collapse.reason,'collapse-all');assert.equal(collapse.nodes,273);assert.ok(collapse.frames>1);metrics.push(collapse);
  await page.selectOption('#dataset','shared');
  await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')||document.querySelector('#connection').textContent.includes('Workspace unavailable'));
  assert.match(await page.locator('#connection').textContent(),/synced with CLI/);
+ // A selected root can collapse and expand using its inspector without changing selection.
+ const branchButton='#details .actions button:nth-child(2)';
+ const branchCollapse=await clickTransition(branchButton);
+ assert.equal(branchCollapse.reason,'branch');assert.equal(branchCollapse.nodes,1);
+ const branchExpand=await clickTransition(branchButton);
+ assert.equal(branchExpand.reason,'branch');assert.ok(branchExpand.nodes>1);
+ assert.equal(await page.locator('#details h2').textContent(),selected);
  const cli=spawn(process.execPath,['scripts/cli.mjs','--url',url,'add','--kind','person','--parent','d-0-t-0','--name','Browser sync check','--id','browser-sync'],{stdio:'ignore'});
  const [code]=await once(cli,'exit');assert.equal(code,0);
  await page.fill('#search','Browser sync check');

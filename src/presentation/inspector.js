@@ -2,14 +2,15 @@ import {element,button,field} from './dom.js';
 
 /** One inspector for every entity type. Receives data and commands through ports. */
 export class Inspector {
-  #root;#callbacks;#key=null;#dirty=false;#pending=false;
+  #root;#callbacks;#key=null;#dirty=false;#pending=false;#toggleButton=null;
   constructor(root,callbacks){this.#root=root;this.#callbacks=callbacks;}
   get busy(){return this.#dirty||this.#pending;}
-  reset(){this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
+  reset(){this.#toggleButton=null;this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
   render(model,{writable,revision}){
     const {node,parent,candidates,actions,children}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length]);
-    if(key===this.#key)return;
+    if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';return;}
+    this.#toggleButton=null;
     this.#key=key;this.#dirty=false;this.#pending=false;
     const heading=element('h2',node.name);
     const subtitle=element('p',node.kind+' · '+children.length+' direct children');
@@ -64,7 +65,7 @@ export class Inspector {
     }
     const nav=element('div',undefined,'actions');
     if(node.kind!=='person')nav.append(button('Focus',()=>this.#callbacks.focus(node.id)));
-    if(children.length)nav.append(button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>{this.#callbacks.toggle(node.id);}));
+    if(children.length){this.#toggleButton=button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>this.#callbacks.toggle(node.id));nav.append(this.#toggleButton);}
     const reset=button('Discard draft / refresh',()=>{if(this.#pending)return;this.#dirty=false;this.#key=null;this.#callbacks.refresh();});
     actionBlock.append(nav);
     const childList=element('div',undefined,'children');

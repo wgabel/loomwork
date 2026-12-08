@@ -38,14 +38,20 @@ function fitCamera(target,forView) {
   } else c.fit(target.bounds,width,height);
   return c;
 }
-function changeView(){
+function animateProjection(reason,anchorId=null){
   if(!scene)return;
   cancelTransition();
   const from=scene,to=project(workspace,view()),start={x:camera.x,y:camera.y,scale:camera.scale},target=fitCamera(to,view());
+  // Keep the toggled folder row anchored on screen instead of scrolling to the top.
+  if(reason==='branch'&&view()==='folder'&&from.byId.has(anchorId)&&to.byId.has(anchorId)){
+    target.scale=start.scale;target.x=start.x;
+    target.y=start.y+(from.byId.get(anchorId).y-to.byId.get(anchorId).y)*start.scale;
+  }
   const morph=new SceneMorph(from,to);
   const started=performance.now();
   const intervals=[],cpu=[];let previous=null;
   canvas.dataset.transition='running';
+  updatePanels(to);
   if(frame){cancelAnimationFrame(frame);frame=0;}
   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:450;
   const animate=now=>{
@@ -61,7 +67,7 @@ function changeView(){
     else {
       transition=0;updatePanels();canvas.dataset.transition='idle';
       const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
-      canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
+      canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
     }
   };
   transition=requestAnimationFrame(animate);
@@ -103,12 +109,12 @@ function rebuild({refit=true}={}) {
 function select(id) { if(workspace?.select(id)){openInspector();updatePanels();invalidate();} }
 function focus(id) { if(workspace?.focus(id)){openInspector();rebuild();} }
 function reveal(id) { if(workspace.reveal(id)) {openInspector();rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}} }
-function toggle(id) { if(workspace.toggle(id)){inspector.reset();rebuild();} }
-function updatePanels() {
+function toggle(id) { if(workspace.toggle(id))animateProjection('branch',id); }
+function updatePanels(targetScene=scene) {
   const org=workspace.organization;
   const node=org.get(workspace.selectedId);
   byId('scope').textContent=org.get(workspace.focusId).name;
-  byId('counts').textContent=scene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
+  byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
   const crumbs=org.pathTo(workspace.focusId).map((item,i)=>{const b=button('› '+item.name,()=>focus(item.id),'nav-item'+(item.id===workspace.focusId?' current':''));b.style.paddingLeft=(8+i*12)+'px';return b;});
   byId('breadcrumbs').replaceChildren(...crumbs);
   inspector.render(describeEntity(org,node.id),{writable:revision!==null&&byId('dataset').value==='shared',revision});
@@ -172,11 +178,11 @@ function hit(point) {
 }
 bindCanvas(canvas,{camera,invalidate,pick:p=>{const n=hit(p);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
 byId('dataset').addEventListener('change',loadDemo);
-byId('view').addEventListener('change',changeView);
+byId('view').addEventListener('change',()=>animateProjection('view'));
 byId('search').addEventListener('input',updateSearch);
 byId('root').addEventListener('click',()=>{if(workspace)focus(workspace.organization.rootId);});
-byId('expand-all').addEventListener('click',()=>{if(workspace){workspace.expandAll();rebuild();}});
-byId('collapse-all').addEventListener('click',()=>{if(workspace){workspace.collapseTeams();rebuild();}});
+byId('expand-all').addEventListener('click',()=>{if(workspace){workspace.expandAll();animateProjection('expand-all');}});
+byId('collapse-all').addEventListener('click',()=>{if(workspace){workspace.collapseTeams();animateProjection('collapse-all');}});
 byId('fit').addEventListener('click',fit);
 byId('zoom-in').addEventListener('click',()=>{camera.zoomAt(width/2,height/2,1.3);invalidate();});
 byId('zoom-out').addEventListener('click',()=>{camera.zoomAt(width/2,height/2,1/1.3);invalidate();});

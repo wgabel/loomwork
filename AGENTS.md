@@ -19,3 +19,5 @@ Read docs/architecture.md and docs/roadmap.md before changing features.
 - Never confuse a person record with an authenticated user identity. The local prototype API is not production-ready or authenticated.
 
 - Node inspector actions must be discovered from shared application/domain contracts; reuse one inspector and common controls across node kinds. Never duplicate containment rules in presentation code. All mutations must use the same revisioned API as CLI; keep view-specific state out of the domain.
+
+- Expansion, collapse and view changes share the projection transition engine. Preserve stable IDs, animate entering/exiting geometry, respect reduced motion, and avoid rebuilding spatial indexes each frame.
