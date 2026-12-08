@@ -175,3 +175,36 @@ canvas.dragging { cursor:grabbing; }
 .atlas-rail .rail-label {display:block;font-size:11px;color:var(--text-secondary);padding:3px 6px;}
 .atlas-rail button[aria-current=step] .rail-label {display:block;color:var(--text-primary);font-weight:650;}
 @media(max-width:600px){.atlas-rail .rail-label {display:block;font-size:10px;padding:2px 4px;}}
+
+/* Context is the header, not another box on the graph. */
+.topbar {grid-template-columns:auto minmax(0,1fr) auto;gap:12px;}
+.top-breadcrumbs {display:flex !important;min-width:0;align-items:center;gap:5px;overflow-x:auto;scrollbar-width:thin;padding:3px;white-space:nowrap;}
+.top-breadcrumbs .crumb {flex:0 0 auto;min-height:28px;max-width:210px;padding:3px 7px;border:0;border-bottom:2px solid var(--crumb-color);border-radius:3px;background:transparent;color:var(--text-secondary);display:flex;gap:6px;align-items:center;justify-content:flex-start;}
+.top-breadcrumbs .crumb:hover {background:var(--surface-hover);}
+.top-breadcrumbs .crumb[aria-current=location] {color:var(--text-primary);font-weight:650;background:var(--surface-control);}
+.crumb-color {width:8px;height:8px;flex:none;border-radius:50%;background:var(--crumb-color);}
+.crumb-text {overflow:hidden;text-overflow:ellipsis;}
+.crumb-divider {color:var(--text-secondary);font-size:12px;flex:none;}
+.menu-organization-tools {display:grid;gap:6px;padding-top:12px;border-top:1px solid var(--border-subtle);}
+.menu-organization-tools button {justify-content:flex-start;}
+.menu-organization-tools .work-overlay-toggle {padding:0;}
+.canvas-controls {gap:1px;padding:0;border:0;border-radius:5px;bottom:8px;right:8px;background:transparent;}
+.canvas-controls button {width:26px;height:26px;min-height:26px;padding:0;font-size:15px;}
+.canvas-controls output {min-width:40px;font-size:10px;}
+.canvas-controls .toolbar-separator {height:13px;}
+.atlas-context-label {position:absolute;top:8px;left:8px;max-width:calc(100% - 60px);font-size:11px;color:var(--text-secondary);pointer-events:none;overflow-wrap:anywhere;}
+.identity-color-form {display:flex;align-items:end;gap:8px;flex-wrap:wrap;}
+.identity-color-form input[type=color] {width:44px;height:30px;min-height:30px;padding:3px;cursor:pointer;}
+.identity-color-actions {display:flex;gap:4px;flex-wrap:wrap;}
+.identity-color-actions button {min-height:30px;font-size:12px;}
+@media(max-width:600px){
+  .topbar {grid-template-columns:1fr auto;gap:4px;}
+  .top-breadcrumbs {grid-column:1 / -1;grid-row:2;min-height:38px;gap:3px;}
+  .top-breadcrumbs .crumb {min-height:36px;font-size:12px;max-width:160px;}
+  .canvas-controls button {width:40px;height:40px;min-height:40px;}
+  .canvas-controls output {min-width:38px;}
+}
+
+.atlas-context-label:empty {display:none;}
+.canvas-controls svg {width:15px;height:15px;}
+.crumb-color {outline:1px solid var(--border-subtle);}

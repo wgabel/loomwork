@@ -16,6 +16,7 @@ import {WorkspacePanels} from './presentation/panels.js';
 import {readCanvasTheme} from './presentation/theme.js';
 import {pickScene} from './canvas/picking.js';
 import {AtlasController} from './presentation/atlas-controller.js';
+import {organizationColor} from './presentation/entity-colors.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
@@ -28,7 +29,7 @@ if(staticHosting)byId('dataset').querySelector('[value="shared"]').textContent='
 const view=()=>byId('view').value;
 let activeDataset=byId('dataset').value;
 const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
-const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,openInspector:()=>panels.open('inspector'),onReturn:()=>{invalidate();}});
+const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,openInspector:()=>panels.open('inspector'),onReturn:()=>{invalidate();},navigateOrganization,execute:executeCommand,getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
 function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
 function beginManipulation(){if(transition)manualCamera=true;}
 function drawNow(){
@@ -93,6 +94,12 @@ const inspector=new Inspector(byId('details'),{
 });
 function openInspector(){panels.open('inspector');}
 function canChangeSelection(id){return !workspace||id===workspace.selectedId||inspector.canLeave();}
+function navigateOrganization(id){
+  if(!workspace)return false;
+  if(id===null){if(!canChangeSelection(workspace.organization.rootId))return false;workspace.overview();openInspector();animateProjection('overview');return true;}
+  if(workspace.organization.get(id)?.kind==='person')return reveal(id);
+  return focus(id);
+}
 async function executeCommand(command,expectedRevision){
   if(byId('dataset').value!=='shared'||revision===null)throw new Error('Choose Local workspace to edit');
   const token=loading,selected=workspace.selectedId;
@@ -132,9 +139,7 @@ function updatePanels(targetScene=scene) {
   const companies=org.rootIds.map(id=>button(org.get(id).name+(id===org.rootId?' · internal':' · '+org.get(id).organizationType),()=>{if(scene.byId.has(id))select(id);else reveal(id);},'nav-item'));
   byId('companies').replaceChildren(...companies);
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
-  const crumbs=org.pathTo(workspace.focusId).map((item,i)=>{const b=button('› '+item.name,()=>focus(item.id),'nav-item'+(item.id===workspace.focusId?' current':''));b.style.paddingLeft=(8+i*12)+'px';if(item.id===workspace.focusId)b.setAttribute('aria-current','location');return b;});
-  byId('breadcrumbs').replaceChildren(...crumbs);
-  inspector.render(describeEntity(org,node.id),{writable:revision!==null&&byId('dataset').value==='shared',revision});
+  inspector.render(describeEntity(org,node.id),{writable:revision!==null&&byId('dataset').value==='shared',revision,color:organizationColor(org,node.id)});
   atlas.update();
 }
 function updateSearch() {
@@ -174,11 +179,11 @@ async function loadDemo() {
   byId('search').value='';updateSearch();rebuild();
 }
 async function refreshShared(){
-  if(byId('dataset').value!=='shared'||revision===null||transition||inspector.busy)return;
+  if(byId('dataset').value!=='shared'||revision===null||transition||inspector.busy||atlas.busy)return;
   const token=loading;
   try {
     const snapshot=await client.snapshot();
-    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||inspector.busy)return;
+    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||inspector.busy||atlas.busy)return;
     workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{}));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent=connectionLabel;
@@ -191,15 +196,14 @@ function hit(point,options={}){
 }
 bindCanvas(canvas,{camera,invalidate,beginManipulation,pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
 byId('dataset').addEventListener('change',()=>{
-  if(!inspector.canLeave()){byId('dataset').value=activeDataset;return;}
+  if(!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=activeDataset;return;}
   byId('workspace-menu').open=false;loadDemo();
 });
-byId('view').addEventListener('change',()=>animateProjection('view'));
+byId('view').addEventListener('change',()=>{byId('workspace-menu').open=false;animateProjection('view');});
 byId('show-work').addEventListener('change',invalidate);
 byId('search').addEventListener('input',updateSearch);
-byId('root').addEventListener('click',()=>{if(workspace&&canChangeSelection(workspace.organization.rootId)){workspace.overview();openInspector();animateProjection('overview');}});
-byId('expand-all').addEventListener('click',()=>{if(workspace){workspace.expandAll();animateProjection('expand-all');}});
-byId('collapse-all').addEventListener('click',()=>{if(workspace){workspace.collapseTeams();animateProjection('collapse-all');}});
+byId('expand-all').addEventListener('click',()=>{byId('workspace-menu').open=false;if(workspace){workspace.expandAll();animateProjection('expand-all');}});
+byId('collapse-all').addEventListener('click',()=>{byId('workspace-menu').open=false;if(workspace){workspace.collapseTeams();animateProjection('collapse-all');}});
 byId('fit').addEventListener('click',fit);
 byId('zoom-in').addEventListener('click',()=>{beginManipulation();camera.zoomAt(width/2,height/2,1.3);invalidate();});
 byId('zoom-out').addEventListener('click',()=>{beginManipulation();camera.zoomAt(width/2,height/2,1/1.3);invalidate();});

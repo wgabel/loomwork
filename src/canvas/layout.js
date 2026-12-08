@@ -1,20 +1,19 @@
 import {projectRelationships} from './relationships.js';
 const TAU = Math.PI * 2;
-const palette = ['#7e9ef3','#45c1ad','#e5b763','#b49aee','#e88d9e','#69b9e8','#9bbf76','#eaa277'];
+import {organizationColors} from '../presentation/entity-colors.js';
 const radii = Object.freeze({company:32,department:22,team:13,person:6});
 const ringGap = 130;
 
 /** Deterministic scene from a visible containment tree. Scene geometry is independent of the camera. */
 function buildCluster(workspace,rootId) {
   const org = workspace.organization;
-  const levels = [];
-  function measure(id, depth, color) {
+  const levels = [],colors=organizationColors(org);
+  function measure(id, depth) {
     const node = org.get(id);
-    const children = workspace.visibleChildren(id).map((child, i) => measure(child, depth+1, depth===0 ? palette[i%palette.length] : color));
-    return {node, depth, color, children, weight:children.length ? children.reduce((sum,c)=>sum+c.weight,0) : 1};
+    const children = workspace.visibleChildren(id).map(child => measure(child, depth+1));
+    return {node, depth, color:colors.get(id), children, weight:children.length ? children.reduce((sum,c)=>sum+c.weight,0) : 1};
   }
-  const root=org.get(rootId),external=root.kind==='company'&&root.organizationType!=='internal';
-  const tree = measure(rootId, 0, external?'#e5b763':'#9bb9ff');
+  const tree = measure(rootId, 0);
   function assign(entry, start, span, parentId) {
     const angle = start+span/2;
     (levels[entry.depth] ??= []).push({entry,angle,parentId});

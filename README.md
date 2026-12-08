@@ -57,3 +57,7 @@ Select the primary company and use **Add external company** in the inspector, th
 ### Work management
 
 Open the Work section in an organization inspector. Create a project on a company, department or team. Select a team/person (internal or external), then create an assigned work item in a project. Expand a work item to edit its title, status, assignee and dependencies. The Work toggle adds open-assignment counts to graph labels. CLI examples: `npm run cli -- project-add --title "Migration" --owner d-0`, `npm run cli -- work-add --title "Review API" --project PROJECT_ID --assignee d-0-t-0`, `npm run cli -- work-update --id ITEM_ID --status in-progress`, `npm run cli -- dependency-add --id ITEM_ID --dependency PREDECESSOR_ID`. See --help for more.
+
+### Atlas navigation and colors
+
+Use the vertical rail to move between Companies, Projects and History. Select a project or ticket to zoom into it. Header breadcrumbs return to ancestor contexts; the Companies crumb returns to the workspace overview. Layout, expand/collapse and work counts are under workspace settings. Select an editable organization node, project or ticket and use Color / Save color (Use default clears the override). CLI: `npm run cli -- set-color --id ENTITY_ID --color "#7398d1"` or `--color inherit`. Synthetic examples remain read-only.

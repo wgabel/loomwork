@@ -1,6 +1,5 @@
 import {dayWidth,dayAt} from './atlas-layout.js';
 import {packLabels} from './labels.js';
-const statusColor={'todo':'#9aa8bb','in-progress':'#8eafff','done':'#64d8b0'};
 const short=(text,n)=>text.length>n?text.slice(0,n-1)+'…':text;
 function line(c,a,b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
 function dot(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
@@ -55,11 +54,12 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
   for(const node of visible){
     const p=world(node.x,node.y),chosen=node.id===selectedId,r=Math.max(3,Math.min(48,node.radius*scale));
     if(node.kind==='project'){
-      c.fillStyle='#294a42';dot(c,p.x,p.y,r);
-      c.lineWidth=3;c.strokeStyle='#64d8b0';c.beginPath();c.arc(p.x,p.y,r+2,-Math.PI/2,-Math.PI/2+Math.PI*2*(node.total?node.done/node.total:0));c.stroke();c.lineWidth=1;
+      c.fillStyle=node.color;c.globalAlpha=.22;dot(c,p.x,p.y,r);c.globalAlpha=1;
+      c.strokeStyle=node.color;c.lineWidth=1.5;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.stroke();
+      c.lineWidth=3;c.strokeStyle=node.color;c.beginPath();c.arc(p.x,p.y,r+2,-Math.PI/2,-Math.PI/2+Math.PI*2*(node.total?node.done/node.total:0));c.stroke();c.lineWidth=1;
       if(r>=13){c.fillStyle=theme.label;c.textBaseline='middle';c.fillText(node.done+'/'+node.total,p.x,p.y);c.textBaseline='top';}
     }else{
-      c.fillStyle=statusColor[node.record.status];
+      c.fillStyle=node.color;
       if(node.record.status==='todo'){c.strokeStyle=c.fillStyle;c.strokeRect(p.x-r,p.y-r,2*r,2*r);}
       else c.fillRect(p.x-r,p.y-r,2*r,2*r);
       if(r>=8&&node.record.status!=='todo'){

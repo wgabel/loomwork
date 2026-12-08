@@ -9,12 +9,12 @@ export function applyWorkCommand(organization,command){
       projects.push({id,title:command.title,ownerId:command.ownerId});break;
     case 'project-update':
       if(!project)throw new Error('Unknown project');
-      replace(projects,{...project,...(command.title!==undefined?{title:command.title}:{}),...(command.ownerId!==undefined?{ownerId:command.ownerId}:{})});break;
+      replace(projects,{...project,...(command.title!==undefined?{title:command.title}:{}),...(command.ownerId!==undefined?{ownerId:command.ownerId}:{}),...(command.color!==undefined?{color:command.color}:{})});break;
     case 'work-add':
       items.push({id,title:command.title,projectId:command.projectId,assigneeId:command.assigneeId,status:command.status??'todo',dependsOn:[]});break;
     case 'work-update':
       if(!item)throw new Error('Unknown work item');
-      replace(items,{...item,...(command.title!==undefined?{title:command.title}:{}),...(command.status!==undefined?{status:command.status}:{}),...(command.assigneeId!==undefined?{assigneeId:command.assigneeId}:{})});break;
+      replace(items,{...item,...(command.title!==undefined?{title:command.title}:{}),...(command.status!==undefined?{status:command.status}:{}),...(command.assigneeId!==undefined?{assigneeId:command.assigneeId}:{}),...(command.color!==undefined?{color:command.color}:{})});break;
     case 'dependency-add':
     case 'dependency-remove':
       if(!item)throw new Error('Unknown work item');

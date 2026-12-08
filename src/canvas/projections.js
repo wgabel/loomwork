@@ -1,13 +1,14 @@
 import {buildScene} from './layout.js';
+import {organizationColors} from '../presentation/entity-colors.js';
 import {projectRelationships} from './relationships.js';
 
 /** A projection maps shared entity IDs to geometry. No domain mutation. */
 export function folderProjection(workspace) {
   const org=workspace.organization,nodes=[],edges=[],byId=new Map();
-  const colors={company:'#9bb9ff',department:'#7e9ef3',team:'#45c1ad',person:'#b49aee'};
+  const colors=organizationColors(org);
   function visit(id,depth,parentId) {
     const node=org.get(id);
-    const item={id,kind:node.kind,name:node.name,x:24+depth*28,y:24+nodes.length*36,radius:8,color:node.kind==='company'&&node.organizationType!=='internal'?'#e5b763':colors[node.kind],...(node.kind==='company'?{organizationType:node.organizationType}:{}),childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
+    const item={id,kind:node.kind,name:node.name,x:24+depth*28,y:24+nodes.length*36,radius:8,color:colors.get(id),...(node.kind==='company'?{organizationType:node.organizationType}:{}),childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
     nodes.push(item);byId.set(id,item);
     if(parentId!==null) edges.push(edge(byId.get(parentId),item));
     for(const child of workspace.visibleChildren(id)) visit(child,depth+1,id);

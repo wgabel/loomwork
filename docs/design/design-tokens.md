@@ -25,3 +25,5 @@ Spacing: 4, 8, 12, 16, 24, 32 px. Control radius 6 px, popover radius 10 px; avo
 Canvas entity type colors and semantic status colors are separate systems. Never reuse a branch color to mean error or permission. Selection adds outline and accessible state, not just hue.
 
 The first shell implementation centralizes these semantic values in src/styles.css. CanvasRenderer consumes them via src/presentation/theme.js at startup. Entity branch palettes remain in projection modules for a later semantic palette review. No external fonts or UI framework added.
+
+Identity palette: src/presentation/entity-colors.js is the single deterministic source for graph and breadcrumb colors. Existing branch defaults remain for uncustomized roots; explicit colors override and inherit down the organization or project hierarchy unless a descendant has its own override. Use default removes an override. Breadcrumb text uses the regular text token and a colored dot/underline; status is conveyed independently through shape/marks and text. Do not equate identity color with status. User-selected colors can have low contrast; labels and selection cues remain independent.

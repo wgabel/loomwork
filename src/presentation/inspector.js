@@ -1,5 +1,6 @@
 import {element,button,field} from './dom.js';
 import {renderWorkSection} from './work-section.js';
+import {colorEditor} from './color-editor.js';
 
 /** One inspector for every entity type. Receives data and commands through ports. */
 export class Inspector {
@@ -9,9 +10,9 @@ export class Inspector {
   announce(message,state=''){if(this.#status){this.#status.textContent=message;this.#status.dataset.state=state;}}
   canLeave(){if(this.#pending){this.announce('Wait for the current save to finish.','error');return false;}return !this.#dirty||window.confirm('Discard unsaved changes to this entity?');}
   reset(){this.#status=null;this.#toggleButton=null;this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
-  render(model,{writable,revision}){
+  render(model,{writable,revision,color}){
     const {node,parent,candidates,actions,children,canAddExternal,externalTypes,linkCandidates,links}=model;
-    const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length]);
+    const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length,color]);
     if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';return;}
     const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open);
     this.#toggleButton=null;
@@ -48,6 +49,9 @@ export class Inspector {
       }
     };
     form.addEventListener('submit',e=>{e.preventDefault();if(name.value.trim()!==node.name)run({type:'rename',id:node.id,name:name.value.trim()},nameDirty);});
+    const editor=colorEditor({id:node.id,color,custom:node.color,writable,onSave:command=>run(command,colorDirty)});
+    const colorDirty=()=>editor.input.value!==color;draftChecks.push(colorDirty);editor.input.addEventListener('input',updateDirty);
+    controls.push(editor.input,editor.save);if(node.color)controls.push(editor.reset);props.append(editor.form);
     if(parent){
       const moveForm=element('form',undefined,'inspector-form');
       const select=element('select');select.name='entity-parent';select.disabled=!writable;
