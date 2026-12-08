@@ -15,6 +15,7 @@ jobs:
           node-version: '22'
       - run: npm test
       - run: npm run benchmark
+      - run: npm run build:pages
       - name: Check JavaScript syntax
         run: find src scripts -type f \( -name '*.js' -o -name '*.mjs' \) -print0 | xargs -0 -n1 node --check
   browser:

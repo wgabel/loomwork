@@ -4,6 +4,7 @@ import {project,ease} from './canvas/projections.js';
 import {SceneMorph} from './canvas/morph.js';
 import {Organization} from './domain/organization.js';
 import {OrganizationClient} from './application/organization-client.js';
+import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
 import {SpatialIndex} from './canvas/spatial.js';
 import {Camera} from './canvas/camera.js';
 import {CanvasRenderer,visibleNode} from './canvas/renderer.js';
@@ -15,7 +16,10 @@ import {button} from './presentation/dom.js';
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas);
 let workspace,scene,index,frame=0,width=1,height=1,transition=0,revision=null,loading=0;
-const client=new OrganizationClient();
+const staticHosting=document.documentElement.dataset.hosting==='static';
+const client=staticHosting?new BrowserWorkspace(localStorage):new OrganizationClient();
+const connectionLabel=staticHosting?'Browser-local demo · not shared with CLI':'Local workspace · synced with CLI';
+if(staticHosting)byId('dataset').querySelector('[value="shared"]').textContent='Editable browser demo';
 const view=()=>byId('view').value;
 function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}canvas.dataset.transition='idle';}
 function drawNow(){
@@ -128,7 +132,7 @@ async function loadDemo() {
       const snapshot=await client.snapshot();
       if(token!==loading)return;
       org=new Organization(snapshot.records);revision=snapshot.revision;
-      byId('connection').textContent='Local workspace · synced with CLI';
+      byId('connection').textContent=connectionLabel;
     } catch {
       if(token!==loading)return;
       byId('dataset').value='small';
@@ -151,10 +155,11 @@ async function refreshShared(){
     if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||inspector.busy)return;
     workspace.replaceOrganization(new Organization(snapshot.records));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
-    byId('connection').textContent='Local workspace · synced with CLI';
+    byId('connection').textContent=connectionLabel;
   }catch{byId('connection').textContent='Local API disconnected';}
 }
-setInterval(refreshShared,2500);
+if(!staticHosting)setInterval(refreshShared,2500);
+else window.addEventListener('storage',e=>{if(e.key==='loomwork:demo:v1')refreshShared();});
 function hit(point) {
   const p=camera.screenToWorld(point.x,point.y);
   if(transition||!index)return null;

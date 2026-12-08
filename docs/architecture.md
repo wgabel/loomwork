@@ -43,3 +43,7 @@ SceneMorph owns reusable intermediate node and edge records. It matches IDs once
 ## Node inspector
 
 One presentation-neutral describeEntity query exposes properties, valid parent candidates and contextual add actions derived from domain containment metadata. The web inspector is an isolated DOM adapter, composed with shared primitives, that invokes the same revisioned command API as CLI. Editing is explicitly saved, with immutable ID/type and editable name/parent. The inspector is independent of projection and renderer. Local workspace supports writes; synthetic datasets remain read-only. Automatic refresh is deferred while a form has a draft or mutation is pending; stale revisions are rejected by the server, and the user can discard the draft and refresh. Selection changes replace the draft. No delete operation or account provisioning is implied.
+
+## Static deployment
+
+GitHub Pages hosts a static build containing only index.html and browser source modules. A build-time hosting flag selects BrowserWorkspace rather than the HTTP client. Both implement snapshot/execute and reuse the domain command contract. Static demo persistence is localStorage, not a server, shared account, or concurrency-safe multi-user database. The HTTP adapter remains the default for local development and CLI synchronization.

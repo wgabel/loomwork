@@ -43,3 +43,9 @@ npm run benchmark:browser
 The browser benchmark launches an isolated temporary local workspace and measures four 10,513-node transitions in Chromium, then verifies CLI-to-browser synchronization. It reports frame interval p95 and CPU update/draw p95 separately. CI installs browser tooling only for the browser job.
 
 Select a node to open the right-side inspector. Save its name, move it to a valid parent, or add an allowed child. Changes use the shared command API and are persisted. The large demo datasets are read-only. Close the inspector to gain canvas space; selecting a node opens it again.
+
+## Public GitHub Pages demo
+
+Enable **Settings → Pages → Build and deployment → Source → GitHub Actions** once. The deployment workflow publishes the frontend on main after relevant code changes; documentation-only changes do not deploy. The expected URL is https://wgabel.github.io/loomwork/.
+
+The Pages build selects a browser-local workspace adapter using the same domain and application commands. Edits persist in localStorage on that browser only. The local server/CLI is not exposed or connected to the public site. No actual employee data should be entered. To build the static site locally, run npm run build:pages (output: dist/).
