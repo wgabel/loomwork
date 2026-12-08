@@ -133,3 +133,45 @@ canvas.dragging { cursor:grabbing; }
 .work-dependency {display:grid;gap:4px;}
 .work-dependency button {justify-self:start;}
 @media(max-width:600px){.work-overlay-toggle {min-height:44px;}.branch-controls {max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:flex-end;}}
+
+/* Atlas deck: stable logical viewport per layer; only compositor transforms animate. */
+.atlas-stage {--landmark-height:42px;isolation:isolate;}
+.atlas-surface {position:absolute;left:0;right:0;top:0;height:100%;overflow:hidden;background:var(--surface-canvas);transform-origin:top center;transition:transform 480ms cubic-bezier(.22,.75,.22,1),opacity 260ms ease,visibility 480ms;will-change:transform;z-index:0;}
+.atlas-surface[data-surface=projects] {--layer-offset:var(--landmark-height);height:calc(100% - var(--layer-offset));}
+.atlas-surface[data-surface=notes] {--layer-offset:calc(2 * var(--landmark-height));height:calc(100% - var(--layer-offset));}
+.atlas-surface[data-surface=companies] {--layer-offset:0px;}
+.atlas-surface[data-position=active] {transform:translateY(var(--layer-offset));opacity:1;visibility:visible;z-index:1;}
+.atlas-surface[data-position=past] {transform:translateY(var(--layer-offset)) scale(.82,.10);opacity:0;visibility:hidden;pointer-events:none;}
+.atlas-surface[data-position=future] {transform:translateY(calc(100% + var(--layer-offset)));opacity:0;visibility:hidden;pointer-events:none;}
+.atlas-landmarks {position:absolute;top:0;left:0;right:0;z-index:2;display:grid;pointer-events:none;}
+.atlas-landmarks button {height:var(--landmark-height);width:100%;display:flex;align-items:center;justify-content:flex-start;border:0;border-bottom:1px solid var(--border-subtle);border-radius:0;background:var(--surface-panel);gap:10px;padding:0 12px;pointer-events:auto;font-size:12px;}
+.atlas-landmarks button:hover {background:var(--surface-hover);}
+.landmark-context {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary);text-align:left;}
+.landmark-symbol {width:18px;text-align:center;}
+.companies-symbol {--layer-color:#8eafff;color:var(--layer-color);}
+.projects-symbol {--layer-color:#64d8b0;color:var(--layer-color);}
+.notes-symbol {--layer-color:#f3c879;color:var(--layer-color);}
+.atlas-rail {position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:2;display:grid;gap:12px;padding:4px 0;background:var(--surface-canvas);border-radius:10px;}
+.atlas-rail::before {content:"";position:absolute;top:24px;bottom:24px;left:21px;width:1px;background:var(--border-control);pointer-events:none;}
+.atlas-rail button {position:relative;display:flex;justify-content:flex-start;align-items:center;min-height:44px;background:transparent;border:0;padding:0 9px;width:44px;}
+.atlas-rail button:hover {background:var(--surface-control);}
+.rail-dot {position:relative;display:block;width:12px;height:12px;border:2px solid var(--layer-color);border-radius:50%;background:var(--surface-canvas);margin:0 auto;}
+.atlas-rail button[aria-current=step] .rail-dot {background:var(--layer-color);box-shadow:0 0 0 5px var(--surface-control);width:16px;height:16px;}
+.rail-label {display:none;position:absolute;right:100%;top:50%;transform:translateY(-50%);padding:5px 8px;white-space:nowrap;color:var(--text-primary);background:var(--surface-panel);border-radius:5px;pointer-events:none;}
+.atlas-rail button:hover .rail-label,.atlas-rail button:focus-visible .rail-label,.atlas-rail button[aria-current=step] .rail-label {display:block;}
+.atlas-heading {position:absolute;top:12px;left:12px;max-width:calc(100% - 64px);padding:4px 8px;background:var(--surface-canvas);display:grid;gap:4px;pointer-events:none;}
+.atlas-heading h2 {font-size:18px;font-weight:600;}
+.atlas-heading button {justify-self:start;pointer-events:auto;color:var(--accent-selection);}
+.atlas-empty {position:absolute;top:45%;left:10%;width:80%;text-align:center;color:var(--text-secondary);pointer-events:none;}
+.atlas-navigation-content,.atlas-details {display:grid;gap:12px;min-width:0;}
+.atlas-details h2 {font-size:20px;line-height:1.3;overflow-wrap:anywhere;}
+.atlas-details p {overflow-wrap:anywhere;white-space:pre-wrap;}
+.atlas-navigation-content .atlas-list {display:grid;gap:4px;}
+.atlas-stage[data-layer=projects] .atlas-rail,.atlas-stage[data-layer=notes] .atlas-rail {top:55%;}
+@media(max-width:600px){.atlas-stage {--landmark-height:44px;}.atlas-rail {right:4px;gap:4px;}.atlas-rail button[aria-current=step] .rail-label {display:none;}.atlas-rail button:focus-visible .rail-label {display:block;}.atlas-heading {top:6px;left:6px;}.atlas-heading h2 {font-size:16px;}}
+@media(prefers-reduced-motion:reduce){.atlas-surface {transition:none;}}
+
+/* Always label the rail markers: recognition should not require hover. */
+.atlas-rail .rail-label {display:block;font-size:11px;color:var(--text-secondary);padding:3px 6px;}
+.atlas-rail button[aria-current=step] .rail-label {display:block;color:var(--text-primary);font-weight:650;}
+@media(max-width:600px){.atlas-rail .rail-label {display:block;font-size:10px;padding:2px 4px;}}
