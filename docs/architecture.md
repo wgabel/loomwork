@@ -1,0 +1,49 @@
+# Architecture — initial decisions
+
+## Product boundary
+
+The organization tree is a primary navigation projection: company → departments → teams → people. Work items, assignments, membership and permissions will become independent domain concepts. A person may eventually belong to multiple teams without duplicating their identity. A task may belong to a project and be assigned to a person; neither ownership nor permissions can be inferred from screen coordinates.
+
+## Modules
+
+- `src/domain/organization.js`: normalized read model and containment validation, independent of browser.
+- `src/application/workspace.js`: navigation and expansion state; search, focus, selection.
+- `src/infrastructure/demo.js`: deterministic synthetic data provider.
+- `src/canvas/layout.js`: pure deterministic radial scene, based on the visible tree; leaf-weighted angular sectors with separate depth rings.
+- `src/canvas/spatial.js`: grid-based world-space node index.
+- `src/canvas/camera.js`: coordinate transforms and fit.
+- `src/canvas/renderer.js`: Canvas2D drawing, viewport filtering and detail thresholds.
+- `src/canvas/interaction.js`: browser pointer and wheel input.
+- `src/main.js`: composition root and accessible DOM shell; connects domain/application state to scene and renderer.
+
+The domain knows nothing about coordinates, rendering, browser or synthetic data. The renderer consumes a read-only scene with positions, edges and styles, not domain objects. Application operations do not depend on Canvas2D. In a later slice a WebGL renderer can replace the existing renderer behind the same scene/camera contract. No service locator or event bus is required for this slice.
+
+## Performance
+
+Keep normalized IDs and adjacency indexes. Build a scene only when focus/expansion changes; selection and camera changes invalidate only rendering. Coalesce invalidation into a single animation frame, cap backing-store DPR at 2, cull nodes through a uniform spatial grid and use edge bounding-box filtering and batched edge strokes. Edges currently require a linear scan; measure whether an edge index or GPU buffers are justified. Labels and person dots have scale thresholds. Collapsing branches reduces geometry; zooming alone does not mutate the hierarchy.
+
+The initial radial layout uses visible leaf weights; expansion can move nodes. Stable incremental layout and semantic clustering are future work. Deep or unusually unbalanced trees need a separate layout evaluation; the initial domain allows the specified four levels only.
+
+Performance acceptance targets (not yet verified): 10,000 nodes, 60 FPS desktop pan/zoom (p95 frame ≤ 16.7 ms), 30 FPS mobile (p95 ≤ 33.3 ms), no continuous idle render loop, scene generation ≤ 250 ms on a representative desktop. Browser measurements must record hardware, browser, DPR, visible nodes and frame timings; Node benchmarks measure model/layout/index only. GPU rendering is a candidate if Canvas2D misses targets, not a default complexity tax.
+
+## Future backend
+
+Start with a modular monolith, not microservices. A relational database with tenant-scoped IDs, parent relationships, membership joins, work items, revisions and explicit authorization is a reasonable starting point. Establish API contracts, validation, concurrency and audit log when real persistence is introduced. Use authorization on the server for every query and mutation. Do not store real employee data in public demo assets. Technology selection for the backend is intentionally deferred.
+
+## Projection and headless command contracts
+
+The radial and folder projections implement a common scene contract and preserve the same visible entity IDs. A projection registry is the extension seam. Interpolate positions and geometry by ID, and interpolate the camera during the 450 ms transition; honor reduced motion. Current renderer uses a shared drawing path with a table blend. Folder view orders the tree in preorder and uses fixed-height rows with indentation and type columns. Pan/zoom remains available. The prepared morph reuses intermediate geometry and draws once per frame; browser measurements are required before claiming scalability. Pointer selection is disabled during transitions.
+
+Application commands are serializable data, validated through applyCommand and Organization. CLI and browser transport adapters use the same local HTTP API, which owns revision checking and persistence. The browser inspector and CLI call the same OrganizationClient.execute contract. Core model and commands do not import browser, CLI, Node or HTTP modules. The command adapter has no presentation dependencies. The local server binds loopback and uses an ignored JSON file with atomic replacement, not a production database. Authentication, authorization, multiple processes, auditing and actual accounts are deferred.
+
+## Prepared morph and browser verification
+
+SceneMorph owns reusable intermediate node and edge records. It matches IDs once and updates coordinates in place; a linear viewport query is used while geometry moves, with the normal spatial grid rebuilt only on completion. The animation draws in one requestAnimationFrame callback; interrupted transitions use the current intermediate scene as their next start. At rest no animation frames are scheduled. Folder rows use tighter vertical culling; settled folder edges are omitted. Label density remains scale-dependent. Browser instrumentation emits transition frame interval and CPU draw/update percentiles as a custom event. CI executes real Chromium transitions and validates CLI-to-browser synchronization; the headless runner is not a representative end-user GPU benchmark. No hard FPS threshold is imposed on shared CI hardware.
+
+## Node inspector
+
+One presentation-neutral describeEntity query exposes properties, valid parent candidates and contextual add actions derived from domain containment metadata. The web inspector is an isolated DOM adapter, composed with shared primitives, that invokes the same revisioned command API as CLI. Editing is explicitly saved, with immutable ID/type and editable name/parent. The inspector is independent of projection and renderer. Local workspace supports writes; synthetic datasets remain read-only. Automatic refresh is deferred while a form has a draft or mutation is pending; stale revisions are rejected by the server, and the user can discard the draft and refresh. Selection changes replace the draft. No delete operation or account provisioning is implied.
+
+## Static deployment
+
+GitHub Pages hosts a static build containing only index.html and browser source modules. A build-time hosting flag selects BrowserWorkspace rather than the HTTP client. Both implement snapshot/execute and reuse the domain command contract. Static demo persistence is localStorage, not a server, shared account, or concurrency-safe multi-user database. The HTTP adapter remains the default for local development and CLI synchronization.

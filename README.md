@@ -1,3 +1,51 @@
 # Loomwork
 
 Canvas-first work management. The organizational hierarchy is the primary navigation surface.
+
+## Run locally
+
+Requires Node.js 22 or newer; no runtime dependencies.
+
+```sh
+npm start
+# open http://localhost:4173
+npm test
+npm run benchmark
+```
+
+The prototype is a static ES-module web application. It contains synthetic organizations only. Choose **10k people** to exercise the larger data set, use the mouse wheel to zoom, drag to pan, click to inspect and double-click to focus a branch. Search also supports keyboard navigation through ordinary browser controls. Teams are collapsed initially; expand a selected team or use Expand all.
+
+See [architecture](docs/architecture.md), [roadmap](docs/roadmap.md) and [agent instructions](AGENTS.md). Benchmark numbers are machine-dependent and do not establish browser frame rates. Authentication, real storage, authorization and task management are not implemented yet.
+
+## Projections and CLI
+
+Choose Radial tree or Folder table. The view animates the same visible IDs over 450 ms (reduced-motion preference respected). The local workspace is shared with the CLI; synthetic 1k/10k demos remain read-only. The browser refreshes local changes approximately every 2.5 seconds.
+
+Run `npm start`, then in a second terminal:
+
+```sh
+npm run cli -- list
+npm run cli -- add --kind person --parent d-0-t-0 --name "Alex Example"
+npm run cli -- rename --id ENTITY --name "New name"
+npm run cli -- move --id ENTITY --parent d-1-t-0
+```
+
+The server persists mutations atomically in ignored `.loomwork/organization.json`. Set LOOMWORK_DATA to choose a different file. This is a local single-process, unauthenticated prototype: never expose it publicly or enter real employee data. People are organization records, not authenticated user accounts. Browser write controls, real authentication and multi-user storage are future work.
+
+## Browser benchmark
+
+```sh
+npm install --no-save --package-lock=false playwright@1.51.1
+npx playwright install chromium
+npm run benchmark:browser
+```
+
+The browser benchmark launches an isolated temporary local workspace and measures four 10,513-node transitions in Chromium, then verifies CLI-to-browser synchronization. It reports frame interval p95 and CPU update/draw p95 separately. CI installs browser tooling only for the browser job.
+
+Select a node to open the right-side inspector. Save its name, move it to a valid parent, or add an allowed child. Changes use the shared command API and are persisted. The large demo datasets are read-only. Close the inspector to gain canvas space; selecting a node opens it again.
+
+## Public GitHub Pages demo
+
+Enable **Settings → Pages → Build and deployment → Source → GitHub Actions** once. The deployment workflow publishes the frontend on main after relevant code changes; documentation-only changes do not deploy. The expected URL is https://wgabel.github.io/loomwork/.
+
+The Pages build selects a browser-local workspace adapter using the same domain and application commands. Edits persist in localStorage on that browser only. The local server/CLI is not exposed or connected to the public site. No actual employee data should be entered. To build the static site locally, run npm run build:pages (output: dist/).

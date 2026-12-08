@@ -1,0 +1,67 @@
+/** Navigation state and commands; no DOM or canvas dependencies. */
+export class Workspace {
+  #organization;
+  #collapsed = new Set();
+  #focusId;
+  #selectedId;
+  #searchIndex;
+  constructor(organization) {
+    this.#organization = organization;
+    this.#focusId = this.#selectedId = organization.rootId;
+    this.#searchIndex = Array.from(organization.values(), node => ({node, key: node.name.toLowerCase()}));
+    this.collapseTeams();
+  }
+  replaceOrganization(organization) {
+    this.#organization=organization;
+    this.#searchIndex=Array.from(organization.values(),node=>({node,key:node.name.toLowerCase()}));
+    for(const id of this.#collapsed) if(!organization.get(id)) this.#collapsed.delete(id);
+    if(!organization.get(this.#focusId)) this.#focusId=organization.rootId;
+    if(!organization.get(this.#selectedId)) this.#selectedId=this.#focusId;
+  }
+  get organization() { return this.#organization; }
+  get focusId() { return this.#focusId; }
+  get selectedId() { return this.#selectedId; }
+  isCollapsed(id) { return this.#collapsed.has(id); }
+  visibleChildren(id) { return this.isCollapsed(id) ? [] : this.#organization.childrenOf(id); }
+  select(id) {
+    if (!this.#organization.get(id)) return false;
+    this.#selectedId = id;
+    return true;
+  }
+  focus(id) {
+    if (!this.select(id)) return false;
+    this.#focusId = id;
+    this.#collapsed.delete(id);
+    return true;
+  }
+  toggle(id) {
+    if (!this.#organization.childrenOf(id).length) return false;
+    if (this.#collapsed.has(id)) this.#collapsed.delete(id);
+    else this.#collapsed.add(id);
+    return true;
+  }
+  expandAll() { this.#collapsed.clear(); }
+  collapseTeams() {
+    this.#collapsed.clear();
+    for (const node of this.#organization.values()) if (node.kind === 'team') this.#collapsed.add(node.id);
+    this.#collapsed.delete(this.#focusId);
+  }
+  /** Reveal a search result by focusing its immediate container if needed. */
+  reveal(id) {
+    const node = this.#organization.get(id);
+    if (!node) return false;
+    this.focus(node.kind === 'person' ? node.parentId : id);
+    this.select(id);
+    return true;
+  }
+  search(query, limit = 30) {
+    const key = query.trim().toLowerCase();
+    if (!key || limit <= 0) return [];
+    const matches = [];
+    for (const entry of this.#searchIndex) {
+      if (entry.key.includes(key)) matches.push(entry.node);
+      if (matches.length >= limit) break;
+    }
+    return matches;
+  }
+}
