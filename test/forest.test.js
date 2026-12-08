@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {Organization} from '../src/domain/organization.js';
+import {createPartnerDemo} from '../src/infrastructure/demo.js';
+import {applyCommand} from '../src/application/commands.js';
+import {Workspace} from '../src/application/workspace.js';
+import {project} from '../src/canvas/projections.js';
+import {describeEntity} from '../src/application/entity-inspector.js';
+import {SceneMorph} from '../src/canvas/morph.js';
+test('legacy records normalize and external company remains an independent root',()=>{
+ const legacy=new Organization([{id:'c',kind:'company',name:'Main',parentId:null}]);
+ assert.equal(legacy.get('c').organizationType,'internal');
+ const added=applyCommand(legacy,{type:'add',id:'v',kind:'company',name:'Vendor',parentId:null,organizationType:'vendor'});
+ assert.deepEqual(added.rootIds,['c','v']);assert.deepEqual(added.childrenOf('c'),[]);
+ assert.throws(()=>applyCommand(added,{type:'add',id:'bad',kind:'company',name:'Bad',parentId:null,organizationType:'internal'}));
+});
+test('collaboration is separate from containment and validates cross-company endpoints',()=>{
+ let org=createPartnerDemo();
+ assert.equal(org.relationships.length,2);
+ assert.equal(org.pathTo('ext-studio-t')[0].id,'ext-studio');
+ assert.throws(()=>applyCommand(org,{type:'move',id:'ext-studio-d',parentId:'company'}));
+ assert.throws(()=>applyCommand(org,{type:'link',id:'bad',externalId:'ext-studio',internalId:'ext-systems-t'}));
+ assert.throws(()=>applyCommand(org,{type:'link',id:'dup',externalId:'ext-studio',internalId:'d-1'}));
+ org=applyCommand(org,{type:'unlink',id:'ext-studio-link'});
+ assert.equal(org.relationships.length,1);assert.equal(org.rootIds.length,3);
+ assert.equal(describeEntity(org,'ext-studio').linkCandidates.some(n=>n.id==='d-1'),true);
+});
+test('both projections contain the same forest and separate collaboration edges',()=>{
+ const w=new Workspace(createPartnerDemo());w.expandAll();
+ const radial=project(w,'radial'),folder=project(w,'folder');
+ assert.equal(radial.nodes.length,w.organization.size);
+ assert.equal(radial.edges.length,radial.nodes.length-3);
+ assert.equal(radial.relationships.length,2);
+ assert.equal(folder.relationships.length,2);
+ assert.deepEqual(radial.nodes.map(n=>n.id).sort(),folder.nodes.map(n=>n.id).sort());
+ const internal=radial.nodes.filter(n=>w.organization.companyOf(n.id)==='company');
+ const external=radial.nodes.filter(n=>w.organization.companyOf(n.id)!=='company');
+ assert.ok(Math.max(...internal.map(n=>n.x+n.radius))<Math.min(...external.map(n=>n.x-n.radius)));
+ assert.equal(radial.byId.get('company').x,0);
+ assert.ok(radial.byId.get('ext-studio').radius<radial.byId.get('company').radius);
+ const morph=new SceneMorph(radial,folder);assert.equal(morph.sample(.5).relationships.length,2);
+ w.focus('ext-studio');assert.equal(project(w,'radial').nodes.length,6);
+ w.overview();assert.equal(project(w,'radial').nodes.length,w.organization.size);
+});

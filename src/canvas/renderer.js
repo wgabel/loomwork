@@ -42,6 +42,14 @@ export class CanvasRenderer {
       c.stroke();
     }
     c.globalAlpha=1;
+    if(table<.95&&scene.relationships?.length){
+      c.strokeStyle='#e5b763';c.lineWidth=1.5/scale;c.setLineDash([6/scale,5/scale]);
+      for(const link of scene.relationships){
+        c.globalAlpha=(1-table)*Math.min(opacity(link.from),opacity(link.to))*.85;
+        c.beginPath();c.moveTo(link.from.x,link.from.y);c.lineTo(link.to.x,link.to.y);c.stroke();
+      }
+      c.setLineDash([]);c.globalAlpha=1;
+    }
     const queryBounds={minX:bounds.minX-(table?570:110/scale),maxX:bounds.maxX+110/scale,minY:bounds.minY-25/scale,maxY:bounds.maxY+25/scale};
     const nodes=index.query(queryBounds).filter(n=>opacity(n)>0&&(visibleNode(n,scale)||table>=0.95||n.id===selectedId));
     const groups=new Map();
@@ -66,6 +74,10 @@ export class CanvasRenderer {
       if (n.id===selectedId) {
         c.beginPath(); c.strokeStyle=theme.selection; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
       }
+      if(n.organizationType&&n.organizationType!=='internal'&&table<.5){
+        c.strokeStyle='#e5b763';c.lineWidth=1.5;c.setLineDash([3,3]);
+        c.beginPath();c.arc(p.x,p.y,r+3,0,Math.PI*2);c.stroke();c.setLineDash([]);
+      }
       if (n.collapsed && n.childCount && r>=8) {
         c.fillStyle=theme.background; c.font=theme.symbolFont; c.textBaseline='middle'; c.fillText('+',p.x,p.y); c.textBaseline='top';
       }
@@ -74,7 +86,7 @@ export class CanvasRenderer {
         const left=camera.worldToScreen(0,0).x,right=camera.worldToScreen(570,0).x;
         c.strokeStyle=theme.row;c.lineWidth=1;c.beginPath();c.moveTo(left,p.y+18*scale);c.lineTo(right,p.y+18*scale);c.stroke();
         c.textBaseline='middle';c.textAlign='left';c.font=theme.font;c.fillStyle=theme.muted;
-        if(table>0.85&&scale>=0.35)c.fillText(n.kind,camera.worldToScreen(465,0).x,p.y,100);
+        if(table>0.85&&scale>=0.35)c.fillText(n.organizationType??n.kind,camera.worldToScreen(465,0).x,p.y,100);
         c.globalAlpha=opacity(n);c.textBaseline='top';
       }
       if (table>0.5&&p.y>=-20&&p.y<=this.#height+20&&(scale>=0.35||n.id===selectedId)) {
@@ -90,7 +102,7 @@ export class CanvasRenderer {
         c.globalAlpha=opacity(label.node);c.fillStyle=theme.background;
         c.fillRect(label.box.left,label.box.top,label.box.right-label.box.left,label.box.bottom-label.box.top);
         c.fillStyle=label.selected?theme.selection:theme.label;
-        c.fillText(label.node.name,label.x,label.y,160);
+        c.fillText(label.text??label.node.name,label.x,label.y,160);
       }
       c.globalAlpha=1;
     }

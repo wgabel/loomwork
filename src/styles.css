@@ -115,3 +115,7 @@ canvas.dragging { cursor:grabbing; }
   .search-wrap input,.inspector-field input,.inspector-field select { font-size:16px; }
   .mark svg { width:22px;height:22px; }
 }
+
+#companies {display:grid;gap:4px;}
+.relationship-legend {position:absolute;bottom:62px;right:16px;background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:var(--radius-control);padding:6px 10px;font-size:12px;display:flex;align-items:center;gap:8px;pointer-events:none;}
+.relationship-legend span {width:24px;border-top:2px dashed #e5b763;}

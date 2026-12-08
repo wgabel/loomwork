@@ -10,7 +10,7 @@ export function labelCandidates(nodes,camera,selectedId,width,height){
     if(p.x<-100||p.x>width+100||p.y<-20||p.y>height+20)continue;
     if(!selected&&(node.opacity??1)<.45)continue;
     if(!selected&&r<(node.kind==='company'?6:node.kind==='department'?8:node.kind==='team'?9:6))continue;
-    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+r+5,selected});
+    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+r+5,selected,text:node.organizationType&&node.organizationType!=='internal'?node.name+' · '+node.organizationType:node.name});
   }
   return groups.flat();
 }
@@ -18,7 +18,7 @@ export function packLabels(candidates,width,height,measure){
   const cells=new Map(),cell=32,accepted=[],budget=Math.max(1,Math.min(350,Math.floor(width*height/2200)));
   for(const label of candidates){
     if(accepted.length>=budget)break;
-    const w=Math.min(160,measure(label.node.name))+8;
+    const w=Math.min(160,measure(label.text??label.node.name))+8;
     const box={left:label.x-w/2,right:label.x+w/2,top:label.y-2,bottom:label.y+16};
     if(box.right<0||box.left>width||box.bottom<0||box.top>height)continue;
     const keys=[];

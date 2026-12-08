@@ -9,15 +9,15 @@ export class BrowserWorkspace {
     const saved=this.storage.getItem(this.key);
     if(saved){
       const data=JSON.parse(saved);
-      return {revision:data.revision,records:Array.from(new Organization(data.records).values())};
+      const org=new Organization(data.records,data.relationships??[]);return {revision:data.revision,records:Array.from(org.values()),relationships:org.relationships};
     }
-    return {revision:0,records:Array.from(createDemo(2,2,3).values())};
+    return {revision:0,records:Array.from(createDemo(2,2,3).values()),relationships:[]};
   }
   async execute(command,revision){
     const current=await this.snapshot();
     if(current.revision!==revision)throw new Error('Revision conflict; reload and retry');
-    const next=applyCommand(new Organization(current.records),command);
-    const result={revision:revision+1,records:Array.from(next.values())};
+    const next=applyCommand(new Organization(current.records,current.relationships),command);
+    const result={revision:revision+1,records:Array.from(next.values()),relationships:next.relationships};
     this.storage.setItem(this.key,JSON.stringify(result));return result;
   }
 }

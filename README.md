@@ -49,3 +49,7 @@ Select a node to open the right-side inspector. Save its name, move it to a vali
 Enable **Settings → Pages → Build and deployment → Source → GitHub Actions** once. The deployment workflow publishes the frontend on main after relevant code changes; documentation-only changes do not deploy. The expected URL is https://wgabel.github.io/loomwork/.
 
 The Pages build selects a browser-local workspace adapter using the same domain and application commands. Edits persist in localStorage on that browser only. The local server/CLI is not exposed or connected to the public site. No actual employee data should be entered. To build the static site locally, run npm run build:pages (output: dist/).
+
+### External companies
+
+Select the primary company and use **Add external company** in the inspector, then add departments/teams/people to the new root and link it to an internal company, department or team. Overview shows all roots; Focus isolates one subtree. Choose External companies (demo) in workspace settings for a read-only example. CLI: `npm run cli -- add --kind company --organization-type vendor --name "Supplier"`, `npm run cli -- link --external EXTERNAL_ID --internal d-0-t-0`, `npm run cli -- unlink --id LINK_ID`. Existing saved workspaces are migrated on read without changing entity IDs.
