@@ -31,3 +31,13 @@ npm run cli -- move --id ENTITY --parent d-1-t-0
 ```
 
 The server persists mutations atomically in ignored `.loomwork/organization.json`. Set LOOMWORK_DATA to choose a different file. This is a local single-process, unauthenticated prototype: never expose it publicly or enter real employee data. People are organization records, not authenticated user accounts. Browser write controls, real authentication and multi-user storage are future work.
+
+## Browser benchmark
+
+```sh
+npm install --no-save --package-lock=false playwright@1.51.1
+npx playwright install chromium
+npm run benchmark:browser
+```
+
+The browser benchmark launches an isolated temporary local workspace and measures four 10,513-node transitions in Chromium, then verifies CLI-to-browser synchronization. It reports frame interval p95 and CPU update/draw p95 separately. CI installs browser tooling only for the browser job.

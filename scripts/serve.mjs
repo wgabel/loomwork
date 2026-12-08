@@ -50,4 +50,4 @@ createServer(async(req,res)=>{
     if(req.url?.startsWith('/api/'))json(res,400,{error:error.message});
     else{res.writeHead(404);res.end('Not found');}
   }
-}).listen(port,'127.0.0.1',()=>console.log('Loomwork: http://localhost:'+port));
+}).listen(port,'127.0.0.1',function(){console.log('Loomwork: http://127.0.0.1:'+this.address().port);});

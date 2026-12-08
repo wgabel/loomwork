@@ -10,6 +10,7 @@
     "start": "node scripts/serve.mjs",
     "test": "node --test",
     "benchmark": "node scripts/benchmark.mjs",
-    "cli": "node scripts/cli.mjs"
+    "cli": "node scripts/cli.mjs",
+    "benchmark:browser": "node scripts/browser-benchmark.mjs"
   }
 }

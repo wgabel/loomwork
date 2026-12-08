@@ -1,0 +1,51 @@
+import {chromium} from 'playwright';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir,cpus} from 'node:os';
+import assert from 'node:assert/strict';
+
+const dir=await mkdtemp(join(tmpdir(),'loomwork-browser-'));
+const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'0',LOOMWORK_DATA:join(dir,'org.json')},stdio:['ignore','pipe','inherit']});
+let browser;
+try{
+ const url=await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>reject(new Error('Server startup timeout')),10000);let output='';
+  server.once('error',reject);server.once('exit',code=>reject(new Error('Server exited: '+code)));
+  server.stdout.on('data',c=>{output+=c;const match=output.match(/http:\/\/127\.0\.0\.1:\d+/);if(match){clearTimeout(timer);resolve(match[0]);}});
+ });
+ browser=await chromium.launch({headless:true});
+ const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'no-preference'});
+ const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(url);await page.locator('#counts').waitFor();
+ await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
+ await page.selectOption('#dataset','large');
+ await page.click('#expand-all');
+ await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('10,513 visible'));
+ const selected=await page.locator('#details h2').textContent();
+ const metrics=[];
+ for(const view of ['folder','radial','folder','radial']){
+  const result=await page.evaluate(view=>new Promise((resolve,reject)=>{
+   const canvas=document.querySelector('#canvas');
+   const timer=setTimeout(()=>reject(new Error('Transition did not complete')),5000);
+   canvas.addEventListener('loomwork:transition',e=>{clearTimeout(timer);resolve(e.detail);},{once:true});
+   const select=document.querySelector('#view');select.value=view;select.dispatchEvent(new Event('change'));
+  }),view);
+  assert.equal(result.nodes,10513);assert.equal(result.view,view);assert.ok(result.frames>1);
+  assert.equal(await page.locator('#details h2').textContent(),selected);metrics.push(result);
+ }
+ await page.selectOption('#dataset','shared');
+ await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI'));
+ const cli=spawn(process.execPath,['scripts/cli.mjs','--url',url,'add','--kind','person','--parent','d-0-t-0','--name','Browser sync check','--id','browser-sync'],{stdio:'ignore'});
+ const [code]=await once(cli,'exit');assert.equal(code,0);
+ await page.fill('#search','Browser sync check');
+ await page.waitForFunction(()=>document.querySelector('#results').textContent.includes('Browser sync check'));
+ await page.locator('#results button').first().click();assert.equal(await page.locator('#details h2').textContent(),'Browser sync check');
+ assert.deepEqual(errors,[]);
+ console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
+}finally{
+ if(browser)await browser.close();
+ if(server.exitCode===null&&server.signalCode===null){const done=once(server,'exit');server.kill();await done;}
+ await rm(dir,{recursive:true,force:true});
+}

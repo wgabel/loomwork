@@ -24,12 +24,13 @@ export class CanvasRenderer {
     c.setTransform(this.#dpr*scale,0,0,this.#dpr*scale,this.#dpr*camera.x,this.#dpr*camera.y);
     c.lineWidth=1/scale;
     c.strokeStyle='#40516a'; c.globalAlpha=1-table*0.85;c.beginPath();
-    for (const edge of scene.edges) {
+    for (const edge of table>=0.95?[]:scene.edges) {
       if ((!table&&!visibleNode(edge.to,scale))||!intersects(edge,edgeBounds)) continue;
       c.moveTo(edge.from.x,edge.from.y); c.lineTo(edge.to.x,edge.to.y);
     }
     c.stroke();c.globalAlpha=1;
-    const nodes=index.query(bounds,index.maxRadius+(table?580:110)/scale).filter(n=>table>0||visibleNode(n,scale));
+    const queryBounds={minX:bounds.minX-(table?570:110/scale),maxX:bounds.maxX+110/scale,minY:bounds.minY-25/scale,maxY:bounds.maxY+25/scale};
+    const nodes=index.query(queryBounds).filter(n=>visibleNode(n,scale)||table>=0.95||n.id===selectedId);
     const groups=new Map();
     for (const n of nodes) {
       if (!groups.has(n.color)) groups.set(n.color,[]);
@@ -53,7 +54,7 @@ export class CanvasRenderer {
       if (n.collapsed && n.childCount && r>=8) {
         c.fillStyle='#10151e'; c.font='bold 11px system-ui'; c.textBaseline='middle'; c.fillText('+',p.x,p.y); c.textBaseline='top';
       }
-      if(table>0){
+      if(table>0.65 && p.y>=-20 && p.y<=this.#height+20){
         c.globalAlpha=table;
         const left=camera.worldToScreen(0,0).x,right=camera.worldToScreen(570,0).x;
         c.strokeStyle='#283344';c.lineWidth=1;c.beginPath();c.moveTo(left,p.y+18*scale);c.lineTo(right,p.y+18*scale);c.stroke();
@@ -61,7 +62,7 @@ export class CanvasRenderer {
         if(table>0.85&&scale>=0.35)c.fillText(n.kind,camera.worldToScreen(465,0).x,p.y,100);
         c.globalAlpha=1;c.textBaseline='top';
       }
-      if (table>0.25||(n.kind==='company'&&r>=8)||r>=10||(n.kind==='person'&&r>=6)||n.id===selectedId) {
+      if (p.y>=-20&&p.y<=this.#height+20&&(table>0.65&&scale>=0.35||(n.kind==='company'&&r>=8)||r>=10||(n.kind==='person'&&r>=6)||n.id===selectedId)) {
         c.font='12px system-ui, sans-serif';c.fillStyle='#cbd5e1';c.textAlign=table>0.5?'left':'center';
         c.fillText(n.name,p.x+(r+7)*table,p.y+(r+5)*(1-table)-6*table,table>0.5?300:160);
       }

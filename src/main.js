@@ -1,6 +1,7 @@
 import {createDemo} from './infrastructure/demo.js';
 import {Workspace} from './application/workspace.js';
-import {project,interpolateScene,ease} from './canvas/projections.js';
+import {project,ease} from './canvas/projections.js';
+import {SceneMorph} from './canvas/morph.js';
 import {Organization} from './domain/organization.js';
 import {OrganizationClient} from './application/organization-client.js';
 import {SpatialIndex} from './canvas/spatial.js';
@@ -13,7 +14,12 @@ const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(can
 let workspace,scene,index,frame=0,width=1,height=1,transition=0,revision=null,loading=0;
 const client=new OrganizationClient();
 const view=()=>byId('view').value;
-function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}}
+function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}canvas.dataset.transition='idle';}
+function drawNow(){
+  if(!scene)return;
+  renderer.draw(scene,index,camera,workspace.selectedId);
+  byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
+}
 function setScene(next){scene=next;index=new SpatialIndex(scene.nodes);}
 function fitCamera(target,forView) {
   const c=new Camera();
@@ -29,32 +35,41 @@ function changeView(){
   if(!scene)return;
   cancelTransition();
   const from=scene,to=project(workspace,view()),start={x:camera.x,y:camera.y,scale:camera.scale},target=fitCamera(to,view());
+  const morph=new SceneMorph(from,to);
   const started=performance.now();
+  const intervals=[],cpu=[];let previous=null;
+  canvas.dataset.transition='running';
+  if(frame){cancelAnimationFrame(frame);frame=0;}
   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:450;
   const animate=now=>{
     const progress=duration===0?1:Math.min(1,(now-started)/duration),t=ease(progress);
-    setScene(interpolateScene(from,to,t));
+    const tick=performance.now();
+    if(previous!==null)intervals.push(now-previous);previous=now;
+    if(progress===1)setScene(to);
+    else {scene=morph.sample(t);index=morph.index;}
     camera.x=start.x+(target.x-start.x)*t;camera.y=start.y+(target.y-start.y)*t;
     camera.scale=Math.exp(Math.log(start.scale)+(Math.log(target.scale)-Math.log(start.scale))*t);
-    invalidate();
+    drawNow();cpu.push(performance.now()-tick);
     if(progress<1)transition=requestAnimationFrame(animate);
-    else {transition=0;updatePanels();}
+    else {
+      transition=0;updatePanels();canvas.dataset.transition='idle';
+      const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
+      canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
+    }
   };
   transition=requestAnimationFrame(animate);
 }
 const button=(text,action,className='')=>{const el=document.createElement('button');el.type='button';el.textContent=text;el.className=className;el.addEventListener('click',action);return el;};
 function invalidate() {
-  if (frame) return;
+  if (frame||transition) return;
   frame=requestAnimationFrame(()=>{
-    frame=0;if(!scene)return;
-    renderer.draw(scene,index,camera,workspace.selectedId);
-    byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
+    frame=0;if(!transition)drawNow();
   });
 }
 function fit() {if(!workspace)return;cancelTransition();setScene(project(workspace,view()));const c=fitCamera(scene,view());Object.assign(camera,c);invalidate();}
 function rebuild({refit=true}={}) {
   cancelTransition();setScene(project(workspace,view()));
-  if (refit) fit(); else invalidate();
+  if (refit) {Object.assign(camera,fitCamera(scene,view()));invalidate();} else invalidate();
   updatePanels();
 }
 function select(id) { if(workspace?.select(id)){updatePanels();invalidate();} }
@@ -117,7 +132,7 @@ async function refreshShared(){
   const token=loading;
   try {
     const snapshot=await client.snapshot();
-    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision===revision||transition)return;
+    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition)return;
     workspace.replaceOrganization(new Organization(snapshot.records));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent='Local workspace · synced with CLI';

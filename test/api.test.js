@@ -1,0 +1,43 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {OrganizationClient} from '../src/application/organization-client.js';
+async function start(file){
+ const proc=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'0',LOOMWORK_DATA:file},stdio:['ignore','pipe','pipe']});
+ let output='';
+ const url=await new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{proc.kill();reject(new Error('Server startup timeout'));},5000);
+  proc.once('error',error=>{clearTimeout(timer);reject(error);});
+  proc.once('exit',code=>{clearTimeout(timer);reject(new Error('Server exited: '+code));});
+  proc.stdout.on('data',chunk=>{output+=chunk;const m=output.match(/http:\/\/127\.0\.0\.1:\d+/);if(m){clearTimeout(timer);resolve(m[0]);}});
+ });
+ return {proc,url};
+}
+async function stop(proc){if(proc.exitCode!==null||proc.signalCode!==null)return;const done=once(proc,'exit');proc.kill();await done;}
+async function cli(url,...args){
+ const proc=spawn(process.execPath,['scripts/cli.mjs','--url',url,...args],{stdio:['ignore','pipe','pipe']});
+ let stdout='',stderr='';proc.stdout.on('data',c=>stdout+=c);proc.stderr.on('data',c=>stderr+=c);
+ const [code]=await once(proc,'exit');return {code,stdout,stderr};
+}
+test('CLI and API share revisioned state that survives server restart',{timeout:15000},async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'loomwork-test-')),file=join(dir,'org.json');
+ let server;
+ try{
+  server=await start(file);
+  const client=new OrganizationClient(server.url),before=await client.snapshot();
+  const result=await cli(server.url,'add','--kind','person','--parent','d-0-t-0','--name','CLI person','--id','cli-person');
+  assert.equal(result.code,0,result.stderr);assert.equal(JSON.parse(result.stdout).entity.id,'cli-person');
+  const current=await client.snapshot();assert.equal(current.revision,before.revision+1);
+  assert.ok(current.records.some(n=>n.id==='cli-person'));
+  await assert.rejects(client.execute({type:'rename',id:'cli-person',name:'Old revision'},before.revision),/Revision conflict/);
+  const invalid=await cli(server.url,'move','--id','cli-person','--parent','company');
+  assert.notEqual(invalid.code,0);
+  assert.equal((await client.snapshot()).revision,current.revision);
+  await stop(server.proc);server=await start(file);
+  assert.deepEqual(await new OrganizationClient(server.url).snapshot(),current);
+ }finally{if(server)await stop(server.proc);await rm(dir,{recursive:true,force:true});}
+});
