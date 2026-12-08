@@ -17,11 +17,14 @@ import {readCanvasTheme} from './presentation/theme.js';
 import {pickScene} from './canvas/picking.js';
 import {AtlasController} from './presentation/atlas-controller.js';
 import {organizationColor} from './presentation/entity-colors.js';
+import {CameraMotion,FOCUS_DURATION} from './canvas/camera-motion.js';
+import {organizationFocusCamera} from './canvas/organization-focus.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 let workspace,scene,index,frame=0,width=1,height=1,transition=0,revision=null,loading=0;
 let transitionTarget=null,manualCamera=false;
+const cameraMotion=new CameraMotion(camera,state=>{canvas.dataset.cameraTransition=state;});canvas.dataset.cameraTransition='idle';
 const staticHosting=document.documentElement.dataset.hosting==='static';
 const client=staticHosting?new BrowserWorkspace(localStorage):new OrganizationClient();
 const connectionLabel=staticHosting?'Browser-local demo · not shared with CLI':'Local workspace · synced with CLI';
@@ -30,10 +33,17 @@ const view=()=>byId('view').value;
 let activeDataset=byId('dataset').value;
 const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
 const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,openInspector:()=>panels.open('inspector'),onReturn:()=>{invalidate();},navigateOrganization,execute:executeCommand,getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
-function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
-function beginManipulation(){if(transition)manualCamera=true;}
-function drawNow(){
+function cancelTransition(){cameraMotion.cancel();if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
+function beginManipulation(){cameraMotion.cancel();if(transition)manualCamera=true;}
+function zoomToSelection(id){
+  const targetScene=transitionTarget??scene,node=targetScene?.byId.get(id);if(!node)return;
+  if(transition)manualCamera=true;
+  const target=organizationFocusCamera(targetScene,node,width,height,camera);
+  cameraMotion.start(target,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:FOCUS_DURATION);invalidate();
+}
+function drawNow(now=performance.now()){
   if(!scene)return;
+  cameraMotion.advance(now);
   renderer.draw(scene,index,camera,workspace.selectedId,{showWork:byId('show-work').checked});
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
 }
@@ -75,10 +85,11 @@ function animateProjection(reason,anchorId=null){
       camera.x=start.x+(target.x-start.x)*t;camera.y=start.y+(target.y-start.y)*t;
       camera.scale=Math.exp(Math.log(start.scale)+(Math.log(target.scale)-Math.log(start.scale))*t);
     }
-    drawNow();cpu.push(performance.now()-tick);
+    drawNow(now);cpu.push(performance.now()-tick);
     if(progress<1)transition=requestAnimationFrame(animate);
     else {
       transition=0;transitionTarget=null;updatePanels();canvas.dataset.transition='idle';
+      if(cameraMotion.active)invalidate();
       const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
       canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
     }
@@ -117,8 +128,8 @@ async function executeCommand(command,expectedRevision){
 }
 function invalidate() {
   if (frame||transition) return;
-  frame=requestAnimationFrame(()=>{
-    frame=0;if(!transition)drawNow();
+  frame=requestAnimationFrame(now=>{
+    frame=0;if(!transition){drawNow(now);if(cameraMotion.active)invalidate();}
   });
 }
 function fit() {if(!workspace)return;cancelTransition();setScene(project(workspace,view()));const c=fitCamera(scene,view());Object.assign(camera,c);invalidate();}
@@ -127,7 +138,7 @@ function rebuild({refit=true}={}) {
   if (refit) {Object.assign(camera,fitCamera(scene,view()));invalidate();} else invalidate();
   updatePanels();
 }
-function select(id) { if(!canChangeSelection(id))return false;if(workspace?.select(id)){openInspector();updatePanels();invalidate();return true;}return false; }
+function select(id) { if(!canChangeSelection(id))return false;if(workspace?.select(id)){openInspector();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
 function focus(id) { if(!canChangeSelection(id))return false;if(workspace?.focus(id)){openInspector();rebuild();return true;}return false; }
 function reveal(id) { if(!canChangeSelection(id))return false;if(workspace?.reveal(id)) {openInspector();rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}return true;}return false; }
 function toggle(id) { if(workspace.toggle(id))animateProjection('branch',id); }
@@ -179,11 +190,11 @@ async function loadDemo() {
   byId('search').value='';updateSearch();rebuild();
 }
 async function refreshShared(){
-  if(byId('dataset').value!=='shared'||revision===null||transition||inspector.busy||atlas.busy)return;
+  if(byId('dataset').value!=='shared'||revision===null||transition||cameraMotion.active||inspector.busy||atlas.busy)return;
   const token=loading;
   try {
     const snapshot=await client.snapshot();
-    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||inspector.busy||atlas.busy)return;
+    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||cameraMotion.active||inspector.busy||atlas.busy)return;
     workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{}));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent=connectionLabel;
@@ -194,7 +205,7 @@ else window.addEventListener('storage',e=>{if(e.key==='loomwork:demo:v1')refresh
 function hit(point,options={}){
   return pickScene(scene,index,camera,point,{...options,target:transitionTarget,eligible:n=>(scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
-bindCanvas(canvas,{camera,invalidate,beginManipulation,pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
+bindCanvas(canvas,{camera,invalidate,beginManipulation,pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:()=>{}});
 byId('dataset').addEventListener('change',()=>{
   if(!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=activeDataset;return;}
   byId('workspace-menu').open=false;loadDemo();
@@ -210,10 +221,11 @@ byId('zoom-out').addEventListener('click',()=>{beginManipulation();camera.zoomAt
 const resize=()=>{
   const rect={width:canvas.clientWidth,height:canvas.clientHeight};
   const first=width===1&&height===1;
+  const changed=rect.width!==width||rect.height!==height,retarget=changed&&cameraMotion.active;
   const center=camera.screenToWorld(width/2,height/2);
   width=Math.max(1,rect.width);height=Math.max(1,rect.height);
   renderer.resize(width,height,window.devicePixelRatio);
-  if(scene){if(first)fit();else{beginManipulation();camera.center(center.x,center.y,width,height);invalidate();}}
+  if(scene){if(first)fit();else if(changed){beginManipulation();camera.center(center.x,center.y,width,height);if(retarget)zoomToSelection(workspace.selectedId);invalidate();}else invalidate();}
 };
 new ResizeObserver(resize).observe(canvas);
 resize();loadDemo();
