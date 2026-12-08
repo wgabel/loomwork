@@ -1,0 +1,35 @@
+# Loomwork — design direction v0.1
+
+Status: proposed baseline for implementation and browser verification, not a claim that the current UI conforms.
+
+## Product and audience
+
+Loomwork is a visual operations workspace for people who coordinate teams, departments, external partners and work. A user should be able to locate responsibility, inspect context, act, and return to the larger picture without losing orientation. It is not a marketing dashboard or a folder browser with a graph bolted on.
+
+## Experience
+
+- **Canvas first.** The workspace is the primary surface. Navigation, search, view selection, and contextual properties support it instead of competing with it.
+- **Continuity.** Stable entities remain recognizable as projections morph. Expand/collapse, focus and view changes make the hierarchy legible, with reduced-motion support.
+- **Direct action.** Select an entity to inspect; create, edit and move via shared commands. Never make a separate UI-only business operation.
+- **Progressive detail.** At overview zoom show organization boundaries and clusters; zoom to show teams, people and tasks. No DOM element per canvas entity.
+- **Readable and restrained.** Use a compact, dark technical workspace with neutral panels, clear hierarchy and restrained blue selection; not generic glass, gradients, nested cards or dashboard KPI tiles. Keep node colors meaningful and do not rely on color alone.
+
+## Shell
+
+Desktop: 48–56 px workspace bar, collapsible 224–256 px navigation rail, flexible canvas, 300–340 px contextual inspector. Navigation/search on left, properties/actions right. Canvas controls belong to the canvas; move demo dataset tooling into a separate development menu. Avoid changing the user's zoom/pan unexpectedly when opening inspector. Tablet: one docked or overlay panel at a time as space demands. Phone: canvas fills available area; one dismissible inspector sheet and a separate search/navigation surface. Do not simultaneously reserve desktop-width rails on phones.
+
+## Components and states
+
+Buttons, inputs, labels, search results, menus, rows, status feedback and inspector sections use shared primitives. Primary action per active operation; secondary actions quiet; destructive actions explicit with undo/confirmation as applicable. Maintain focus, labels, visible selection, loading, read-only, empty, error, conflict and success states. Use plain sentence-case text. Keep immutable identifiers under advanced details rather than primary workflow.
+
+## Future external organizations
+
+Render a forest of separate organization clusters, distinct internal and external root styling plus text/type indication. Contract/collaboration edges must be visually distinct from containment edges. Folder projection exposes separate root rows. This is design guidance, not a domain implementation.
+
+## Design references
+
+Use Linear for compact operational clarity, Figma for canvas/inspector hierarchy and Miro for spatial navigation as qualitative benchmarks, not visual templates. See design-tokens.md, motion-system.md, interaction-patterns.md, canvas-ux.md and accessibility.md. Pin third-party references in skill-sources.json; no runtime dependency.
+
+## First implementation slice
+
+The shell uses a 54 px desktop header, 244 px navigation and 320 px inspector; both can be hidden. At 900 px and below, panels overlay rather than resize the canvas, and are mutually exclusive. On phones the inspector is a bottom sheet and navigation occupies the workspace. The dataset selector is in workspace settings. Native confirmations protect unsaved edits; closing a panel keeps its draft. No full canvas interaction rewrite is part of this slice. CI captures desktop and phone screenshots and checks responsive geometry, Escape focus restoration, CLI sync and draft protection; physical-device verification remains separate.

@@ -1,0 +1,61 @@
+{
+  "schemaVersion": 1,
+  "mode": "project-authored text-only adapters",
+  "reviewedAt": "2026-12-08",
+  "sources": [
+    {
+      "localSkill": ".agents/skills/loomwork-motion/SKILL.md",
+      "repository": "https://github.com/emilkowalski/skills",
+      "commit": "fba220cc17cf5699e925e6b7eac006c36eed0d00",
+      "referencePaths": [
+        "skills/interrupt-ui/SKILL.md",
+        "skills/animation-performance/SKILL.md"
+      ]
+    },
+    {
+      "localSkill": ".agents/skills/loomwork-interface-review/SKILL.md",
+      "repository": "https://github.com/jakubkrehel/skills",
+      "commit": "185cb53a3035d48212cb9b553770400c89e249f3",
+      "referencePaths": [
+        "skills/better-interface/SKILL.md",
+        "skills/better-layout/SKILL.md",
+        "skills/better-accessibility/SKILL.md"
+      ]
+    },
+    {
+      "localSkill": ".agents/skills/loomwork-polish/SKILL.md",
+      "repository": "https://github.com/pbakaus/impeccable",
+      "commit": "ad1290b19b57d041fdf090c9bee0cdfd4fce32a3",
+      "referencePaths": [
+        ".agents/skills/impeccable/SKILL.md",
+        ".agents/skills/impeccable/reference/craft-floor.md"
+      ]
+    },
+    {
+      "localSkill": ".agents/skills/loomwork-design-system/SKILL.md",
+      "repository": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "commit": "dcb7d30481a199b2c34d8b55316a2e5b44c6fcc7",
+      "referencePaths": [
+        ".claude/skills/ui-ux-pro-max/SKILL.md",
+        ".claude/skills/design-system/SKILL.md"
+      ]
+    },
+    {
+      "localSkill": ".agents/skills/loomwork-visual-direction/SKILL.md",
+      "repository": "https://github.com/anthropics/skills",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "referencePaths": [
+        "skills/frontend-design/SKILL.md"
+      ]
+    },
+    {
+      "localSkill": ".agents/skills/loomwork-web-guidelines/SKILL.md",
+      "repository": "https://github.com/vercel-labs/agent-skills",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "referencePaths": [
+        "skills/web-design-guidelines/SKILL.md",
+        "skills/web-design-guidelines/references/command.md"
+      ]
+    }
+  ]
+}

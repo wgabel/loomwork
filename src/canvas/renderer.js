@@ -5,8 +5,9 @@ const bucket=n=>Math.ceil(opacity(n)*8);
 function intersects(a,b) { return a.minX<=b.maxX&&a.maxX>=b.minX&&a.minY<=b.maxY&&a.maxY>=b.minY; }
 
 export class CanvasRenderer {
-  #canvas; #ctx; #width=1; #height=1; #dpr=1;
-  constructor(canvas) {
+  #canvas; #ctx; #theme; #width=1; #height=1; #dpr=1;
+  constructor(canvas,theme) {
+    this.#theme=theme;
     this.#canvas=canvas;
     this.#ctx=canvas.getContext('2d',{alpha:false});
     if (!this.#ctx) throw new Error('Canvas2D unavailable');
@@ -17,15 +18,15 @@ export class CanvasRenderer {
     this.#canvas.height=Math.max(1,Math.round(this.#height*this.#dpr));
   }
   draw(scene,index,camera,selectedId) {
-    const c=this.#ctx, scale=camera.scale, table=scene.table??0;
+    const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
     c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
-    c.fillStyle='#10151e'; c.fillRect(0,0,this.#width,this.#height);
+    c.fillStyle=theme.background; c.fillRect(0,0,this.#width,this.#height);
     const bounds=camera.bounds(this.#width,this.#height);
     const pad=4/scale;
     const edgeBounds={minX:bounds.minX-pad,minY:bounds.minY-pad,maxX:bounds.maxX+pad,maxY:bounds.maxY+pad};
     c.setTransform(this.#dpr*scale,0,0,this.#dpr*scale,this.#dpr*camera.x,this.#dpr*camera.y);
     c.lineWidth=1/scale;
-    c.strokeStyle='#40516a';
+    c.strokeStyle=theme.edge;
     const edgeGroups=new Map();
     for (const edge of table>=0.95?[]:scene.edges) {
       const alpha=Math.min(bucket(edge.from),bucket(edge.to));
@@ -56,26 +57,26 @@ export class CanvasRenderer {
       c.fill();
     }
     c.globalAlpha=1;c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
-    c.font='12px system-ui, sans-serif'; c.textAlign='center'; c.textBaseline='top';
+    c.font=theme.font; c.textAlign='center'; c.textBaseline='top';
     for (const n of nodes) {
       const p=camera.worldToScreen(n.x,n.y),r=Math.max(n.radius*scale,2*opacity(n));
       c.globalAlpha=opacity(n);
       if (n.id===selectedId) {
-        c.beginPath(); c.strokeStyle='#f8fafc'; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
+        c.beginPath(); c.strokeStyle=theme.selection; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
       }
       if (n.collapsed && n.childCount && r>=8) {
-        c.fillStyle='#10151e'; c.font='bold 11px system-ui'; c.textBaseline='middle'; c.fillText('+',p.x,p.y); c.textBaseline='top';
+        c.fillStyle=theme.background; c.font=theme.symbolFont; c.textBaseline='middle'; c.fillText('+',p.x,p.y); c.textBaseline='top';
       }
       if(table>0.65 && p.y>=-20 && p.y<=this.#height+20){
         c.globalAlpha=table*opacity(n);
         const left=camera.worldToScreen(0,0).x,right=camera.worldToScreen(570,0).x;
-        c.strokeStyle='#283344';c.lineWidth=1;c.beginPath();c.moveTo(left,p.y+18*scale);c.lineTo(right,p.y+18*scale);c.stroke();
-        c.textBaseline='middle';c.textAlign='left';c.font='12px system-ui, sans-serif';c.fillStyle='#9aa8bb';
+        c.strokeStyle=theme.row;c.lineWidth=1;c.beginPath();c.moveTo(left,p.y+18*scale);c.lineTo(right,p.y+18*scale);c.stroke();
+        c.textBaseline='middle';c.textAlign='left';c.font=theme.font;c.fillStyle=theme.muted;
         if(table>0.85&&scale>=0.35)c.fillText(n.kind,camera.worldToScreen(465,0).x,p.y,100);
         c.globalAlpha=opacity(n);c.textBaseline='top';
       }
       if (p.y>=-20&&p.y<=this.#height+20&&(table>0.65&&scale>=0.35||(n.kind==='company'&&r>=8)||r>=10||(n.kind==='person'&&r>=6)||n.id===selectedId)) {
-        c.font='12px system-ui, sans-serif';c.fillStyle='#cbd5e1';c.textAlign=table>0.5?'left':'center';
+        c.font=theme.font;c.fillStyle=theme.label;c.textAlign=table>0.5?'left':'center';
         c.fillText(n.name,p.x+(r+7)*table,p.y+(r+5)*(1-table)-6*table,table>0.5?300:160);
       }
     }
