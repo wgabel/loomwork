@@ -46,6 +46,7 @@ export class AtlasController {
     for(const id of ['organization-tools','organization-navigation','details'])byId(id).hidden=!companies;
     for(const id of ['atlas-title','atlas-navigation','atlas-details'])byId(id).hidden=companies;
     byId('atlas-title').textContent=layerNames[layer];
+    document.querySelector('.skip-link').href='#'+(companies?'canvas':layer==='projects'?'project-canvas':'history-canvas');
     if(previous==='companies'&&!companies){
       const selected=w.selectedId===w.organization.rootId?null:w.selectedId;
       if(selected!==this.lastAnchor){this.anchor=selected;this.lastAnchor=selected;}
@@ -86,8 +87,8 @@ export class AtlasController {
     const project=this.projectOrg?.work.project(this.projectContext);
     byId('project-landmark').textContent=project?.title??'All projects';
     byId('history-scope').textContent=project&&!this.sampleProjects
-      ?'No stored notes for '+project.title+' · fictional example below'
-      :'Fictional example · not saved';
+      ?'No stored notes for '+project.title+' · fictional December 2026 example below'
+      :'December 2026 · fictional example · not saved';
   }
   renderNavigation(){
     const layer=this.deck.active,map=this.maps[layer],root=byId('atlas-navigation');

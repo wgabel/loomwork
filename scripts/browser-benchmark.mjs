@@ -28,14 +28,17 @@ try{
  // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
  const layer=name=>page.locator('[data-layer-target="'+name+'"]');
  const settle=async name=>{await page.waitForFunction(name=>document.querySelector('#atlas-stage').dataset.layer===name,name);await page.locator('[data-surface="'+name+'"]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});};
+ const beforeAtlasZoom=await page.locator('#zoom').textContent();
  await page.click('#zoom-in');
- await page.waitForFunction(()=>document.querySelector('#zoom').textContent!=='');
+ await page.waitForFunction(before=>document.querySelector('#zoom').textContent!==before,beforeAtlasZoom);
  const savedZoom=await page.locator('#zoom').textContent();
  await layer('projects').click();await settle('projects');
  assert.equal(await layer('projects').getAttribute('aria-current'),'step');
  assert.equal(await page.locator('[data-landmark="companies"]').isVisible(),true);
  assert.equal(await page.locator('[data-surface="companies"]').evaluate(el=>el.inert),true);
+ const beforeProjectZoom=await page.locator('#project-zoom').textContent();
  await page.locator('[data-map="projects"][data-action="in"]').click();
+ await page.waitForFunction(before=>document.querySelector('#project-zoom').textContent!==before,beforeProjectZoom);
  const savedProjectZoom=await page.locator('#project-zoom').textContent();
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-projects.png')});
  await layer('notes').click();await settle('notes');

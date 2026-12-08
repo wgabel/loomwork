@@ -1,7 +1,6 @@
 import {dayWidth,dayAt} from './atlas-layout.js';
 import {packLabels} from './labels.js';
 const statusColor={'todo':'#9aa8bb','in-progress':'#8eafff','done':'#64d8b0'};
-const opacity=(ctx,v)=>{ctx.globalAlpha=v;};
 const short=(text,n)=>text.length>n?text.slice(0,n-1)+'…':text;
 function line(c,a,b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
 function dot(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
@@ -60,7 +59,15 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
       c.lineWidth=3;c.strokeStyle='#64d8b0';c.beginPath();c.arc(p.x,p.y,r+2,-Math.PI/2,-Math.PI/2+Math.PI*2*(node.total?node.done/node.total:0));c.stroke();c.lineWidth=1;
       if(r>=13){c.fillStyle=theme.label;c.textBaseline='middle';c.fillText(node.done+'/'+node.total,p.x,p.y);c.textBaseline='top';}
     }else{
-      c.fillStyle=statusColor[node.record.status];c.fillRect(p.x-r,p.y-r,2*r,2*r);
+      c.fillStyle=statusColor[node.record.status];
+      if(node.record.status==='todo'){c.strokeStyle=c.fillStyle;c.strokeRect(p.x-r,p.y-r,2*r,2*r);}
+      else c.fillRect(p.x-r,p.y-r,2*r,2*r);
+      if(r>=8&&node.record.status!=='todo'){
+        c.strokeStyle=theme.background;c.lineWidth=2;c.beginPath();
+        if(node.record.status==='done'){c.moveTo(p.x-r*.5,p.y);c.lineTo(p.x-r*.1,p.y+r*.4);c.lineTo(p.x+r*.55,p.y-r*.45);}
+        else{c.moveTo(p.x-r*.5,p.y);c.lineTo(p.x+r*.5,p.y);}
+        c.stroke();c.lineWidth=1;
+      }
       if(node.blocked&&node.record.status!=='done'&&r>=5){c.strokeStyle='#f3c879';c.strokeRect(p.x-r-3,p.y-r-3,2*r+6,2*r+6);}
     }
     if(chosen){c.strokeStyle=theme.selection;c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,r+6,0,Math.PI*2);c.stroke();c.lineWidth=1;}

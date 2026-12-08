@@ -170,3 +170,8 @@ canvas.dragging { cursor:grabbing; }
 .atlas-stage[data-layer=projects] .atlas-rail,.atlas-stage[data-layer=notes] .atlas-rail {top:55%;}
 @media(max-width:600px){.atlas-stage {--landmark-height:44px;}.atlas-rail {right:4px;gap:4px;}.atlas-rail button[aria-current=step] .rail-label {display:none;}.atlas-rail button:focus-visible .rail-label {display:block;}.atlas-heading {top:6px;left:6px;}.atlas-heading h2 {font-size:16px;}}
 @media(prefers-reduced-motion:reduce){.atlas-surface {transition:none;}}
+
+/* Always label the rail markers: recognition should not require hover. */
+.atlas-rail .rail-label {display:block;font-size:11px;color:var(--text-secondary);padding:3px 6px;}
+.atlas-rail button[aria-current=step] .rail-label {display:block;color:var(--text-primary);font-weight:650;}
+@media(max-width:600px){.atlas-rail .rail-label {display:block;font-size:10px;padding:2px 4px;}}
