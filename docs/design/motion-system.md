@@ -7,3 +7,5 @@
 - Pan and zoom are direct manipulation; do not introduce laggy easing while dragging. Preserve camera context on selection/inspection and avoid refitting on every trivial state change.
 - Use the existing SceneMorph/renderer contract and one RAF scheduling path. No per-frame domain mutation, no per-frame grid rebuild, no unbounded animation buffers.
 - Verify at 30% and 70% interruptions, quick repeats, reduced motion, keyboard and touch. Record p95 frame interval and CPU update/draw separately at 1k and 10k nodes. Targets from architecture: 16.7 ms desktop, 33.3 ms mobile; headless CI is not proof of device performance.
+
+During morphs, pointer hit tests use currently displayed geometry, and direct manipulation takes ownership of the camera without canceling the geometry animation. Target-only eligibility prevents selecting a disappearing node. The transition still settles in one frame scheduler.

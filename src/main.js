@@ -14,10 +14,12 @@ import {Inspector} from './presentation/inspector.js';
 import {button} from './presentation/dom.js';
 import {WorkspacePanels} from './presentation/panels.js';
 import {readCanvasTheme} from './presentation/theme.js';
+import {pickScene} from './canvas/picking.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 let workspace,scene,index,frame=0,width=1,height=1,transition=0,revision=null,loading=0;
+let transitionTarget=null,manualCamera=false;
 const staticHosting=document.documentElement.dataset.hosting==='static';
 const client=staticHosting?new BrowserWorkspace(localStorage):new OrganizationClient();
 const connectionLabel=staticHosting?'Browser-local demo · not shared with CLI':'Local workspace · synced with CLI';
@@ -25,7 +27,8 @@ if(staticHosting)byId('dataset').querySelector('[value="shared"]').textContent='
 const view=()=>byId('view').value;
 let activeDataset=byId('dataset').value;
 const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
-function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}canvas.dataset.transition='idle';}
+function cancelTransition(){if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
+function beginManipulation(){if(transition)manualCamera=true;}
 function drawNow(){
   if(!scene)return;
   renderer.draw(scene,index,camera,workspace.selectedId);
@@ -52,6 +55,7 @@ function animateProjection(reason,anchorId=null){
     target.y=start.y+(from.byId.get(anchorId).y-to.byId.get(anchorId).y)*start.scale;
   }
   const morph=new SceneMorph(from,to);
+  transitionTarget=to;manualCamera=false;
   const started=performance.now();
   const intervals=[],cpu=[];let previous=null;
   canvas.dataset.transition='running';
@@ -64,12 +68,14 @@ function animateProjection(reason,anchorId=null){
     if(previous!==null)intervals.push(now-previous);previous=now;
     if(progress===1)setScene(to);
     else {scene=morph.sample(t);index=morph.index;}
-    camera.x=start.x+(target.x-start.x)*t;camera.y=start.y+(target.y-start.y)*t;
-    camera.scale=Math.exp(Math.log(start.scale)+(Math.log(target.scale)-Math.log(start.scale))*t);
+    if(!manualCamera){
+      camera.x=start.x+(target.x-start.x)*t;camera.y=start.y+(target.y-start.y)*t;
+      camera.scale=Math.exp(Math.log(start.scale)+(Math.log(target.scale)-Math.log(start.scale))*t);
+    }
     drawNow();cpu.push(performance.now()-tick);
     if(progress<1)transition=requestAnimationFrame(animate);
     else {
-      transition=0;updatePanels();canvas.dataset.transition='idle';
+      transition=0;transitionTarget=null;updatePanels();canvas.dataset.transition='idle';
       const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
       canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
     }
@@ -172,16 +178,10 @@ async function refreshShared(){
 }
 if(!staticHosting)setInterval(refreshShared,2500);
 else window.addEventListener('storage',e=>{if(e.key==='loomwork:demo:v1')refreshShared();});
-function hit(point) {
-  const p=camera.screenToWorld(point.x,point.y);
-  if(transition||!index)return null;
-  if(view()==='folder'){
-    const n=scene.nodes[Math.round((p.y-24)/36)];
-    return n&&Math.abs(n.y-p.y)<=18&&p.x>=0&&p.x<=570?n:null;
-  }
-  return index.hit(p.x,p.y,3/camera.scale,n=>visibleNode(n,camera.scale));
+function hit(point,options={}){
+  return pickScene(scene,index,camera,point,{...options,target:transitionTarget,eligible:n=>(scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
-bindCanvas(canvas,{camera,invalidate,pick:p=>{const n=hit(p);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
+bindCanvas(canvas,{camera,invalidate,beginManipulation,pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
 byId('dataset').addEventListener('change',()=>{
   if(!inspector.canLeave()){byId('dataset').value=activeDataset;return;}
   byId('workspace-menu').open=false;loadDemo();
@@ -192,15 +192,15 @@ byId('root').addEventListener('click',()=>{if(workspace)focus(workspace.organiza
 byId('expand-all').addEventListener('click',()=>{if(workspace){workspace.expandAll();animateProjection('expand-all');}});
 byId('collapse-all').addEventListener('click',()=>{if(workspace){workspace.collapseTeams();animateProjection('collapse-all');}});
 byId('fit').addEventListener('click',fit);
-byId('zoom-in').addEventListener('click',()=>{camera.zoomAt(width/2,height/2,1.3);invalidate();});
-byId('zoom-out').addEventListener('click',()=>{camera.zoomAt(width/2,height/2,1/1.3);invalidate();});
+byId('zoom-in').addEventListener('click',()=>{beginManipulation();camera.zoomAt(width/2,height/2,1.3);invalidate();});
+byId('zoom-out').addEventListener('click',()=>{beginManipulation();camera.zoomAt(width/2,height/2,1/1.3);invalidate();});
 const resize=()=>{
   const rect=canvas.getBoundingClientRect();
   const first=width===1&&height===1;
   const center=camera.screenToWorld(width/2,height/2);
   width=Math.max(1,rect.width);height=Math.max(1,rect.height);
   renderer.resize(width,height,window.devicePixelRatio);
-  if(scene){if(first)fit();else{camera.center(center.x,center.y,width,height);invalidate();}}
+  if(scene){if(first)fit();else{beginManipulation();camera.center(center.x,center.y,width,height);invalidate();}}
 };
 new ResizeObserver(resize).observe(canvas);
 resize();loadDemo();
