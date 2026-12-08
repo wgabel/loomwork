@@ -1,3 +1,5 @@
+import {labelCandidates,packLabels} from './labels.js';
+
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
 export function visibleNode(node,scale) { return node.kind!=='person'||node.radius*scale>=0.65; }
 const opacity=n=>n.opacity??1;
@@ -75,11 +77,22 @@ export class CanvasRenderer {
         if(table>0.85&&scale>=0.35)c.fillText(n.kind,camera.worldToScreen(465,0).x,p.y,100);
         c.globalAlpha=opacity(n);c.textBaseline='top';
       }
-      if (p.y>=-20&&p.y<=this.#height+20&&(table>0.65&&scale>=0.35||(n.kind==='company'&&r>=8)||r>=10||(n.kind==='person'&&r>=6)||n.id===selectedId)) {
+      if (table>0.5&&p.y>=-20&&p.y<=this.#height+20&&(scale>=0.35||n.id===selectedId)) {
         c.font=theme.font;c.fillStyle=theme.label;c.textAlign=table>0.5?'left':'center';
         c.fillText(n.name,p.x+(r+7)*table,p.y+(r+5)*(1-table)-6*table,table>0.5?300:160);
       }
     }
     c.globalAlpha=1;
+    if(table<=0.5){
+      c.font=theme.font;c.textAlign='center';c.textBaseline='top';
+      const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height);
+      for(const label of packLabels(candidates,this.#width,this.#height,name=>c.measureText(name).width)){
+        c.globalAlpha=opacity(label.node);c.fillStyle=theme.background;
+        c.fillRect(label.box.left,label.box.top,label.box.right-label.box.left,label.box.bottom-label.box.top);
+        c.fillStyle=label.selected?theme.selection:theme.label;
+        c.fillText(label.node.name,label.x,label.y,160);
+      }
+      c.globalAlpha=1;
+    }
   }
 }

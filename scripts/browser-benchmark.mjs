@@ -116,7 +116,17 @@ try{
   assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
   assert.equal(await mobile.locator('#toggle-inspector').evaluate(el=>el===document.activeElement),true);
  }
- await mobile.close();
+ // Exercise the real pointer adapter using CDP touch events (two-finger gesture).
+ const cdp=await mobile.context().newCDPSession(mobile);
+ const rect=await mobile.locator('#canvas').boundingBox(),cx=rect.x+rect.width/2,cy=rect.y+rect.height/2;
+ const beforeZoom=parseFloat(await mobile.locator('#zoom').textContent());
+ const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
+ await touch('touchStart',[{x:cx-30,y:cy,id:1},{x:cx+30,y:cy,id:2}]);
+ await touch('touchMove',[{x:cx-60,y:cy,id:1},{x:cx+60,y:cy,id:2}]);
+ await touch('touchEnd',[]);
+ await mobile.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before*1.5,beforeZoom);
+ assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
+ await cdp.detach();await mobile.close();
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{

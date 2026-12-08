@@ -12,6 +12,10 @@ export class Camera {
     this.scale=clamp(this.scale*factor,MIN_SCALE,MAX_SCALE);
     this.x=x-world.x*this.scale; this.y=y-world.y*this.scale;
   }
+  /** Preserve the world point under the previous gesture midpoint at the new midpoint. */
+  gesture(previous,next,factor=1) {
+    this.zoomAt(previous.x,previous.y,factor);this.pan(next.x-previous.x,next.y-previous.y);
+  }
   center(x,y,width,height) { this.x=width/2-x*this.scale; this.y=height/2-y*this.scale; }
   fit(bounds,width,height,padding=70) {
     const usableWidth=Math.max(1,width-2*padding), usableHeight=Math.max(1,height-2*padding);

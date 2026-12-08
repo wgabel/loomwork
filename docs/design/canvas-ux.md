@@ -5,3 +5,7 @@ At overview zoom the user should distinguish organization groups and scope. At i
 Use semantic labels and consistent symbols for entity types; keep selection visible independently of color. Include a clear current scope and orientation affordance. Avoid label collision and line tangles; prioritize selected, focused and nearby entities. Provide a keyboard-accessible tree/list route to all essential actions. Use shared entity IDs across projections; no duplicate model per view.
 
 Do not force a renderer rewrite without measured evidence. Keep scene generation, spatial index, camera, rendering and input distinct. Reuse prepared buffers, batch styles, cull offscreen nodes and preserve idle behavior. Test touch, narrow canvas, 1k/10k nodes, expansion/collapse, interrupted view morph, long labels and external clusters when implemented.
+
+## Canvas interaction slice
+
+The canvas now supports two-finger pinch with a moving midpoint, single-finger pan and larger touch hit tolerance. Pointer selection during morphs uses the rendered scene and filters nodes that are exiting the destination; manual pan/zoom takes over the camera while geometry continues moving. Radial labels are prioritized selected > company > department > team > person, with screen-space occupancy and a viewport-scaled budget. Folder labels remain row-aligned. These are first-pass rules, not a fully adaptive clustering or semantic accessibility implementation. CDP touch simulation and unit tests cover the gesture contract; physical-device and visual review remain required.
