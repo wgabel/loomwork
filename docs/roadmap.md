@@ -16,3 +16,7 @@ Work management v1: project creation/editing, task creation/editing, team/person
 ## Revised direction: cognitive accessibility and context
 
 Prioritize professional contacts and responsibilities, project journals and contextual retrieval over recreating Jira administration. First validate Companies → Projects → History atlas navigation with separate zoomable layers, retained context, visual compression and a vertical rail. Next: implement real journal entries with automatic timestamp/local calendar context, optional titles, person/project links, privacy-safe persistence/export; then project steps and explicit contributors, context-preserving navigation history and cross-layer note references. Validate with users, including those sensitive to motion or information density.
+
+## Canvas-first inspection and semantic zoom
+
+The approved UI refinement sequence is tracked in [Canvas-first inspection roadmap](design/CANVAS_FIRST_ROADMAP.md). Prioritize contextual actions and explicit editor over automatic inspector opening, then semantic label detail, entity-specific context, real professional-memory data and spatial annotations. Preserve the existing atlas, stable positions and shared command contracts. See the roadmap for slice-level evidence and status.
