@@ -1,12 +1,17 @@
 /** Deliberately controlled, synthetic geometry, independent of production
  * cold-layout algorithms. Nodes are in parent-before-child order. */
 const node=(id,parentId,x,y,radius=10,pinned=false)=>({id,parentId,name:id,kind:'node',x,y,radius,pinned,root:parentId===null,color:id==='parent'?'#9db8ff':'#7088bf'});
-export const scenarios=['free','collision','pinned','dense','nested','1000','10000'];
+export const scenarios=['free','collision','pinned','dense','nested','islands','1000','10000'];
 export function fixture(name,{count=3,angle=0}={}){
  const root=node('root',null,-150*Math.cos(angle),-150*Math.sin(angle),20),parent=node('parent','root',0,0,18);
  const records=[root,parent,node('distant','root',350,500,12)];
  if(['collision','pinned','nested'].includes(name)){
   records.push(node('neighbor','root',64,0,12,name==='pinned'),node('neighbor-child','neighbor',110,0,8));
+ }
+ if(name==='islands'){
+  // All individual marker pairs clear the preferred ring, but two
+  // unrelated family reservations overlap its empty interior.
+  records.push(node('neighbor','root',120,0,12),node('neighbor-child','neighbor',120,-65,8),node('neighbor-child-2','neighbor',120,65,8));
  }
  if(name==='dense'){
   for(let i=0;i<6;i++){const a=i*Math.PI/3;records.push(node('neighbor-'+i,'root',64*Math.cos(a),64*Math.sin(a),12));}

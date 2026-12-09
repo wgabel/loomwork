@@ -32,7 +32,7 @@ try{
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
-   for(const [scenario,moved] of [['free',0],['collision',2],['pinned',null],['dense',null],['nested',null],['1000',0],['10000',0]]){
+   for(const [scenario,moved] of [['free',0],['collision',2],['pinned',null],['dense',null],['nested',null],['islands',3],['1000',0],['10000',0]]){
     await lab.selectOption('#scenario',scenario);
     const control=lab.locator('#disclose');
     if(mobile)await control.tap();else await control.click();
@@ -48,6 +48,54 @@ try{
     assert.equal(await lab.locator('#moved').textContent(),'0');
    }
    assert.deepEqual(labErrors,[]);
+  }finally{await lab.close();}
+ }
+ // Territory-only collision: the three existing family markers must
+ // translate together, including intermediate actual Canvas2D frames.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   await lab.selectOption('#scenario','islands');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   await lab.selectOption('#motion-strategy','endpoint-pd');
+   await lab.evaluate(async()=>{
+    const {CanvasRenderer}=await import('/src/canvas/renderer.js');
+    const original=CanvasRenderer.prototype.draw,ctx=document.querySelector('#lab-canvas').getContext('2d');
+    window.islandFrames=[];
+    CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
+     const points={},arc=ctx.arc,transform=ctx.setTransform,ids=['parent','neighbor','neighbor-child','neighbor-child-2','child-1'];
+     let transforms=0;
+     ctx.setTransform=function(...values){transforms++;return transform.apply(this,values);};
+     ctx.arc=function(x,y,r,...rest){
+      if(transforms===2)for(const id of ids){
+       const n=scene.byId.get(id);
+       if(n&&Math.abs(n.x-x)<1e-7&&Math.abs(n.y-y)<1e-7)points[id]=[x,y];
+      }
+      return arc.call(this,x,y,r,...rest);
+     };
+     try{return original.call(this,scene,index,camera,...args);}
+     finally{ctx.arc=arc;ctx.setTransform=transform;window.islandFrames.push({points,scale:camera.scale});}
+    };
+   });
+   const control=lab.locator('#disclose');if(mobile)await control.tap();else await control.click();
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   assert.equal(await lab.locator('#conflicts').textContent(),'0');
+   assert.equal(await lab.locator('#moved').textContent(),'3');
+   const frames=await lab.evaluate(()=>window.islandFrames.filter(f=>f.points.neighbor&&f.points['neighbor-child']&&f.points['neighbor-child-2']));
+   assert.ok(frames.length>4,'must paint family markers throughout the translation');
+   const end=frames.at(-1).points.neighbor;
+   assert.ok(Math.hypot(end[0]-120,end[1])>1);
+   assert.ok(frames.some(f=>Math.hypot(f.points.neighbor[0]-120,f.points.neighbor[1])>1&&Math.hypot(f.points.neighbor[0]-end[0],f.points.neighbor[1]-end[1])>1));
+   for(let i=0;i<frames.length;i++){
+    const {points:p,scale}=frames[i],b=p.neighbor,c=p['neighbor-child'],d=p['neighbor-child-2'];
+    assert.ok(Math.abs(c[0]-b[0])<1e-6&&Math.abs(c[1]-b[1]+65)<1e-6);
+    assert.ok(Math.abs(d[0]-b[0])<1e-6&&Math.abs(d[1]-b[1]-65)<1e-6);
+    if(i){const prev=frames[i-1].points.neighbor;assert.ok(Math.hypot(b[0]-prev[0],b[1]-prev[1])*scale<=12.01);}
+    if(p.parent)assert.ok(Math.hypot(...p.parent)<1e-6);
+   }
+   if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'sibling-islands-'+(mobile?'mobile':'desktop')+'.png')});
   }finally{await lab.close();}
  }
  // Normal motion must actually paint intermediate marker positions on desktop and touch.

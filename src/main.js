@@ -206,7 +206,7 @@ function animateProjection(reason,anchorId=null,options={}){
     setFolderMode(false);hideFolder();
   }
   setFolderMode(view()==='folder');
-  const to=makeScene(reason,options);
+  const to=options.preparedScene??makeScene(reason,options);
   let target=reason==='focus'&&spatial()?contextCamera(to,anchorId):null;
   if(spatial()&&['branch','layout','update','collapse-all'].includes(reason)){target=new Camera();restorePose(target,pose());}
   if(!target)target=fitCamera(to,view());
@@ -327,15 +327,36 @@ function deselectStructure(){
   inspector.clearSelection();updatePanels(transition.target??viewport.scene);invalidate();return true;
 }
 function select(id) { if(!canChangeSelection(id))return false;if(session.workspace?.select(id)){contextSelected=true;panels.revealSelection();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
+function announceBlockedDisclosure(){
+  const message='Not enough separate space to expand this branch. Unpin or reposition nearby nodes, or reset the layout.';
+  updatePanels(transition.target??viewport.scene);
+  const conflict=byId('layout-conflict');conflict.hidden=false;conflict.textContent=message;
+  inspector.announce(message,'error');
+  invalidate();
+}
 function focus(id) {
   if(!canChangeSelection(id))return false;
-  const result=session.workspace?.focus(id);if(!result)return false;
+  let preparedScene,blocked=false;
+  const result=session.workspace?.focus(id,()=>{
+    if(!spatial())return true;
+    preparedScene=makeScene('focus',{rejectTerritory:true});
+    blocked=!preparedScene;return !blocked;
+  });
+  if(!result){if(blocked)announceBlockedDisclosure();return false;}
   contextSelected=true;contextFocus=true;if(view()==='folder')spatialPoses.clear();panels.revealSelection();
-  if(result.projectionChanged)animateProjection('focus',id);
+  if(result.projectionChanged)animateProjection('focus',id,{preparedScene});
   else {updatePanels(transition.target??viewport.scene);zoomToSelection(id,true);invalidate();}
   return true;
 }
-function toggle(id) { if(session.workspace.toggle(id))animateProjection('branch',id); }
+function toggle(id) {
+  let preparedScene,blocked=false;
+  if(session.workspace.toggle(id,()=>{
+    if(!spatial())return true;
+    preparedScene=makeScene('branch',{rejectTerritory:true});
+    blocked=!preparedScene;return !blocked;
+  }))animateProjection('branch',id,{preparedScene});
+  else if(blocked)announceBlockedDisclosure();
+}
 function updatePanels(targetScene=viewport.scene) {
   const org=session.workspace.organization;
   const node=org.get(session.workspace.selectedId);
