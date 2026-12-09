@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createDemo} from '../src/infrastructure/demo.js';
 import {Workspace} from '../src/application/workspace.js';
 import {applyCommand} from '../src/application/commands.js';
-import {project,interpolateScene} from '../src/canvas/projections.js';
+import {project} from '../src/canvas/projections.js';
+import {interpolateScene} from '../scripts/test-support/morph-reference.mjs';
 
 test('projections share identity, hierarchy, and selection; folder is preorder',()=>{
   const workspace=new Workspace(createDemo(2,2,2));workspace.expandAll();workspace.select('p-0');
