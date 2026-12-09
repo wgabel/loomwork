@@ -1,0 +1,49 @@
+# R0 — maintainability verification baseline
+Date: 2026-12-09. Runtime baseline: main at `58bb95a8d2e3dec32b1c38a6b2787c8b1032a6a8` (audit PR #23 merged). This slice changes only tests and documentation; no application behavior change.
+
+## Superpowers workflow
+Use the repository's using-superpowers, writing-plans, test-driven-development, systematic-debugging, requesting-code-review and verification-before-completion instructions. This is characterization, not a bugfix: tests should pass against the unchanged runtime. No production code is being written. If a new test fails, investigate whether it captures existing intended behavior or exposes a real bug; do not change production code or weaken assertions merely to pass. Use separate reviewed fixes if required.
+
+## Baseline evidence
+[Main CI run 48275890060](https://github.com/wgabel/loomwork/actions/runs/48275890060), test job 148205424931, browser job 148205425398. Both completed successfully. Logs explicitly report 108 tests, 108 passed, 0 failed, 0 cancelled/skipped; npm benchmark, Pages build, syntax and browser benchmark steps succeeded. These are actual GitHub runner outputs, not independently executed local tests. Local git ls-remote failed DNS resolution of github.com; local Node is v22.16.0. No local checkout or independent reviewer subagent was available.
+
+### Node benchmark (median milliseconds)
+| Nodes | Model | Workspace + layout | Index | 100 queries |
+|---:|---:|---:|---:|---:|
+| 1,097 | 1.28 | 2.65 | 0.22 | 0.67 |
+| 10,513 | 11.23 | 10.36 | 0.69 | 0.52 |
+| 20,521 | 18.64 | 17.45 | 1.54 | 0.37 |
+
+### Chromium transition benchmark
+Chromium 134.0.6998.35, headless, AMD EPYC 7763, 1440×900, DPR 1. Frame interval and CPU draw/update are distinct metrics.
+
+| Transition | Nodes | Frames | p95 frame ms | p95 CPU ms | Elapsed ms |
+|---|---:|---:|---:|---:|---:|
+| Expand radial | 10,513 | 28 | 16.7 | 7.6 | 457.5 |
+| Radial → folder (first) | 10,513 | 19 | 83.37 | 42.1 | 477.9 |
+| Folder → radial (first) | 10,513 | 23 | 50.1 | 13.5 | 518.2 |
+| Radial → folder (second) | 10,513 | 21 | 50.0 | 13.3 | 465.0 |
+| Folder → radial (second) | 10,513 | 23 | 50.0 | 5.1 | 470.3 |
+| Collapse radial | 273 final | 28 | 16.7 | 2.6 | 454.2 |
+
+The first folder transition is the most expensive sample. Do not treat this single shared-runner measurement as a user-device FPS guarantee or an optimization target without repeat samples. Preserve the same fixture, viewport, DPR and motion mode for comparisons. [17 screenshot files in CI artifact 16270610391](https://github.com/wgabel/loomwork/actions/runs/48275890060/artifacts/16270610391); artifact upload verified, images not independently inspected in this session.
+
+## Characterization coverage and additions
+Existing scripts/browser-benchmark.mjs covers Structure dirty drafts on selection/layer change, real commands via CLI/API, project/ticket creation, successful project color edits, native folder scrolling/density, morph timings, semantic labels, reduced-motion/mobile interactions, static IndexedDB concurrency and rollback. Existing Node tests cover the pure geometry and domain/adapter boundaries. Do not duplicate those fixtures or create another browser runner just for this slice.
+
+Added to existing browser benchmark:
+- Project color draft remains intact when History navigation is declined.
+- Simulated HTTP 409 is surfaced in the actual project editor; input and save remain usable and draft survives.
+- Hold the real command POST with a controlled promise; pending save disables controls and blocks layer change; release, then check committed color by existing breadcrumb and persisted snapshot checks.
+- Open an independent page against the existing isolated server, hold a real snapshot response, switch to read-only demo, deliver the obsolete response, verify selection and displayed dataset remain unchanged. No arbitrary delay controls the race.
+
+Acceptance: new scenarios pass in the same Chromium job with unchanged runtime, existing tests and screenshots remain, diff has no src/index/dependency changes. PR CI for this new slice must be checked before merging; no success claim for the new tests yet.
+
+## Remaining R0 work
+- Full AST-aware dependency/reachability and duplication analysis (inventory exists in architecture audit; no exhaustive dead-code claim). Treat test-only reference functions and runtime dynamic selectors separately.
+- More async characterization: older poll following a newer successful mutation, multiple out-of-order polls, rejected refresh after dataset switch (check whether error status leaks). Test with controlled responses before extracting synchronization in R1.
+- Review actual screenshot artifact and compare on representative hardware where available.
+- Run/inspect this slice's CI and update handoff with results; if failures occur use systematic debugging. No runtime refactor yet.
+
+## Next slice
+After R0 evidence, use writing-plans for R1 snapshot acceptance and command contracts. Reuse workspace-state, applyCommand and existing client/storage interfaces. First preserve current acceptance behavior under deferred promises, then consolidate without changing revision policy, polling cadence, selection or UI. Do not conflate fixing a newly demonstrated bug with a pure refactor.
