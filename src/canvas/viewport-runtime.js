@@ -1,6 +1,15 @@
 import {Camera,MAX_SCALE} from './camera.js';
 import {CameraMotion,FOCUS_DURATION} from './camera-motion.js';
 
+/** Shared CSS-pixel to backing-store sizing. Avoid resetting an unchanged canvas. */
+export function resizeCanvasBackingStore(canvas,width,height,dpr=1){
+  width=Math.max(1,width);height=Math.max(1,height);dpr=Math.max(1,Math.min(2,dpr));
+  const pixelsWide=Math.max(1,Math.round(width*dpr)),pixelsHigh=Math.max(1,Math.round(height*dpr));
+  if(canvas.width!==pixelsWide)canvas.width=pixelsWide;
+  if(canvas.height!==pixelsHigh)canvas.height=pixelsHigh;
+  return {width,height,dpr};
+}
+
 /** One coalescing frame clock; the supplied draw returns whether work remains. */
 export class FrameClock {
   #pending=null;
