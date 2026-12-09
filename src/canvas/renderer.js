@@ -113,11 +113,18 @@ export class CanvasRenderer {
     if(table<=0.5){
       c.font=theme.font;c.textAlign='center';c.textBaseline='top';
       const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height,showWork);
-      for(const label of packLabels(candidates,this.#width,this.#height,name=>c.measureText(name).width)){
-        c.globalAlpha=opacity(label.node);c.fillStyle=theme.background;
-        c.fillRect(label.box.left,label.box.top,label.box.right-label.box.left,label.box.bottom-label.box.top);
-        c.fillStyle=label.selected?theme.selection:theme.label;
-        c.fillText(label.text??label.node.name,label.x,label.y,160);
+      const font=kind=>kind==='identity'?(theme.identityFont??theme.font):(theme.detailFont??theme.font);
+      const useFont=kind=>{const next=font(kind);if(c.font!==next)c.font=next;};
+      const labels=packLabels(candidates,this.#width,this.#height,(text,kind)=>{useFont(kind);return c.measureText(text).width;});
+      for(const label of labels){
+        c.globalAlpha=opacity(label.node);
+        for(const line of label.lines){
+          useFont(line.kind);
+          c.fillStyle=theme.background;
+          c.fillRect(line.box.left,line.box.top,line.box.right-line.box.left,line.box.bottom-line.box.top);
+          c.fillStyle=line.kind==='detail'?theme.muted:label.selected?theme.selection:theme.label;
+          c.fillText(line.text,line.x,line.y);
+        }
         if(label.selected)include(label.box);
       }
       c.globalAlpha=1;
