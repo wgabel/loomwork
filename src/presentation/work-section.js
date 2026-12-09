@@ -49,7 +49,7 @@ export function renderWorkSection(model,{writable,controls,draftChecks,updateDir
       const create=form(field('Project',project),field('Work item title',title),add);
       create.addEventListener('submit',e=>{e.preventDefault();if(title.value.trim())run({type:'work-add',id:crypto.randomUUID(),title:title.value.trim(),projectId:project.value,assigneeId:model.id},dirty);});
       body.append(create);
-    }else body.append(element('p','Create a project on a company, department or team first.'));
+    }else body.append(element('p','Create a project on any node first.'));
   }
   if(model.items.length){
     body.append(element('h3','Work items'));
@@ -65,7 +65,7 @@ export function renderWorkSection(model,{writable,controls,draftChecks,updateDir
         const title=input('work-edit-title',item.title),status=select('work-status',model.statuses.map(id=>({id,title:statusLabel[id]})));
         title.required=true;status.value=item.status;
         const assigneeSearch=input('assignee-search'),assignee=select('work-assignee',[{id:item.assigneeId,title:item.assigneeName}]);
-        assigneeSearch.placeholder='Search teams or people';
+        assigneeSearch.placeholder='Search nodes';
         assigneeSearch.addEventListener('input',()=>{
           const current=assignee.value;assignee.replaceChildren(...model.findAssignees(assigneeSearch.value,current).map(c=>option(c.id,c.title)));
           assignee.value=current;
