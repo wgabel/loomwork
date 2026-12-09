@@ -1,3 +1,5 @@
+import {semanticLevel} from './label-motion.js';
+
 /** Screen-space semantic labels; no scene mutation, DOM or Canvas2D dependency.
  * Identity is packed before optional detail, so zoom never trades a name for metadata.
  */
@@ -7,15 +9,13 @@ const companyTypes={internal:'Internal company',vendor:'Vendor',contractor:'Cont
 const childNames={company:['department','departments'],department:['team','teams'],team:['person','people']};
 const identityRadius={department:8,team:9,person:6};
 
-// CSS-pixel radii, not global zoom percentages. Tune against rendered evidence.
-const contextRadius=16,deepRadius=28;
-function semanticDetails(node,r,showWork){
-  if(r<contextRadius)return [];
+function semanticDetails(node,level,showWork){
+  if(level<2)return [];
   const kind=node.kind==='company'?(companyTypes[node.organizationType]??kinds.company):kinds[node.kind];
   const children=childNames[node.kind];
   const count=Number.isInteger(node.childCount)&&children?`${node.childCount} ${children[node.childCount===1?0:1]}`:null;
   const context=[kind,count].filter(Boolean).join(' · ');
-  const deep=r>=deepRadius?[node.parentName,showWork&&node.openWork?`${node.openWork} open`:null].filter(Boolean).join(' · '):'';
+  const deep=level>=3?[node.parentName,showWork&&node.openWork?`${node.openWork} open`:null].filter(Boolean).join(' · '):'';
   return [context,deep].filter(Boolean);
 }
 
@@ -38,16 +38,19 @@ export function labelObstacles(nodes,camera,selectedId){
   return boxes;
 }
 
-export function labelCandidates(nodes,camera,selectedId,width,height,showWork=false){
+export function labelCandidates(nodes,camera,selectedId,width,height,showWork=false,motion=null){
   const groups=[[],[],[],[],[]];
   for(const node of nodes){
     const selected=node.id===selectedId,p=camera.worldToScreen(node.x,node.y);
     const r=Math.max(2,node.radius*camera.scale);
     if(p.x<0||p.x>width||p.y<0||p.y>height)continue;
     if(!selected&&(node.opacity??1)<.45)continue;
-    if(!selected&&node.kind!=='company'&&r<(identityRadius[node.kind]??6))continue;
+    const threshold=node.kind==='company'?0:identityRadius[node.kind]??6;
+    const level=motion?motion.eligibility(node.id,r,threshold):semanticLevel(r,threshold);
+    // Selection makes a name eligible, but cannot create natural zoom history.
+    if(!selected&&level===0)continue;
     const marker=markerRadius(node,camera,selectedId);
-    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+marker+5,aboveY:p.y-marker-23,centerY:p.y,marker,selected,text:node.name,details:semanticDetails(node,r,showWork)});
+    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+marker+5,aboveY:p.y-marker-23,centerY:p.y,marker,selected,text:node.name,details:semanticDetails(node,level,showWork),previousPlacement:motion?.previousPlacement(node.id)});
   }
   return groups.flat();
 }
@@ -115,6 +118,10 @@ export function packLabels(candidates,width,height,measure,{reserved=[],obstacle
       const y=label.centerY-8;
       slots.push(['left',label.x-label.marker-5,y,'right'],['right',label.x+label.marker+5,y,'left']);
     }
+    // Stick to the last rendered slot as long as it remains collision-free.
+    // The fallback order and selected/company priority remain deterministic.
+    const previousIndex=slots.findIndex(slot=>slot[0]===label.previousPlacement);
+    if(previousIndex>0)slots.unshift(...slots.splice(previousIndex,1));
     for(const [placement,x,y,align] of slots){
       const line=row(spec,x,y,align);
       if(!line)continue;
