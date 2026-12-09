@@ -45,6 +45,10 @@ export class AtlasController {
 
   }
   get busy(){return this.editorSession.busy;}
+  announce(message){
+    const status=byId('atlas-details').querySelector('[role="status"]');
+    if(this.deck.active==='projects'&&status)status.textContent=message;
+  }
   canLeave(){return this.editorSession.canLeave({confirmDiscard:()=>window.confirm('Discard unsaved color change?'),discard:this.discardColorDraft});}
   reset(){
     this.detailKey=null;this.editorSession.reset();this.discardColorDraft=null;
@@ -198,7 +202,7 @@ export class AtlasController {
     if(layer==='projects'){
       const writable=edit.writable&&!this.sampleProjects;
       const status=element('p','','muted');status.setAttribute('role','status');
-      const view=this.editorSession.beginView({writable,revision:edit.revision,announce:message=>{status.textContent=message;},onSaved:()=>{this.detailKey=null;this.renderDetails();}});
+      const view=this.editorSession.beginView({writable,revision:edit.revision,announce:message=>{status.textContent=message;},onSaved:()=>{this.detailKey=null;this.renderDetails();this.announce('Changes saved');}});
       const editor=colorEditor({id:node.id,color:node.color,custom:node.record.color,writable,onSave:command=>this.editorSession.run(view,command,colorDirty)});
       const colorDirty=()=>editor.input.value!==node.color;
       view.draftChecks.push(colorDirty);editor.input.addEventListener('input',view.updateDirty);editor.input.addEventListener('change',view.updateDirty);
