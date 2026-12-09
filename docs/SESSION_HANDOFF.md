@@ -82,3 +82,7 @@ Read [the architecture audit and incremental refactoring roadmap](ARCHITECTURE_M
 
 ## Maintainability R0 — baseline and characterization
 PR #23 merged; main c65a45f successor 58bb95a8d2e3dec32b1c38a6b2787c8b1032a6a8 CI 48275890060: 108/108 Node tests, model benchmarks, build, syntax and Chromium passed. See [R0 baseline](MAINTAINABILITY_R0_BASELINE_2026-12-09.md) for precise timings and screenshot artifact. Branch `test/r0-characterization-baseline` adds browser characterization of project draft cancellation, rejected/pending color saves and stale snapshot delivery after dataset switch. No runtime changes. New tests require PR CI; local git checkout blocked by DNS. Next verify CI, close remaining R0 dependency/race/visual gaps, then R1; no refactoring before evidence.
+
+
+## Maintainability R0 — revision ordering follow-up
+PR #24 merged at 97cbc4b; PR CI 48276550345 green, 108/108 tests and Chromium characterization passed. Branch `test/r0-snapshot-ordering` adds actual browser/API scenarios for stale refresh after a local save and out-of-order server refreshes, reusing existing fixtures and runner. See R0 baseline document for evidence and outstanding checks. Source inspection identified an unconditional refreshShared catch status update at main.js:353: stale rejected GET can affect the newly selected demo status; reproduce red and fix separately before extracting shared synchronization. No runtime changes in this slice. Fresh PR CI, AST-aware reachability and visual review remain outstanding.
