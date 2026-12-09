@@ -29,7 +29,7 @@ test('organization focus centers every node kind without changing hierarchy or c
  const w=new Workspace(createPartnerDemo());w.expandAll();
  const s=project(w,'radial'),c=new Camera();c.scale=.3;
  for(const id of ['company','d-0','d-0-t-0','p-0','ext-studio']){
-   const n=s.byId.get(id),target=organizationFocusCamera(s,n,800,600,c);
+   const n=s.byId.get(id),target=organizationFocusCamera(n,800,600,c);
    assert.ok(target.scale>c.scale);const p=target.worldToScreen(n.x,n.y);
    assert.ok(Math.abs(p.x-370)<1e-8&&Math.abs(p.y-300)<1e-8);
  }
