@@ -35,7 +35,7 @@ export class FolderTable {
   get rowHeight(){return folderRowHeight(this.density.value);}
   get viewportHeight(){
     if(this.visible&&this.scroll.clientHeight)return this.scroll.clientHeight;
-    const parent=this.root.parentElement,rail=parseFloat(getComputedStyle(this.root).right)||118;
+    const parent=this.root.parentElement,rail=parseFloat(getComputedStyle(this.root).right)||128;
     return Math.max(1,parent.clientHeight-FOLDER_HEADER_HEIGHT-(parent.clientWidth-rail<=340?96:FOLDER_FOOTER_HEIGHT));
   }
   get selectedIndex(){return this.rowById.get(this.selectedId)??-1;}
