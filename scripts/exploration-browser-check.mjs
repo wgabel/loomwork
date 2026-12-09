@@ -52,6 +52,37 @@ export async function verifyExplorationLab(browser,url){
       const exiting=await sample('#focus-toggle');protectedNode(exiting);
       const back=exiting.at(-1);
       assert.ok(Math.abs(back.x-quick.x)<2&&Math.abs(back.y-quick.y)<2,'restore prior camera');
+      // Reverse from a genuinely painted intermediate camera frame.
+      const reversed=await page.evaluate(async()=>{
+        const stage=document.querySelector('#lab-stage'),toggle=document.querySelector('#focus-toggle'),node=document.querySelector('[data-id=eng] .lab-dot');
+        const point=()=>{const r=node.getBoundingClientRect();return{x:r.x+r.width/2,y:r.y+r.height/2};};
+        const before=point();toggle.click();
+        for(let i=0;i<240;i++){
+          await new Promise(resolve=>requestAnimationFrame(resolve));
+          const f=Number(stage.dataset.focus);
+          if(f>.30&&f<.70){
+            const middle=point();toggle.click();
+            await new Promise(resolve=>requestAnimationFrame(resolve));
+            const next=point();
+            for(let j=0;j<240;j++){
+              if(stage.dataset.transition==='idle')return{before,middle,next,after:point()};
+              await new Promise(resolve=>requestAnimationFrame(resolve));
+            }
+          }
+        }
+        throw new Error('Focus reversal did not settle');
+      });
+      const distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+      assert.ok(distance(reversed.middle,reversed.before)>3,'camera actually traveled');
+      assert.ok(distance(reversed.middle,reversed.next)<distance(reversed.middle,reversed.before),'no instant snap on reversal');
+      assert.ok(distance(reversed.before,reversed.after)<2,'restore original camera after reversal');
+      const shellBefore=await page.locator('#shell').boundingBox();
+      await page.getByRole('button',{name:'Rename',exact:true}).click();await idle();
+      await page.locator('#edit input').fill('Engineering revised');
+      const shellAfter=await page.locator('#shell').boundingBox();
+      assert.ok(Math.abs(shellBefore.x-shellAfter.x)<2&&Math.abs(shellBefore.y-shellAfter.y)<2,'editor stays in same shell');
+      await page.getByRole('button',{name:'Save',exact:true}).click();await idle();
+      assert.equal(await page.locator('[data-id=eng]').getAttribute('aria-label'),'Engineering revised');
       const closing=await sample('#action-toggle');protectedNode(closing);
       assert.ok(closing.some(f=>f.visible&&f.opacity>0&&f.opacity<1),'actual intermediate exit');
       assert.equal(closing.at(-1).visible,false);
