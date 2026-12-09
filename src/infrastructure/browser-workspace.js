@@ -3,8 +3,9 @@ import {applyCommand} from '../application/commands.js';
 import {createDemo} from './demo.js';
 
 /** Static-site adapter. Same command contract; storage is local to this browser. */
+export const WORKSPACE_STORAGE_KEY='loomwork:structure:v1';
 export class BrowserWorkspace {
-  constructor(storage,key='loomwork:demo:v1'){this.storage=storage;this.key=key;}
+  constructor(storage,key=WORKSPACE_STORAGE_KEY){this.storage=storage;this.key=key;}
   async snapshot(){
     const saved=this.storage.getItem(this.key);
     if(saved){
