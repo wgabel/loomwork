@@ -2,188 +2,151 @@ import {radiusOf,structureMarker} from './layout.js';
 import {projectRelationships} from './relationships.js';
 import {organizationColors} from '../presentation/entity-colors.js';
 
-// World-space padding: related leaf markers are tighter than whole branches.
-const leafGap=12,branchGap=32,rootGap=80;
-const rect=(x,y,r)=>({minX:x-r,minY:y-r,maxX:x+r,maxY:y+r});
-const translate=(b,x,y)=>({minX:b.minX+x,minY:b.minY+y,maxX:b.maxX+x,maxY:b.maxY+y});
-const pad=(b,n)=>({minX:b.minX-n,minY:b.minY-n,maxX:b.maxX+n,maxY:b.maxY+n});
+// World-space constraints, independent of camera and expansion history.
+const TAU=2*Math.PI,minRadius=64,nodeGap=16,branchGap=32,rootGap=80;
+const origin={x:0,y:0};
+const dot=(a,b)=>a.x*b.x+a.y*b.y;
+const along=(u,d)=>({x:u.x*d,y:u.y*d});
+const translate=(a,p)=>({x:a.x+p.x,y:a.y+p.y,r:a.r});
+const gapBetween=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)-a.r-b.r;
+const diskBounds=d=>({minX:d.x-d.r,minY:d.y-d.r,maxX:d.x+d.r,maxY:d.y+d.r});
 const union=(a,b)=>({minX:Math.min(a.minX,b.minX),minY:Math.min(a.minY,b.minY),maxX:Math.max(a.maxX,b.maxX),maxY:Math.max(a.maxY,b.maxY)});
-const width=b=>b.maxX-b.minX,height=b=>b.maxY-b.minY;
-const overlaps=(a,b)=>a.minX<b.maxX-1e-8&&a.maxX>b.minX+1e-8&&a.minY<b.maxY-1e-8&&a.maxY>b.minY+1e-8;
-const sameBounds=(a,b)=>a&&b&&['minX','minY','maxX','maxY'].every(k=>Math.abs(a[k]-b[k])<1e-8);
+const padding=e=>e.children.length?branchGap/2:nodeGap/2;
 
-/** Local mutable rectangle occupancy; exceptionally large territories are
- * indexed separately instead of allocating millions of grid cells. */
-class Territories {
-  constructor(cell){this.cell=Math.max(16,cell);this.cells=new Map();this.large=[];this.all=[];this.bounds=null;}
-  keys(b){
-    const x0=Math.floor(b.minX/this.cell),x1=Math.floor(b.maxX/this.cell),y0=Math.floor(b.minY/this.cell),y1=Math.floor(b.maxY/this.cell);
-    if((x1-x0+1)*(y1-y0+1)>64)return null;
-    const keys=[];for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)keys.push(x+','+y);
-    return keys;
+/** Smallest disk enclosing two disks. Unlike a disk forced to be centered
+ * on the branch anchor, this grows linearly along a single-child chain. */
+function enclose(a,b){
+  const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy);
+  if(a.r>=d+b.r)return a;
+  if(b.r>=d+a.r)return b;
+  const r=(d+a.r+b.r)/2,k=(r-a.r)/d;
+  return {x:a.x+dx*k,y:a.y+dy*k,r};
+}
+
+/** All automatic siblings share a radius. A child's territory must fit
+ * inside its angular slot; the incoming slot remains empty at non-roots.
+ * For a fixed obstacle, compute the interval of radii that would intersect
+ * it, rather than moving any child individually. */
+function blockedInterval(child,obstacle,gap){
+  const u=child.unit,delta={x:obstacle.x-child.disk.x,y:obstacle.y-child.disk.y};
+  const projection=dot(delta,u),side=Math.abs(delta.x*u.y-delta.y*u.x);
+  const reach=child.disk.r+obstacle.r+gap;
+  if(side>=reach)return null;
+  const half=Math.sqrt(Math.max(0,(reach-side)*(reach+side)));
+  return [projection-half,projection+half];
+}
+function commonRadius(entry,automatic,fixed){
+  if(!automatic.length)return 0;
+  let distance=minRadius;
+  const n=entry.children.length,half=Math.PI/(n+(entry.parent?1:0));
+  const sin=Math.sin(half),cos=Math.cos(half),intervals=[];
+  for(const child of automatic){
+    const u=child.unit,d=child.disk;
+    distance=Math.max(distance,entry.radius+child.radius+nodeGap);
+    // For one child of a root there is no sibling sector to constrain.
+    if(n>1||entry.parent){
+      const forward=dot(d,u),side=Math.abs(d.x*u.y-d.y*u.x);
+      distance=Math.max(distance,(d.r+padding(child)+side*Math.max(0,cos))/sin-forward);
+    }
+    const own=blockedInterval(child,entry.own,nodeGap);
+    if(own)intervals.push(own);
+    for(const f of fixed){
+      const interval=blockedInterval(child,f.disk,padding(child)+padding(f.entry));
+      if(interval)intervals.push(interval);
+    }
   }
-  free(b){
-    const keys=this.keys(b);
-    if(!keys)return !this.all.some(o=>overlaps(o,b));
-    if(this.large.some(o=>overlaps(o,b)))return false;
-    for(const k of keys)if(this.cells.get(k)?.some(o=>overlaps(o,b)))return false;
-    return true;
+  intervals.sort((a,b)=>a[0]-b[0]);
+  for(const [lo,hi] of intervals){
+    if(distance<=lo)break;
+    if(distance<hi)distance=hi+1e-7;
   }
-  add(b){
-    this.all.push(b);this.bounds=this.bounds?union(this.bounds,b):b;
-    const keys=this.keys(b);
-    if(!keys){this.large.push(b);return;}
-    for(const k of keys){if(!this.cells.has(k))this.cells.set(k,[]);this.cells.get(k).push(b);}
+  return distance;
+}
+function recordConflict(conflicts,a,b,first,second){
+  if(gapBetween(a,b)<-1e-6)conflicts.push({ids:[first,second],kind:'pinned-territory'});
+}
+
+/** Measure children after their own territories have settled. Pins remain
+ * exact parent-anchor offsets and are explicit exceptions to symmetry. */
+function measure(entry,conflicts){
+  const fixed=[],automatic=[];
+  for(const child of entry.children){
+    if(child.pin?.anchor){
+      child.offset=child.pin.anchor;
+      const disk=translate(child.disk,child.offset);
+      recordConflict(conflicts,entry.own,disk,entry.id,child.id);
+      for(const f of fixed)recordConflict(conflicts,f.disk,disk,f.entry.id,child.id);
+      fixed.push({entry:child,disk});
+    }else automatic.push(child);
+  }
+  const distance=commonRadius(entry,automatic,fixed);
+  for(const child of automatic)child.offset=along(child.unit,distance);
+  let enclosing=entry.own,centered=entry.radius+Math.hypot(entry.own.x,entry.own.y);
+  for(const child of entry.children){
+    const disk=translate(child.disk,child.offset);
+    enclosing=enclose(enclosing,disk);
+    centered=Math.max(centered,Math.hypot(disk.x,disk.y)+disk.r);
+  }
+  // Prefer a centered territory whenever it is no larger. No cached
+  // positions are involved, so collapse/reopen cannot accumulate drift.
+  entry.disk=centered<enclosing.r?{...origin,r:centered}:enclosing;
+}
+
+/** Assign incoming directions before measuring, since a pinned child uses
+ * its explicit world-axis offset. Self-only offsets do not rotate a branch. */
+function childDirection(entry,index,count){
+  const slots=count+(entry.parent?1:0);
+  return entry.angle+(entry.parent?-Math.PI+(index+1)*TAU/slots:index*TAU/slots);
+}
+
+function placeRoots(roots,conflicts){
+  const occupied=[];
+  const primary=roots[0];
+  primary.offset=primary.pin?.anchor??origin;
+  const reserve=e=>{
+    const disk=translate(e.disk,e.offset);
+    for(const f of occupied)recordConflict(conflicts,f.disk,disk,f.entry.id,e.id);
+    occupied.push({entry:e,disk});
+  };
+  reserve(primary);
+  for(const root of roots.slice(1))if(root.pin?.anchor){root.offset=root.pin.anchor;reserve(root);}
+  let right=occupied.reduce((max,f)=>Math.max(max,f.disk.x+f.disk.r),-Infinity);
+  for(const root of roots.slice(1)){
+    if(root.pin?.anchor)continue;
+    root.offset={x:right+rootGap+root.disk.r-root.disk.x,y:primary.offset.y-root.disk.y};
+    right+=rootGap+2*root.disk.r;
   }
 }
 
-const compactTriple=items=>items.length===3&&items.every(e=>e.parentId!==null&&!e.fixed&&!e.children.length);
-
-/** Center-outward rectangular shelves. The parent stays at its actual
- * anchor, not at an arbitrary slot in a linear packing order. Sibling
- * territories alternate above/below a central left/right pair. */
-function seeds(items,center){
-  const result=new Map([[center,{x:0,y:0}]]),b=center.box;
-  const cx=(b.minX+b.maxX)/2,cy=(b.minY+b.maxY)/2;
-  const centered=(e,x,y)=>({x:x-(e.box.minX+e.box.maxX)/2,y:y-(e.box.minY+e.box.maxY)/2});
-  if(!items.length)return result;
-  const right=items[0],left=items[1];
-  result.set(right,centered(right,b.maxX+width(right.box)/2,cy));
-  if(!left)return result;
-  result.set(left,centered(left,b.minX-width(left.box)/2,cy));
-  // Equal-length equilateral placement for small, automatic terminal triples.
-  // The radius accounts for the padded rectangular collision territories.
-  if(compactTriple(items)){
-    const maxW=Math.max(...items.map(e=>width(e.box))),maxH=Math.max(...items.map(e=>height(e.box)));
-    const distance=Math.max((width(b)+maxW)/Math.sqrt(3),(height(b)+maxH)/2,maxW/Math.sqrt(3),maxH/1.5);
-    result.set(items[0],centered(items[0],cx+Math.sqrt(3)*distance/2,cy+distance/2));
-    result.set(items[1],centered(items[1],cx-Math.sqrt(3)*distance/2,cy+distance/2));
-    result.set(items[2],centered(items[2],cx,cy-distance));
-    return result;
-  }
-  // Other three-territory groups may be asymmetric; keep the shelf seed.
-  if(items.length===3){
-    const third=items[2],distance=height(b)/2+height(third.box)/2;
-    result.set(third,centered(third,cx,cy-distance));
-    for(const e of [right,left]){
-      const p=result.get(e);p.y+=distance/2;
-    }
-    // A wide third territory might intersect a side territory; pack() still
-    // checks every seed and uses its bounded collision fallback if needed.
-    return result;
-  }
-  const middleHeight=Math.max(height(b),height(right.box),height(left.box));
-  let area=width(b)*height(b),maxWidth=0;
-  for(const e of items){area+=width(e.box)*height(e.box);maxWidth=Math.max(maxWidth,width(e.box));}
-  const target=Math.max(Math.sqrt(area)*1.18,maxWidth);
-  function shelves(entries,direction){
-    let edge=cy+direction*middleHeight/2,row=[],w=0,h=0;
-    function flush(){
-      if(!row.length)return;
-      let x=cx-w/2;
-      for(const e of row){result.set(e,centered(e,x+width(e.box)/2,edge+direction*h/2));x+=width(e.box);}
-      edge+=direction*h;row=[];w=0;h=0;
-    }
-    for(const e of entries){
-      const ew=width(e.box),eh=height(e.box);
-      if(row.length&&w+ew>target)flush();
-      row.push(e);w+=ew;h=Math.max(h,eh);
-    }
-    flush();
-  }
-  const above=[],below=[];
-  for(let i=2;i<items.length;i++)(i%2===0?above:below).push(items[i]);
-  shelves(above,-1);shelves(below,1);
-  return result;
-}
-
-/** Place fixed territories first, then unchanged previous offsets, then
- * growing/new territories. No solver runs during pan, zoom or animation. */
-function pack(entries,center,previous){
-  const ordered=[center,...entries];
-  const seed=seeds(entries,center),sizes=ordered.map(e=>Math.max(width(e.box),height(e.box))).sort((a,b)=>a-b);
-  const occupancy=new Territories(sizes[Math.floor(sizes.length/2)]||32);
-  const result=new Map();
-  function place(e,point){result.set(e,point);occupancy.add(translate(e.box,point.x,point.y));}
-  place(center,{x:0,y:0});
-  const remaining=[];
-  for(const e of entries){
-    if(e.fixed)place(e,e.fixed);
-    else remaining.push(e);
-  }
-  const prior=e=>{const p=previous?.get(e.id);return p?.parentId===e.parentId?p:null;};
-  const stable=[],changed=[],reseed=compactTriple(entries);
-  for(const e of remaining){const old=prior(e);(!reseed&&old&&sameBounds(old.bounds,e.bounds)?stable:changed).push(e);}
-  const stableSet=new Set(stable);
-  for(const e of [...stable,...changed]){
-    const old=prior(e),alternative=seed.get(e);
-    const fits=p=>occupancy.free(translate(e.box,p.x,p.y));
-    // Keep an unchanged territory where it was, but do not preserve a
-    // stretched automatic triple or prioritize a stale growing offset.
-    if(stableSet.has(e)&&fits(old)){place(e,{x:old.x,y:old.y});continue;}
-    if(fits(alternative)){place(e,alternative);continue;}
-    const candidates=[];
-    if(old&&!reseed&&fits(old))candidates.push({x:old.x,y:old.y});
-    const step=Math.max(24,Math.min(width(e.box),height(e.box))/2);
-    for(const k of [1,2,4,8]){
-      for(let i=0;i<8;i++){
-        const a=i*Math.PI/4,p={x:alternative.x+Math.cos(a)*step*k,y:alternative.y+Math.sin(a)*step*k};
-        if(fits(p))candidates.push(p);
-      }
-    }
-    // Guaranteed free sides; rank all feasible candidates by distance
-    // from the actual parent marker (or root territory center).
-    const b=occupancy.bounds;
-    const sides=[{x:b.maxX-e.box.minX+leafGap,y:alternative.y},{x:b.minX-e.box.maxX-leafGap,y:alternative.y},{x:alternative.x,y:b.maxY-e.box.minY+leafGap},{x:alternative.x,y:b.minY-e.box.maxY-leafGap}];
-    const cx=(center.box.minX+center.box.maxX)/2,cy=(center.box.minY+center.box.maxY)/2;
-    const distance=p=>Math.hypot(p.x-cx,p.y-cy);
-    place(e,[...candidates,...sides].reduce((best,p)=>distance(p)<distance(best)?p:best));
-  }
-  return result;
-}
-
-/** Iterative bottom-up packing of visible subtrees. Coordinates in packing
- * are parent-relative automatic anchors, not rendered/manual node offsets.
- * Previous snapshots are view-local and contain no domain objects. */
-export function buildClusterScene(workspace,{previousCluster=null}={}){
-  const org=workspace.organization,prefs=workspace.layoutFor('cluster'),colors=organizationColors(org),entries=[],roots=[];
-  const stack=workspace.visibleRoots.map(id=>({id,parent:null})).reverse();
+/** Iterative direction, territory measurement and placement passes.
+ * Geometry is settled once per projection change; no physics or frame loop.
+ * Manual positions are applied here because their territories affect packing. */
+export function buildClusterScene(workspace){
+  const org=workspace.organization,prefs=workspace.layoutFor('cluster'),colors=organizationColors(org),entries=[],roots=[],layoutConflicts=[];
+  const stack=workspace.visibleRoots.map(id=>({id,parent:null,angle:0})).reverse();
   while(stack.length){
-    const {id,parent}=stack.pop(),node=org.get(id),pin=prefs.get(id,node.parentId),r=radiusOf(org,node);
-    const self=pin?.self??{x:0,y:0},own=rect(self.x,self.y,r);
-    const e={id,node,parentId:node.parentId,children:[],pin,own,bounds:own,offset:{x:0,y:0}};
+    const {id,parent,angle}=stack.pop(),node=org.get(id),pin=prefs.get(id,node.parentId),radius=radiusOf(org,node);
+    const fixed=pin?.anchor;
+    const direction=parent&&fixed&&Math.hypot(fixed.x,fixed.y)>1e-8?Math.atan2(fixed.y,fixed.x):angle;
+    const own={...(pin?.self??origin),r:radius};
+    const e={id,node,parent,pin,radius,angle:direction,unit:{x:Math.cos(direction),y:Math.sin(direction)},own,disk:own,children:[],offset:origin};
     entries.push(e);(parent?parent.children:roots).push(e);
     const children=workspace.visibleChildren(id);
-    for(let i=children.length-1;i>=0;i--)stack.push({id:children[i],parent:e});
+    for(let i=children.length-1;i>=0;i--)stack.push({id:children[i],parent:e,angle:childDirection(e,i,children.length)});
   }
-  for(let i=entries.length-1;i>=0;i--){
-    const e=entries[i];if(!e.children.length)continue;
-    const center={box:pad(e.own,leafGap/2)};
-    const children=e.children.map(child=>({...child,box:pad(child.bounds,(child.children.length?branchGap:leafGap)/2),fixed:child.pin?.anchor}));
-    const positions=pack(children,center,previousCluster);
-    for(let j=0;j<children.length;j++){
-      const child=e.children[j],point=positions.get(children[j]);child.offset=point;e.bounds=union(e.bounds,translate(child.bounds,point.x,point.y));
-    }
-  }
-  // Root clusters share the same packing primitive. Keep primary origin fixed
-  // (or honor its explicit absolute pin); independent roots get larger gaps.
-  const primary=roots[0],primaryOffset=primary.pin?.anchor??{x:0,y:0};
-  primary.offset=primaryOffset;
-  if(roots.length>1){
-    const center={box:pad(primary.bounds,rootGap/2)};
-    const others=roots.slice(1).map(e=>({...e,box:pad(e.bounds,rootGap/2),fixed:e.pin?.anchor?{x:e.pin.anchor.x-primaryOffset.x,y:e.pin.anchor.y-primaryOffset.y}:null}));
-    const old=previousCluster&&new Map(others.map(e=>{const p=previousCluster.get(e.id);return [e.id,p&&{...p,x:p.x-primaryOffset.x,y:p.y-primaryOffset.y}];}));
-    const positions=pack(others,center,old);
-    for(let i=0;i<others.length;i++){const p=positions.get(others[i]);roots[i+1].offset={x:p.x+primaryOffset.x,y:p.y+primaryOffset.y};}
-  }
+  for(let i=entries.length-1;i>=0;i--)measure(entries[i],layoutConflicts);
+  placeRoots(roots,layoutConflicts);
   const nodes=[],edges=[],byId=new Map(),packing=new Map();let bounds=null;
   for(const e of entries){
-    const parent=byId.get(e.parentId),x=(parent?.x??0)+e.offset.x,y=(parent?.y??0)+e.offset.y;
+    const parent=byId.get(e.node.parentId);
+    const anchorX=(parent?.anchorX??0)+e.offset.x,anchorY=(parent?.anchorY??0)+e.offset.y;
+    const x=anchorX+e.own.x,y=anchorY+e.own.y;
     const item=structureMarker(workspace,e.node,colors.get(e.id),x,y);
+    item.anchorX=anchorX;item.anchorY=anchorY;if(e.pin)item.pinned=true;
     nodes.push(item);byId.set(e.id,item);
-    packing.set(e.id,{parentId:e.parentId,x:e.offset.x,y:e.offset.y,bounds:e.bounds});
-    bounds=bounds?union(bounds,rect(x,y,item.radius)):rect(x,y,item.radius);
+    packing.set(e.id,{parentId:e.node.parentId,x:e.offset.x,y:e.offset.y,bounds:diskBounds(e.disk)});
+    const b=diskBounds({x,y,r:item.radius});bounds=bounds?union(bounds,b):b;
     if(parent)edges.push({from:parent,to:item,minX:Math.min(parent.x,x),minY:Math.min(parent.y,y),maxX:Math.max(parent.x,x),maxY:Math.max(parent.y,y)});
   }
-  return {nodes,edges,byId,bounds,packing,relationships:projectRelationships(org,byId)};
+  return {nodes,edges,byId,bounds,packing,layoutConflicts,relationships:projectRelationships(org,byId)};
 }

@@ -26,7 +26,8 @@ export const isSpatialProjection=view=>view==='radial'||view==='cluster';
 export function project(workspace,view,options={}) {
   if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
   const scene=registry[view](workspace,options);
-  if(isSpatialProjection(view))applyManualLayout(scene,workspace,workspace.layoutFor(view));
+  // Cluster includes manual anchors in its territory measurement and placement.
+  if(view==='radial')applyManualLayout(scene,workspace,workspace.layoutFor(view));
   const org=workspace.organization;
   for(const node of scene.nodes){
     const related=nodeContextCounts(org,node.id);
