@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {verifyExplorationLab} from './exploration-browser-check.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdtemp,rm,mkdir} from 'node:fs/promises';
@@ -25,6 +26,7 @@ try{
   server.stdout.on('data',c=>{output+=c;const match=output.match(/http:\/\/127\.0\.0\.1:\d+/);if(match){clearTimeout(timer);resolve(match[0]);}});
  });
  browser=await chromium.launch({headless:true});
+ await verifyExplorationLab(browser,url);
  // Isolated layout lab: exercise actual controls at desktop and touch sizes.
  for(const mobile of [false,true]){
   const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:mobile?2.625:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
