@@ -8,11 +8,11 @@ import {SpatialIndex} from '../src/canvas/spatial.js';
 import {Camera} from '../src/canvas/camera.js';
 import {visibleNode} from '../src/canvas/renderer.js';
 
-test('organization validates parent types, roots and duplicate IDs',()=>{
+test('hierarchy validates parent references, roots and duplicate IDs',()=>{
   const root={id:'c',kind:'company',name:'Company',parentId:null};
   assert.throws(()=>new Organization([]));
   assert.throws(()=>new Organization([root,root]));
-  assert.throws(()=>new Organization([root,{id:'x',kind:'person',name:'Person',parentId:'c'}]));
+  assert.equal(new Organization([root,{id:'x',kind:'person',name:'Person',parentId:'c'}]).get('x').parentId,'c');
   assert.throws(()=>new Organization([root,{id:'x',kind:'company',name:'Other',parentId:null}]));
   assert.throws(()=>new Organization([root,{id:'x',kind:'department',name:'Dept',parentId:'missing'}]));
   const org=createDemo(2,2,2);
@@ -58,7 +58,7 @@ test('camera zoom is pointer anchored and fit contains normal bounds',()=>{
   const a=c.worldToScreen(-300,-200),b=c.worldToScreen(300,200);
   assert.ok(a.x>=50-1e-9&&a.y>=50-1e-9&&b.x<=750+1e-9&&b.y<=550+1e-9);
 });
-test('person level of detail follows zoom threshold',()=>{
+test('small marker level of detail follows zoom threshold',()=>{
   assert.equal(visibleNode({kind:'person',radius:6},0.01),false);
   assert.equal(visibleNode({kind:'person',radius:6},1),true);
   assert.equal(visibleNode({kind:'team',radius:13},0.01),true);
