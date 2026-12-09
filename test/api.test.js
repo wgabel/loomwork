@@ -24,7 +24,7 @@ async function cli(url,...args){
  const [code]=await once(proc,'exit');return {code,stdout,stderr};
 }
 test('CLI and API share revisioned state that survives server restart',{timeout:15000},async()=>{
- const dir=await mkdtemp(join(tmpdir(),'loomwork-test-')),file=join(dir,'org.json');
+ const dir=await mkdtemp(join(tmpdir(),'loomwork-test-')),file=join(dir,'workspace.sqlite');
  let server;
  try{
   server=await start(file);

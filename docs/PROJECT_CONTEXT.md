@@ -360,3 +360,8 @@ Folder mode must behave as a native hierarchical table, not a pannable canvas: v
 ### 2026-12-09 — arbitrary untyped Structure and POC reset
 
 User: do not call the nodes departments; they can model anything, e.g. Bike → Wheel 1 → Rubber → Screw 1, Screw 2, and Wheel 2. No predefined meaning, no fixed depth. Rename Companies to Structure. User explicitly stated backwards compatibility is unnecessary in this POC. Use one untyped node schema, no legacy kinds, no migration, fresh demo/storage keys, no compatibility aliases. Do not delete old files or storage. Work ownership/assignment is allowed on every node. Structural root boundary and separate links remain until separately changed. Use shared renderers, commands and inspector; structure/position is derived. Historical passages about fixed node roles are superseded by this decision.
+
+
+### 2026-12-09 — local laptop and Pages storage
+
+User approved implementing database persistence and explicitly requires both local laptop operation and GitHub Pages. SQLite is the local authoritative database, accessed by the existing localhost API and CLI. Pages uses IndexedDB without any server or runtime package. Use the same domain commands, revisioned snapshots and row mapping; do not duplicate business rules. POC old data need not be migrated; do not delete it. Separate editions are not automatically synchronized. Keep personal data out of the repo/public fixtures. Add manual export/import/backups as a follow-up; History is still example data.

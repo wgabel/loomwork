@@ -1,0 +1,94 @@
+import {DatabaseSync} from 'node:sqlite';
+import {mkdirSync} from 'node:fs';
+import {dirname} from 'node:path';
+import {createDemo} from './demo.js';
+import {initialWorkspace,executeWorkspace} from '../application/workspace-state.js';
+import {tableFields,workspaceTables,workspaceRows,workspaceSnapshot,workspaceChanges} from './workspace-rows.js';
+
+const schema=`
+CREATE TABLE IF NOT EXISTS metadata (id TEXT PRIMARY KEY CHECK(id='workspace'), revision INTEGER NOT NULL CHECK(revision>=0));
+CREATE TABLE IF NOT EXISTS nodes (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, parentId TEXT REFERENCES nodes(id) DEFERRABLE INITIALLY DEFERRED,
+  color TEXT, position INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS relationships (
+  id TEXT PRIMARY KEY, externalId TEXT NOT NULL REFERENCES nodes(id) DEFERRABLE INITIALLY DEFERRED,
+  internalId TEXT NOT NULL REFERENCES nodes(id) DEFERRABLE INITIALLY DEFERRED,
+  position INTEGER NOT NULL, UNIQUE(externalId,internalId)
+);
+CREATE TABLE IF NOT EXISTS projects (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, ownerId TEXT NOT NULL REFERENCES nodes(id) DEFERRABLE INITIALLY DEFERRED,
+  color TEXT, position INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS work_items (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, projectId TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
+  assigneeId TEXT NOT NULL REFERENCES nodes(id) DEFERRABLE INITIALLY DEFERRED,
+  status TEXT NOT NULL CHECK(status IN ('todo','in-progress','done')), color TEXT, position INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS dependencies (
+  id TEXT PRIMARY KEY, itemId TEXT NOT NULL REFERENCES work_items(id) DEFERRABLE INITIALLY DEFERRED,
+  dependencyId TEXT NOT NULL REFERENCES work_items(id) DEFERRABLE INITIALLY DEFERRED,
+  position INTEGER NOT NULL, UNIQUE(itemId,dependencyId), CHECK(itemId<>dependencyId)
+);
+CREATE INDEX IF NOT EXISTS nodes_parent ON nodes(parentId);
+CREATE INDEX IF NOT EXISTS relationships_internal ON relationships(internalId);
+CREATE INDEX IF NOT EXISTS projects_owner ON projects(ownerId);
+CREATE INDEX IF NOT EXISTS work_project ON work_items(projectId);
+CREATE INDEX IF NOT EXISTS work_assignee ON work_items(assigneeId);
+CREATE INDEX IF NOT EXISTS dependency_target ON dependencies(dependencyId);
+`;
+
+/** Local workspace adapter. Each command commits its revision and row changes
+ * in one SQLite transaction. No browser, canvas or HTTP dependencies. */
+export class SqliteWorkspace {
+  #db;#queries;
+  constructor(file){
+    if(file!==':memory:')mkdirSync(dirname(file),{recursive:true,mode:0o700});
+    this.#db=new DatabaseSync(file);
+    try{
+      this.#db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
+      this.#transaction(true,()=>{
+        this.#db.exec(schema);
+        this.#queries=Object.fromEntries(workspaceTables.map(table=>{
+          const fields=tableFields[table];
+          return [table,{
+            read:this.#db.prepare('SELECT '+fields.join(',')+' FROM '+table),
+            remove:this.#db.prepare('DELETE FROM '+table+' WHERE id=?'),
+            upsert:this.#db.prepare('INSERT INTO '+table+' ('+fields.join(',')+') VALUES ('+fields.map(()=>'?').join(',')+') ON CONFLICT(id) DO UPDATE SET '+fields.slice(1).map(f=>f+'=excluded.'+f).join(','))
+          }];
+        }));
+        if(!this.#db.prepare("SELECT revision FROM metadata WHERE id='workspace'").get()){
+          const initial=initialWorkspace(createDemo(2,2,3));
+          this.#write(null,initial);
+        }
+      });
+    }catch(error){this.#db.close();throw error;}
+  }
+  #transaction(write,action){
+    this.#db.exec(write?'BEGIN IMMEDIATE':'BEGIN');
+    try{const result=action();this.#db.exec('COMMIT');return result;}
+    catch(error){this.#db.exec('ROLLBACK');throw error;}
+  }
+  #rows(){
+    return Object.fromEntries(workspaceTables.map(table=>[table,this.#queries[table].read.all()]));
+  }
+  #revision(){return this.#db.prepare("SELECT revision FROM metadata WHERE id='workspace'").get().revision;}
+  #write(before,snapshot){
+    for(const {table,upsert,remove} of workspaceChanges(before,workspaceRows(snapshot))){
+      const q=this.#queries[table];
+      for(const id of remove)q.remove.run(id);
+      for(const row of upsert)q.upsert.run(...tableFields[table].map(field=>row[field]));
+    }
+    this.#db.prepare("INSERT INTO metadata(id,revision) VALUES ('workspace',?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision").run(snapshot.revision);
+  }
+  snapshot(){return this.#transaction(false,()=>workspaceSnapshot(this.#revision(),this.#rows()));}
+  execute(command,revision){
+    return this.#transaction(true,()=>{
+      const before=this.#rows(),current=workspaceSnapshot(this.#revision(),before);
+      const next=executeWorkspace(current,command,revision);
+      this.#write(before,next);
+      return next;
+    });
+  }
+  close(){this.#db.close();}
+}

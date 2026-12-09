@@ -1,24 +1,86 @@
-import {Organization} from '../domain/organization.js';
-import {applyCommand} from '../application/commands.js';
 import {createDemo} from './demo.js';
+import {initialWorkspace,executeWorkspace} from '../application/workspace-state.js';
+import {workspaceTables,workspaceRows,workspaceSnapshot,workspaceChanges} from './workspace-rows.js';
 
-/** Static-site adapter. Same command contract; storage is local to this browser. */
-export const WORKSPACE_STORAGE_KEY='loomwork:structure:v1';
-export class BrowserWorkspace {
-  constructor(storage,key=WORKSPACE_STORAGE_KEY){this.storage=storage;this.key=key;}
-  async snapshot(){
-    const saved=this.storage.getItem(this.key);
-    if(saved){
-      const data=JSON.parse(saved);
-      const org=new Organization(data.records,data.relationships??[],data.work??{});return {revision:data.revision,records:Array.from(org.values()),relationships:org.relationships,work:org.work.snapshot()};
-    }
-    return {revision:0,records:Array.from(createDemo(2,2,3).values()),relationships:[],work:{projects:[],items:[]}};
+export const WORKSPACE_DATABASE_NAME='loomwork-structure';
+const stores=['metadata',...workspaceTables];
+const requestResult=request=>new Promise((resolve,reject)=>{
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error);
+});
+function completion(tx){
+  return new Promise((resolve,reject)=>{
+    tx.oncomplete=resolve;
+    tx.onabort=()=>reject(tx.error??new Error('Workspace transaction aborted'));
+  });
+}
+function write(tx,before,snapshot){
+  for(const {table,upsert,remove} of workspaceChanges(before,workspaceRows(snapshot))){
+    const store=tx.objectStore(table);
+    for(const id of remove)store.delete(id);
+    for(const row of upsert)store.put(row);
   }
-  async execute(command,revision){
-    const current=await this.snapshot();
-    if(current.revision!==revision)throw new Error('Revision conflict; reload and retry');
-    const next=applyCommand(new Organization(current.records,current.relationships,current.work),command);
-    const result={revision:revision+1,records:Array.from(next.values()),relationships:next.relationships,work:next.work.snapshot()};
-    this.storage.setItem(this.key,JSON.stringify(result));return result;
+  tx.objectStore('metadata').put({id:'workspace',revision:snapshot.revision});
+}
+
+/** Static-site adapter. IndexedDB transactions serialize writes across tabs.
+ * Do not await unrelated asynchronous work inside a transaction. */
+export class BrowserWorkspace {
+  #factory;#name;#opening=null;
+  constructor(factory=globalThis.indexedDB,name=WORKSPACE_DATABASE_NAME){
+    this.#factory=factory;this.#name=name;
+  }
+  #open(){
+    if(!this.#opening){
+      this.#opening=new Promise((resolve,reject)=>{
+        if(!this.#factory){reject(new Error('IndexedDB is unavailable'));return;}
+        const request=this.#factory.open(this.#name,1);
+        let blocked=false;
+        request.onupgradeneeded=()=>{
+          const db=request.result;
+          for(const name of stores)db.createObjectStore(name,{keyPath:'id'});
+          write(request.transaction,null,initialWorkspace(createDemo(2,2,3)));
+        };
+        request.onerror=()=>reject(request.error);
+        request.onblocked=()=>{blocked=true;reject(new Error('Database upgrade blocked by another tab'));};
+        request.onsuccess=()=>{
+          const db=request.result;
+          if(blocked){db.close();return;}
+          db.onversionchange=()=>{db.close();this.#opening=null;};
+          resolve(db);
+        };
+      }).catch(error=>{this.#opening=null;throw error;});
+    }
+    return this.#opening;
+  }
+  async #transaction(mode,command,revision){
+    const db=await this.#open(),tx=db.transaction(stores,mode);
+    const done=completion(tx);
+    // Attach rejection handler immediately; request errors may abort before
+    // all getAll requests have resolved.
+    done.catch(()=>{});
+    try{
+      const [meta,...records]=await Promise.all([
+        requestResult(tx.objectStore('metadata').get('workspace')),
+        ...workspaceTables.map(name=>requestResult(tx.objectStore(name).getAll()))
+      ]);
+      if(!meta)throw new Error('Workspace metadata missing');
+      const before=Object.fromEntries(workspaceTables.map((name,i)=>[name,records[i]]));
+      const current=workspaceSnapshot(meta.revision,before);
+      const next=mode==='readwrite'?executeWorkspace(current,command,revision):current;
+      if(mode==='readwrite')write(tx,before,next);
+      await done;
+      return next;
+    }catch(error){
+      try{tx.abort();}catch{} // Already completed/aborted is harmless.
+      await done.catch(()=>{});
+      throw error;
+    }
+  }
+  snapshot(){return this.#transaction('readonly');}
+  execute(command,revision){return this.#transaction('readwrite',command,revision);}
+  async close(){
+    const opening=this.#opening;this.#opening=null;
+    if(opening)(await opening).close();
   }
 }
