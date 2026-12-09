@@ -275,7 +275,8 @@ async function executeCommand(command,expectedRevision){
   }
   if(command.type==='add'&&command.parentId===null){workspace.overview();workspace.select(command.id);updateSearch();animateProjection('organization-added');}
   else {updateSearch();rebuild({refit:false});}
-  inspector.announce('Changes saved','success');
+  if(byId('atlas-stage').dataset.layer==='projects')atlas.announce('Changes saved');
+  else inspector.announce('Changes saved','success');
 }
 function invalidate(){if(!transition&&!folder.visible)frameClock.invalidate();}
 function fit(){if(!workspace||view()==='folder')return;cancelTransition();setScene(makeScene());viewport.fit(scene.bounds);invalidate();}
