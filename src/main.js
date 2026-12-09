@@ -16,7 +16,7 @@ import {WorkspacePanels} from './presentation/panels.js';
 import {readCanvasTheme} from './presentation/theme.js';
 import {AtlasController} from './presentation/atlas-controller.js';
 import {organizationColor} from './presentation/entity-colors.js';
-import {ViewportRuntime,FrameClock} from './canvas/viewport-runtime.js';
+import {ViewportRuntime} from './canvas/viewport-runtime.js';
 import {interpolateCameraPose} from './canvas/camera-motion.js';
 import {bindViewportControls} from './presentation/viewport-controls.js';
 import {FolderTable} from './presentation/folder-table.js';
@@ -27,7 +27,7 @@ import {loadLayout,saveLayout} from './infrastructure/layout-storage.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
-let workspace,width=1,height=1,transition=0;
+let workspace,width=1,height=1,transition=null;
 const sync=new WorkspaceSync();
 let transitionTarget=null,manualCamera=false;
 let dragBinding=null,activeDrag=null,contextSelected=false;
@@ -35,13 +35,16 @@ function cancelLayoutDrag(){dragBinding?.cancelDrag();}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 reducedMotion.addEventListener('change',()=>invalidate());
 const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
-const viewport=new ViewportRuntime(camera,{onState:state=>{canvas.dataset.cameraTransition=state;}}),cameraMotion=viewport.motion;
+const viewport=new ViewportRuntime(camera,{
+  onState:state=>{canvas.dataset.cameraTransition=state;},
+  draw:now=>{
+    if(transition)return transition(now);
+    if(folder.visible)return false;
+    drawNow(now);
+    return cameraMotion.active||labelsAnimating();
+  }
+}),cameraMotion=viewport.motion;
 canvas.dataset.cameraTransition='idle';
-const frameClock=new FrameClock(fn=>requestAnimationFrame(fn),id=>cancelAnimationFrame(id),now=>{
-  if(transition||folder.visible)return false;
-  drawNow(now);
-  return cameraMotion.active||labelsAnimating();
-});
 const staticHosting=document.documentElement.dataset.hosting==='static';
 const client=staticHosting?new BrowserWorkspace():new OrganizationClient();
 const connectionLabel=staticHosting?'Browser-local demo · IndexedDB':'Local workspace · SQLite · synced with CLI';
@@ -123,7 +126,7 @@ const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>works
   if(workspace){const model=describeEntity(workspace.organization,workspace.selectedId);contextToolbar.setEntity(model,isWritable());}
   if(folder.visible&&folder.scene)showFolder();else invalidate();
 },onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:sync.revision,writable:isWritable()})});
-function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
+function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition){transition=null;viewport.cancelFrame();}transitionTarget=null;canvas.dataset.transition='idle';}
 function beginManipulation(){cameraMotion.cancel();if(transition)manualCamera=true;}
 function zoomToSelection(id){
   if(view()==='folder'){showFolder({reveal:true});return;}
@@ -174,7 +177,7 @@ function animateProjection(reason,anchorId=null){
   const intervals=[],cpu=[];let previous=null;
   canvas.dataset.transition='running';
   updatePanels(to);
-  frameClock.cancel();
+  viewport.cancelFrame();
   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:450;
   const animate=now=>{
     const progress=duration===0?1:Math.min(1,(now-started)/duration),t=ease(progress);
@@ -184,16 +187,18 @@ function animateProjection(reason,anchorId=null){
     else viewport.setScene(morph.sample(t),morph.index);
     if(!manualCamera)interpolateCameraPose(camera,start,target,t);
     drawNow(now);cpu.push(performance.now()-tick);
-    if(progress<1)transition=requestAnimationFrame(animate);
+    if(progress<1)return true;
     else {
-      transition=0;transitionTarget=null;updatePanels();canvas.dataset.transition='idle';
+      transition=null;transitionTarget=null;updatePanels();canvas.dataset.transition='idle';
       if(view()==='folder')showFolder();
       if(cameraMotion.active||labelsAnimating())invalidate();
       const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
       canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
     }
+    return false;
   };
-  transition=requestAnimationFrame(animate);
+  transition=animate;
+  viewport.invalidate();
 }
 const inspector=new Inspector(byId('details'),{
   execute:executeCommand,focus,toggle,
@@ -273,7 +278,7 @@ async function executeCommand(command,expectedRevision){
   if(byId('atlas-stage').dataset.layer==='projects')atlas.announce('Changes saved');
   else inspector.announce('Changes saved','success');
 }
-function invalidate(){if(!transition&&!folder.visible)frameClock.invalidate();}
+function invalidate(){if(!transition&&!folder.visible)viewport.invalidate();}
 function fit(){if(!workspace||view()==='folder')return;cancelTransition();viewport.setScene(makeScene());viewport.fit(viewport.scene.bounds);invalidate();}
 function rebuild({refit=true}={}) {
   cancelTransition();viewport.setScene(makeScene());
