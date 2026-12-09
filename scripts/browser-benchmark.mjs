@@ -77,6 +77,41 @@ try{
    if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-motion-'+(mobile?'mobile':'desktop')+'.png')});
   }finally{await lab.close();}
  }
+ // Stall-safe endpoint PD: sample actual marker draw positions at fixed camera.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   await lab.selectOption('#scenario','collision');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   await lab.selectOption('#motion-strategy','endpoint-pd');
+   await lab.evaluate(()=>{
+    const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc;
+    window.pdSamples=[];window.pdStalled=false;
+    ctx.arc=function(x,y,r,...rest){
+     if(Math.abs(r-12)<1e-5&&x>=0&&x<200&&Math.abs(y)<200){
+      const m=this.getTransform();window.pdSamples.push([m.a*x+m.e,m.d*y+m.f]);
+      if(!window.pdStalled&&Math.hypot(x-64,y)>1){
+       window.pdStalled=true;const stop=performance.now()+500;while(performance.now()<stop){}
+      }
+     }
+     return arc.call(this,x,y,r,...rest);
+    };
+   });
+   const control=lab.locator('#disclose');if(mobile)await control.tap();else await control.click();
+   await lab.waitForFunction(()=>window.pdStalled&&document.querySelector('#lab-canvas').dataset.transition==='idle');
+   const points=await lab.evaluate(()=>window.pdSamples);
+   assert.ok(points.length>4,'PD must paint intermediate frames');
+   assert.ok(Math.hypot(points.at(-1)[0]-points[0][0],points.at(-1)[1]-points[0][1])>1,'obstructing marker must move');
+   for(let i=1;i<points.length;i++)assert.ok(Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1])<=12.01,'post-stall marker jump');
+   assert.ok(parseFloat(await lab.locator('#motion-time').textContent())>400,'excess time must be discarded');
+   assert.ok(Number(await lab.locator('#motion-steps').textContent())<=2);
+   if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-pd-'+(mobile?'mobile':'desktop')+'.png')});
+   assert.deepEqual(labErrors,[]);
+  }finally{await lab.close();}
+ }
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'no-preference'});
  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Browser error:',e.message);});
  page.on('console',message=>{if(message.type()==='error')console.error('Browser console:',message.text());});

@@ -12,10 +12,15 @@ const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElemen
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let f,scene,expanded=false;
 const viewport=new ViewportRuntime(camera,{draw:now=>{
+ if(document.hidden)return false;
  const active=transition.active?transition.advance(now):(draw(now),false);
  return active||viewport.motion.active||renderer.labelsAnimating;
 }});
-const transition=new ProjectionTransition(viewport,{draw,onComplete:()=>{canvas.dataset.transition='idle';}});
+const transition=new ProjectionTransition(viewport,{draw,onComplete:report=>{
+ canvas.dataset.transition='idle';
+ byId('motion-time').textContent=report.discardedMs===undefined?'—':report.discardedMs.toFixed(1)+' ms';
+ byId('motion-steps').textContent=report.maxSteps===undefined?'—':String(report.maxSteps);
+}});
 canvas.dataset.transition='idle';
 function draw(now){
  viewport.motion.advance(now);
@@ -39,7 +44,8 @@ function present(target,cameraTarget={...camera}){
  viewport.motion.cancel();
  if(!viewport.scene){viewport.setScene(target);Object.assign(camera,cameraTarget);invalidate();return;}
  canvas.dataset.transition='running';
- transition.start(target,cameraTarget,{duration:motion.matches?0:450});
+ byId('motion-time').textContent='—';byId('motion-steps').textContent='—';
+ transition.start(target,cameraTarget,{duration:motion.matches?0:450,strategy:byId('motion-strategy').value});
  invalidate();
 }
 function metrics(elapsed=0){
@@ -62,6 +68,9 @@ function disclose(){
  metrics(performance.now()-t);present(scene);
 }
 byId('scenario').addEventListener('change',reset);
+// Strategy changes affect future transitions; rebase an active one on the
+// currently displayed frame so the last intent still wins.
+byId('motion-strategy').addEventListener('change',()=>{if(transition.active)present(scene);});
 byId('reset').addEventListener('click',reset);
 byId('fit').addEventListener('click',fit);
 byId('disclose').addEventListener('click',disclose);
@@ -73,5 +82,9 @@ function resize(){
  renderer.resize(viewport.width,viewport.height,devicePixelRatio);invalidate();
 }
 new ResizeObserver(resize).observe(canvas);
-motion.addEventListener('change',invalidate);
+motion.addEventListener('change',()=>{if(transition.active)present(scene);else invalidate();});
+document.addEventListener('visibilitychange',()=>{
+ transition.resetMotionClock();
+ if(document.hidden)viewport.cancelFrame();else invalidate();
+});
 resize();reset();

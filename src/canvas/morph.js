@@ -1,5 +1,6 @@
 import {interpolateCameraPose} from './camera-motion.js';
 import {ease} from './projections.js';
+import {EndpointPD} from './endpoint-pd.js';
 
 /** Prepared transition. Matches stable IDs, including entering and exiting branches.
  * Endpoints are never mutated. Intermediate geometry is borrowed until the next sample.
@@ -32,6 +33,13 @@ export class SceneMorph {
       const b=to.byId.get(n.id);
       return b?pose(b):pose(anchor(n.id,fromParents,to,n),false);
     });
+    // One shared progress value preserves rigid translations, including
+    // entering and exiting markers, without per-frame distance scans.
+    this.maxTravel=0;
+    for(let i=0;i<this.starts.length;i++){
+      const a=this.starts[i],b=this.ends[i];
+      this.maxTravel=Math.max(this.maxTravel,Math.hypot(b[0]-a[0],b[1]-a[1]));
+    }
     const edges=new Map();
     for(const e of to.edges)edges.set(edgeKey(e),e);
     for(const e of from.edges){const key=edgeKey(e);if(!edges.has(key))edges.set(key,e);}
@@ -84,20 +92,28 @@ export class ProjectionTransition {
   }
   get active(){return this.#session!==null;}
   get target(){return this.#session?.to??null;}
-  start(to,target,{duration=450,onComplete=this.onComplete}={}){
+  start(to,target,{duration=450,onComplete=this.onComplete,strategy='smoothstep'}={}){
     const from=this.viewport.scene;
     const {x,y,scale}=this.viewport.camera;
     const morph=new SceneMorph(from,to);
-    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,
-      started:this.now(),manualCamera:false,previous:null,intervals:[],cpu:[]};
+    if(strategy!=='smoothstep'&&strategy!=='endpoint-pd')throw new Error('Unknown transition strategy: '+strategy);
+    const pd=strategy==='endpoint-pd'&&duration!==0?new EndpointPD({distance:morph.maxTravel}):null;
+    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,pd,
+      started:this.now(),manualCamera:false,previous:null,intervals:[],cpu:[],discardedMs:0,maxSteps:0};
   }
+  resetMotionClock(){this.#session?.pd?.resetClock();}
   cancel(){this.#session=null;}
   releaseCamera(){if(this.#session)this.#session.manualCamera=true;}
   advance(now){
     const session=this.#session;if(!session)return false;
     const {to,target,fromPose,morph,duration,started,intervals,cpu}=session;
-    const progress=duration===0?1:Math.max(0,Math.min(1,(now-started)/duration)),t=ease(progress);
     const tick=this.now();
+    const scale=session.manualCamera?this.viewport.camera.scale:Math.max(this.viewport.camera.scale,target.scale);
+    const frame=session.pd?.advance(now,scale);
+    const progress=frame?frame.progress:duration===0?1:Math.max(0,Math.min(1,(now-started)/duration));
+    const t=frame?progress:ease(progress);
+    if(frame){session.discardedMs+=frame.discardedMs;session.maxSteps=Math.max(session.maxSteps,frame.steps);}
+    
     if(session.previous!==null)intervals.push(now-session.previous);
     session.previous=now;
     if(progress===1)this.viewport.setScene(to);
@@ -106,7 +122,7 @@ export class ProjectionTransition {
     this.draw(now);cpu.push(this.now()-tick);
     if(progress<1)return true;
     this.#session=null;
-    session.onComplete({frames:cpu.length,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),started});
+    session.onComplete({frames:cpu.length,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),started,...(session.pd?{discardedMs:session.discardedMs,maxSteps:session.maxSteps}:{})});
     return false;
   }
 }

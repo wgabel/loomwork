@@ -224,3 +224,7 @@ User approved investigating sleep/wake PD-style motion and requested extensibili
 ## Specialist review and first implementation slice
 
 PRs 57/58 merged. User approved revising plan using all three specialist skills and starting implementation. Updated design and execution plan record topology-specific algorithms, bounded scheduling, and independent generated invariants. First slice: child slot policy + radial reuse; next bounded clock/endpoint PD, then live solver. No production view replacement, no new dependencies. See current branch/CI before continuing.
+
+## Bounded timing and endpoint PD implementation
+
+PR #59 merged; its full CI including browser succeeded. Branch feat/bounded-pd-motion implements Task 3a: BoundedMotionClock, EndpointPD, optional shared ProjectionTransition strategy, lab motion comparison and browser CPU stall tests. The six focused headless tests (including 128 seeded sequences of 100 timing samples) failed with missing constructors before implementation and passed locally on Node 22.16.0 after implementation. Full checkout blocked by GitHub DNS; full suite and browser verification via CI. Scalar endpoint PD uses bounded admitted continuous time, not live collisions; stable pins/rigid offsets depend on endpoint geometry. Existing production layout/animation default unchanged. Next: verify current PR CI, compare actual normal/reduced motion, then implement live local relaxation (Task 2), directional lab policies and remaining comparison (Task 3). No dependency added, no physical-device claim.
