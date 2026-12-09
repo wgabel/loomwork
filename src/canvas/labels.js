@@ -5,11 +5,10 @@ import {workStatusText} from '../presentation/work-status.js';
 /** Screen-space semantic labels; no scene mutation, DOM or Canvas2D dependency.
  * Identity is packed before optional detail, so zoom never trades a name for metadata.
  */
-const priority={company:1,department:2,team:3,person:4,project:1,ticket:2};
-const kinds={company:'Company',department:'Department',team:'Team',person:'Person'};
-const companyTypes={internal:'Internal company',vendor:'Vendor',contractor:'Contractor',partner:'Partner'};
-const childNames={company:['department','departments'],department:['team','teams'],team:['person','people']};
-const identityRadius={company:0,department:8,team:9,person:6,project:0,ticket:6};
+// Spatial priority depends only on structural position / marker size.
+const isRoot=n=>n.root===true;
+const identityThreshold=n=>n.kind==='project'||isRoot(n)?0:n.kind==='ticket'?6:n.radius>=22?8:n.radius>=13?9:6;
+const labelPriority=n=>n.kind==='project'||isRoot(n)?1:n.kind==='ticket'||n.radius>=22?2:n.radius>=13?3:4;
 
 function semanticDetails(node,level,showWork){
   if(level<2)return [];
@@ -21,10 +20,8 @@ function semanticDetails(node,level,showWork){
     workStatusText(node.record.status,node.blocked),
     level>=3&&node.assigneeName?'Assigned: '+node.assigneeName:''
   ].filter(Boolean);
-  const kind=node.kind==='company'?(companyTypes[node.organizationType]??kinds.company):kinds[node.kind];
-  const children=childNames[node.kind];
-  const count=Number.isInteger(node.childCount)&&children?`${node.childCount} ${children[node.childCount===1?0:1]}`:null;
-  const context=[kind,count].filter(Boolean).join(' · ');
+  const count=Number.isInteger(node.childCount)?node.childCount:null;
+  const context=count===null?'':count+' '+(count===1?'child':'children');
   const deep=level>=3?[node.parentName,showWork&&node.openWork?`${node.openWork} open`:null].filter(Boolean).join(' · '):'';
   return [context,deep].filter(Boolean);
 }
@@ -60,12 +57,12 @@ export function labelCandidates(nodes,camera,selectedId,width,height,showWork=fa
     const r=Math.max(2,node.radius*camera.scale);
     if(p.x<0||p.x>width||p.y<0||p.y>height)continue;
     if(!selected&&(node.opacity??1)<.45)continue;
-    const threshold=identityRadius[node.kind]??6;
+    const threshold=identityThreshold(node);
     const level=motion?motion.eligibility(node.id,r,threshold):semanticLevel(r,threshold);
     // Selection makes a name eligible, but cannot create natural zoom history.
     if(!selected&&level===0)continue;
     const marker=markerRadius(node,camera,selectedId);
-    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+marker+5,aboveY:p.y-marker-23,centerY:p.y,marker,selected,text:node.name,details:semanticDetails(node,level,showWork),previousPlacement:motion?.previousPlacement(node.id)});
+    groups[selected?0:labelPriority(node)].push({node,x:p.x,y:p.y+marker+5,aboveY:p.y-marker-23,centerY:p.y,marker,selected,text:node.name,details:semanticDetails(node,level,showWork),previousPlacement:motion?.previousPlacement(node.id)});
   }
   return groups.flat();
 }
