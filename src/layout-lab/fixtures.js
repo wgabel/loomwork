@@ -1,0 +1,34 @@
+/** Deliberately controlled, synthetic geometry, independent of production
+ * cold-layout algorithms. Nodes are in parent-before-child order. */
+const node=(id,parentId,x,y,radius=10,pinned=false)=>({id,parentId,name:id,kind:'node',x,y,radius,pinned,root:parentId===null,color:id==='parent'?'#9db8ff':'#7088bf'});
+export const scenarios=['free','collision','pinned','dense','nested','1000','10000'];
+export function fixture(name,{count=3,angle=0}={}){
+ const root=node('root',null,-150*Math.cos(angle),-150*Math.sin(angle),20),parent=node('parent','root',0,0,18);
+ const records=[root,parent,node('distant','root',350,500,12)];
+ if(['collision','pinned','nested'].includes(name)){
+  records.push(node('neighbor','root',64,0,12,name==='pinned'),node('neighbor-child','neighbor',110,0,8));
+ }
+ if(name==='dense'){
+  for(let i=0;i<6;i++){const a=i*Math.PI/3;records.push(node('neighbor-'+i,'root',64*Math.cos(a),64*Math.sin(a),12));}
+ }
+ if(name==='1000'||name==='10000'){
+  const remaining=Number(name)-records.length;
+  for(let i=0;i<remaining;i++)records.push(node('distant-'+i,'root',500+(i%100)*48,700+Math.floor(i/100)*48,8));
+ }
+ const entering=Array.from({length:count},(_,i)=>node('child-'+i,'parent',0,0,10));
+ if(name==='nested')entering.push(node('grandchild-0','child-1',0,0,8),node('grandchild-1','child-1',0,0,8));
+ return {records,entering};
+}
+export function sceneFor(f,expanded){
+ const nodes=[...f.records,...(expanded?f.entering:[])].map(n=>({...n}));
+ const byId=new Map(nodes.map(n=>[n.id,n])),counts=new Map();
+ for(const n of [...f.records,...f.entering])counts.set(n.parentId,(counts.get(n.parentId)??0)+1);
+ for(const n of nodes){n.childCount=counts.get(n.id)??0;n.collapsed=n.id==='parent'&&!expanded;n.depth=n.root?0:n.parentId==='root'?1:2;}
+ const edges=nodes.filter(n=>n.parentId!==null).map(to=>{
+  const from=byId.get(to.parentId);
+  return {from,to,minX:Math.min(from.x,to.x),minY:Math.min(from.y,to.y),maxX:Math.max(from.x,to.x),maxY:Math.max(from.y,to.y)};
+ });
+ const bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
+ for(const n of nodes){bounds.minX=Math.min(bounds.minX,n.x-n.radius);bounds.minY=Math.min(bounds.minY,n.y-n.radius);bounds.maxX=Math.max(bounds.maxX,n.x+n.radius);bounds.maxY=Math.max(bounds.maxY,n.y+n.radius);}
+ return {nodes,byId,edges,bounds,relationships:[]};
+}
