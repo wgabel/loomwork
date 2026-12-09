@@ -45,16 +45,16 @@ export class ContextAnchor {
     const scale=Math.max(.15,Math.min(4,point.radius/target.radius));
     return 'translate('+ (point.x-target.x)+'px,'+(point.y-target.y)+'px) scale('+scale+')';
   }
-  play(frames,returning){
+  play(frames,returning,onFinish){
     this.returning=returning;this.button.dataset.motion='running';this.button.inert=returning;
     const animation=this.button.animate(frames,{duration,easing,fill:'none'});this.animation=animation;
-    animation.onfinish=()=>{if(this.animation!==animation)return;this.animation=null;this.button.dataset.motion='idle';this.returning=false;if(returning)this.hide();};
+    animation.onfinish=()=>{if(this.animation!==animation)return;this.animation=null;this.button.dataset.motion='idle';this.returning=false;if(returning){this.hide();onFinish?.();}};
   }
-  returnTo(point){
+  returnTo(point,onFinish){
     const from=this.currentPoint();
-    if(!point||!from||this.motion.matches){this.hide();return;}
+    if(!point||!from||this.motion.matches){this.hide();onFinish?.();return;}
     this.cancel();const target=this.currentPoint();
     this.root.dataset.anchorVisible='false';
-    this.play([{transform:this.transform(from,target),opacity:1},{transform:this.transform(point,target),opacity:0}],true);
+    this.play([{transform:this.transform(from,target),opacity:1},{transform:this.transform(point,target),opacity:0}],true,onFinish);
   }
 }

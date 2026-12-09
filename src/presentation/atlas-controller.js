@@ -22,7 +22,7 @@ const byId=id=>document.getElementById(id);
 export class AtlasController {
   constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,openInspector,structureAnchorPoint}){
     this.toolbar=toolbar;this.openInspector=openInspector;this.structureAnchorPoint=structureAnchorPoint;
-    this.visualAnchor=new ContextAnchor(root,ref=>ref.type==='node'?this.goOrganization(ref.id):this.goProject(ref.id));
+    this.visualAnchor=new ContextAnchor(root,ref=>this.returnToAnchor(ref));
     this.anchorFlight=null;
     this.onLayerChange=onLayerChange;this.getWorkspace=getWorkspace;this.onSelection=onSelection;this.canChangeLayer=canChangeLayer;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
     this.breadcrumbs=new Breadcrumbs(byId('breadcrumbs'));this.detailKey=null;
@@ -108,6 +108,11 @@ export class AtlasController {
     this.lastAnchor=undefined;
     return this.deck.go(layer);
   }
+  returnToAnchor(ref){
+    if(ref.type==='node'&&this.getWorkspace().selectedId===ref.id)return this.deck.go('companies');
+    if(ref.type!=='node'&&this.maps.projects.selectedId===ref.id)return this.deck.go('projects');
+    return ref.type==='node'?this.goOrganization(ref.id):this.goProject(ref.id);
+  }
   anchorRef(layer=this.deck.active){
     if(layer==='projects'&&!this.sampleProjects&&this.projectScope!=='all'&&this.anchor)return {type:'node',id:this.anchor};
     if(layer==='notes'&&!this.sampleHistory&&this.historyScope!=='all')return this.historyAnchor;
@@ -134,17 +139,20 @@ export class AtlasController {
   finishAnchor(layer,previous){
     const flight=this.anchorFlight;this.anchorFlight=null;
     const ref=this.anchorRef(layer),model=this.anchorModel(ref);
-    if(model){
+
+    const returning=flight?.source&&((layer==='companies'&&flight.source.type==='node')||(layer==='projects'&&flight.source.type!=='node'))&&this.visualAnchor.matches(flight.source);
+    if(returning){
+      this.visualAnchor.returnTo(this.pointFor(flight.source,true),()=>{if(this.deck.active===layer)this.syncAnchor();this.maps[layer]?.invalidate();});
+    }else if(model){
       const same=flight?.source?.type===ref.type&&flight.source.id===ref.id;
       this.visualAnchor.show(model,layer,same?flight.point:null);
-    }else if(flight?.source&&((layer==='companies'&&flight.source.type==='node')||(layer==='projects'&&flight.source.type!=='node'))&&this.visualAnchor.matches(flight.source)){
-      this.visualAnchor.returnTo(this.pointFor(flight.source,true));
     }else this.visualAnchor.hide();
     this.maps[layer]?.invalidate();
   }
   syncAnchor(){
     const model=this.anchorModel(this.anchorRef());
-    if(model)this.visualAnchor.show(model,this.deck.active);else if(!this.visualAnchor.returning)this.visualAnchor.hide();
+    if(this.visualAnchor.returning)return;
+    if(model)this.visualAnchor.show(model,this.deck.active);else this.visualAnchor.hide();
   }
   updateProjects(){
     const org=this.getWorkspace()?.organization;if(!org)return;
