@@ -27,9 +27,7 @@ export class AtlasController {
     };
     this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous),()=>this.canLeave()&&this.canChangeLayer());
     for(const b of this.deck.buttons)b.setAttribute('aria-label',layerNames[b.dataset.layerTarget]);
-    for(const b of root.querySelectorAll('[data-map]'))b.addEventListener('click',()=>{
-      const map=this.maps[b.dataset.map],action=b.dataset.action;if(action==='fit')map.fit();else map.zoom(action==='in'?1.3:1/1.3);
-    });
+
 
   }
   get busy(){return this.pending||Boolean(this.colorDraft&&this.colorDraft.input.value!==this.colorDraft.original);}
@@ -54,7 +52,7 @@ export class AtlasController {
     for(const id of ['organization-tools','organization-navigation','details'])byId(id).hidden=!companies;
     for(const id of ['atlas-navigation','atlas-details'])byId(id).hidden=companies;
     this.detailKey=null;this.colorDraft=null;
-    document.querySelector('.skip-link').href='#'+(companies?'canvas':layer==='projects'?'project-canvas':'history-canvas');
+    document.querySelector('.skip-link').href='#'+(companies?(byId('folder-table').hidden?'canvas':'folder-grid'):layer==='projects'?'project-canvas':'history-canvas');
     if(previous==='companies'&&!companies){
       const selected=w.selectedId===w.organization.rootId?null:w.selectedId;
       if(selected!==this.lastAnchor){this.anchor=selected;this.lastAnchor=selected;}
@@ -99,11 +97,11 @@ export class AtlasController {
       :'December 2026 · fictional example · not saved';
     this.renderBreadcrumbs();
   }
-  goOrganization(id){if(!this.canLeave())return;this.deck.go('companies');this.navigateOrganization(id);}
+  goOrganization(id){if(this.deck.active!=='companies'&&!this.deck.go('companies'))return;this.navigateOrganization(id);}
   allProjects(){
-    if(!this.canLeave())return;this.deck.go('projects');this.anchor=null;this.projectContext=null;this.updateProjects();this.maps.projects.clearSelection();this.renderNavigation();this.renderDetails();this.updateLandmarks();
+    if(!this.canLeave())return;if(this.deck.active!=='projects'&&!this.deck.go('projects'))return;this.anchor=null;this.projectContext=null;this.updateProjects();this.maps.projects.clearSelection();this.renderNavigation();this.renderDetails();this.updateLandmarks();
   }
-  goProject(id){if(!this.canLeave())return;this.deck.go('projects');this.maps.projects.select(id,{center:true});}
+  goProject(id){if(!this.canLeave())return;if(this.deck.active!=='projects'&&!this.deck.go('projects'))return;this.maps.projects.select(id,{center:true});}
   renderBreadcrumbs(){
     const w=this.getWorkspace(),org=w.organization,layer=this.deck.active;
     const items=[{id:'layer:companies',title:'Companies',color:layerColors.companies,activate:()=>this.goOrganization(null)}];
