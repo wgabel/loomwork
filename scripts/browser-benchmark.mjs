@@ -62,14 +62,18 @@ try{
  if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'desktop-overview.png')});}
  // Exercise the real double-click path in a separate viewport so the existing
  // layout, editor and benchmark scenarios retain their independent baseline.
- for(const reducedMotion of ['no-preference','reduce']){
+ for(const projection of ['radial','cluster'])for(const reducedMotion of ['no-preference','reduce']){
   const focusPage=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion});
   focusPage.on('pageerror',e=>errors.push(e.message));
   try{
    await focusPage.goto(url);
    await focusPage.waitForFunction(()=>document.querySelector('#counts').textContent==='7 visible / 19 total nodes');
+   if(projection==='cluster'){
+    await focusPage.evaluate(()=>{const select=document.querySelector('#view');select.value='cluster';select.dispatchEvent(new Event('change'));});
+    await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#atlas-stage').dataset.organizationView==='cluster');
+   }
    await focusPage.click('#fit');
-   const fixture=new Workspace(createDemo(2,2,3)),before=project(fixture,'radial'),rect=await focusPage.locator('#canvas').boundingBox();
+   const fixture=new Workspace(createDemo(2,2,3)),before=project(fixture,projection),rect=await focusPage.locator('#canvas').boundingBox();
    const fitted=new Camera();fitted.fit(before.bounds,rect.width,rect.height);
    const node=before.byId.get('d-0-t-0'),point=fitted.worldToScreen(node.x,node.y);
    await focusPage.evaluate(()=>{
@@ -83,7 +87,8 @@ try{
    assert.equal(await focusPage.locator('#counts').textContent(),'10 visible / 19 total nodes');
    assert.equal(await focusPage.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering 1');
    assert.equal(await focusPage.locator('#inspector-panel').isVisible(),false);
-   if(screenshotDir)await focusPage.screenshot({path:join(screenshotDir,'contextual-focus-'+reducedMotion+'.png')});
+   const focusZoom=await focusPage.locator('#zoom').textContent();
+   if(screenshotDir)await focusPage.screenshot({path:join(screenshotDir,'contextual-focus-'+(projection==='cluster'?'cluster-':'')+reducedMotion+'.png')});
    // Check the actual projected parent/children, not only the breadcrumb.
    await focusPage.evaluate(()=>{
     const select=document.querySelector('#view');select.value='folder';select.dispatchEvent(new Event('change'));
@@ -93,6 +98,20 @@ try{
     assert.equal(await focusPage.locator('.folder-row[data-entity-id="'+id+'"]').count(),1,id+' must remain in the projected tree');
    }
    assert.equal(await focusPage.locator('.folder-row[data-entity-id="d-0-t-0"]').getAttribute('aria-expanded'),'true');
+   if(projection==='cluster'){
+    await focusPage.evaluate(()=>{const select=document.querySelector('#view');select.value='cluster';select.dispatchEvent(new Event('change'));});
+    await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#folder-table').hidden);
+    assert.equal(await focusPage.locator('#zoom').textContent(),focusZoom);
+    await focusPage.evaluate(()=>{const select=document.querySelector('#view');for(const mode of ['radial','cluster','folder','radial','cluster']){select.value=mode;select.dispatchEvent(new Event('change'));}});
+    await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#atlas-stage').dataset.organizationView==='cluster');
+    assert.equal(await focusPage.locator('#details h2').textContent(),'Engineering 1');
+    await focusPage.click('#toggle-inspector');
+    await focusPage.locator('#details .layout-settings>summary').click();
+    await focusPage.getByRole('button',{name:'Pin position',exact:true}).click();
+    assert.equal(await focusPage.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
+    const stored=await focusPage.evaluate(()=>JSON.parse(localStorage.getItem('loomwork:layout:cluster:v1:shared')??'[]'));
+    assert.ok(stored.some(p=>p.id==='d-0-t-0'));
+   }
   }finally{await focusPage.close();}
  }
  // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
@@ -364,6 +383,18 @@ try{
     assert.equal(await page.locator('#zoom').textContent(),radialZoom);
   }
  }
+ // Compare the same 10k-node expanded scene in the new projection, then
+ // restore radial before the existing collapse and editor scenarios.
+ for(const projection of ['cluster','radial']){
+  const result=await page.evaluate(projection=>new Promise((resolve,reject)=>{
+   const canvas=document.querySelector('#canvas'),timer=setTimeout(()=>reject(new Error('Spatial transition did not finish: '+projection)),10000);
+   canvas.addEventListener('loomwork:transition',e=>{clearTimeout(timer);resolve(e.detail);},{once:true});
+   const select=document.querySelector('#view');select.value=projection;select.dispatchEvent(new Event('change'));
+  }),projection);
+  assert.equal(result.nodes,10513);assert.equal(result.view,projection);assert.ok(result.frames>1);metrics.push(result);
+  if(projection==='cluster'&&screenshotDir)await page.screenshot({path:join(screenshotDir,'cluster-10k.png')});
+ }
+ assert.equal(await page.locator('#zoom').textContent(),radialZoom);
  const collapse=await clickTransition('#collapse-all');
  assert.equal(collapse.reason,'collapse-all');assert.equal(collapse.nodes,273);assert.ok(collapse.frames>1);metrics.push(collapse);
  await setDataset('shared');
