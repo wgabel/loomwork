@@ -155,12 +155,12 @@ test('cluster reserves the incoming slot and places every child at equal angular
  }
 });
 test('cluster expansion moves a neighboring territory as a group without stretching its children',()=>{
- const w=smallBranchFixture();w.toggle('A');
+ const w=smallBranchFixture(),collapsed=project(w,'cluster');w.toggle('A');
  const before=project(w,'cluster');
  w.toggle('B');const after=project(w,'cluster',{previousCluster:before.packing});
  assertSymmetric(after,'A');assertSymmetric(after,'B');assertSymmetric(after,'parent');
  assertClear(after);
- assert.notDeepEqual(pos(before.byId.get('A')),pos(after.byId.get('A')));
+ assert.notDeepEqual(pos(collapsed.byId.get('B')),pos(before.byId.get('B')));
  const old=childDistances(before,'A'),next=childDistances(after,'A');
  for(let i=0;i<old.length;i++)closeNumber(old[i],next[i]);
  const other=smallBranchFixture();other.toggle('B');const intermediate=project(other,'cluster');other.toggle('A');
