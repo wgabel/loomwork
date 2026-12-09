@@ -1,5 +1,5 @@
 import {element,button,field} from './dom.js';
-const statusLabel={'todo':'To do','in-progress':'In progress','done':'Done'};
+import {workStatusNames as statusLabel,workStatusText} from './work-status.js';
 const option=(id,title)=>{const n=element('option',title);n.value=id;return n;};
 const input=(name,value='')=>{const n=element('input');n.name=name;n.value=value;n.maxLength=200;return n;};
 
@@ -56,7 +56,7 @@ export function renderWorkSection(model,{writable,controls,draftChecks,updateDir
     const list=element('div',undefined,'work-list');body.append(list);
     batch(list,model.items,item=>{
       const row=element('details',undefined,'work-row');
-      row.append(element('summary',item.title+' · '+statusLabel[item.status]+(item.blocked&&item.status!=='done'?' · Blocked':'')));
+      row.append(element('summary',item.title+' · '+workStatusText(item.status,item.blocked)));
       let built=false;
       row.addEventListener('toggle',()=>{
         if(!row.open||built)return;built=true;

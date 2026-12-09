@@ -9,8 +9,9 @@ import {button,element} from './dom.js';
 import {Breadcrumbs} from './breadcrumbs.js';
 import {organizationColor,projectColor,ticketColor,layerColors} from './entity-colors.js';
 import {colorEditor} from './color-editor.js';
+import {workStatusNames as statusNames,workStatusText} from './work-status.js';
 const byId=id=>document.getElementById(id);
-const statusNames={'todo':'To do','in-progress':'In progress','done':'Done'};
+
 
 /** Composition adapter for the atlas prototype. No new mutations or synthetic persisted data. */
 export class AtlasController {
@@ -160,7 +161,7 @@ export class AtlasController {
         if(assignees.length>20)children.push(element('p','And '+(assignees.length-20)+' more','muted'));
       }
     }else{
-      children.push(element('p',statusNames[node.record.status]+(node.blocked&&node.record.status!=='done'?' · Blocked':''),'muted'));
+      children.push(element('p',workStatusText(node.record.status,node.blocked),'muted'));
       children.push(element('p','Assigned to: '+this.projectOrg.pathTo(node.record.assigneeId).map(n=>n.name).join(' / ')));
       children.push(element('p','Project: '+this.projectOrg.work.project(node.record.projectId).title));
       for(const id of node.record.dependsOn)children.push(element('p','Depends on: '+this.projectOrg.work.item(id).title,'muted'));

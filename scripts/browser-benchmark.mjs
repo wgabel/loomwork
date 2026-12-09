@@ -170,6 +170,37 @@ try{
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Review integration requirements'&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
  assert.ok(parseFloat(await page.locator('#project-zoom').textContent())>=240);
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Review integration requirements');
+ // Inspect real Canvas2D project labels at deeper zoom, not inspector text.
+ const projectDetail=await page.evaluate(async()=>{
+  const canvas=document.querySelector('#project-canvas'),ctx=canvas.getContext('2d');
+  const fillText=ctx.fillText,fillRect=ctx.fillRect,rows=[],boxes=[];
+  ctx.fillText=function(...args){
+   rows.push({text:args[0],font:this.font,argCount:args.length});
+   return fillText.apply(this,args);
+  };
+  ctx.fillRect=function(x,y,w,h){
+   if(h===20||h===17)boxes.push({left:x,top:y,right:x+w,bottom:y+h});
+   return fillRect.call(this,x,y,w,h);
+  };
+  try{
+   document.querySelector('[data-map="projects"][data-action="in"]').click();
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  }finally{ctx.fillText=fillText;ctx.fillRect=fillRect;}
+  const map=canvas.getBoundingClientRect();
+  const reserved=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark], [data-surface=projects] .canvas-controls, #project-scope')].filter(el=>!el.hidden).map(el=>{
+   const r=el.getBoundingClientRect();
+   return {left:r.left-map.left,top:r.top-map.top,right:r.right-map.left,bottom:r.bottom-map.top};
+  }).filter(r=>r.right>r.left&&r.bottom>r.top);
+  const overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+  return {rows,collisions:boxes.filter(box=>reserved.some(r=>overlap(box,r)))};
+ });
+ assert.ok(projectDetail.rows.some(r=>r.text==='Done'&&r.font.includes('12px')&&r.argCount===3));
+ assert.ok(projectDetail.rows.some(r=>r.text==='Assigned: Engineering 1'&&r.font.includes('12px')&&r.argCount===3));
+ assert.ok(projectDetail.rows.some(r=>r.text.startsWith('Review integration')&&r.font.includes('14px')&&r.argCount===3));
+ assert.deepEqual(projectDetail.collisions,[]);
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'project-semantic-detail.png')});
+
  await page.locator('#breadcrumbs [data-crumb-id="project:demo-project"]').click();
  await page.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Platform migration');

@@ -1,16 +1,18 @@
 import {dayWidth,dayAt} from './atlas-layout.js';
-import {packLabels} from './labels.js';
+import {labelCandidates,labelObstacles,projectMarkerRadius} from './labels.js';
+import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 const short=(text,n)=>text.length>n?text.slice(0,n-1)+'…':text;
 function line(c,a,b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
 function dot(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
 function diamond(c,x,y,r){c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);c.closePath();c.fill();}
 const inside=(edge,b)=>edge.minX<=b.maxX&&edge.maxX>=b.minX&&edge.minY<=b.maxY&&edge.maxY>=b.minY;
-export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme,kind){
+export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme,kind,{motion=null,now=performance.now(),reducedMotion=false,reserved=[]}={}){
   c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle=theme.background;c.fillRect(0,0,width,height);
-  if(!scene)return;
+  if(!scene){motion?.reset();return;}
   const scale=camera.scale,bounds=camera.bounds(width,height),world=(x,y)=>camera.worldToScreen(x,y);
   c.font=theme.font;c.textAlign='center';c.textBaseline='top';c.lineWidth=1;
   if(kind==='notes'){
+    motion?.reset();
     const a=world(bounds.minX,0),b=world(bounds.maxX,0);
     c.strokeStyle=theme.edge;line(c,a,b);
     // Calendar dates retain real spacing, including days with no notes.
@@ -39,7 +41,6 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
     return;
   }
   const visible=index.query(bounds,130/scale).filter(n=>n.kind==='project'||scale>=.18||n.id===selectedId);
-  const candidates=[];
   // Containment and dependency remain visually different; dependency edges appear at detail zoom.
   c.strokeStyle=theme.edge;c.beginPath();
   for(const edge of scene.edges)if(edge.kind==='hierarchy'&&scale>=.18&&inside(edge,bounds)){
@@ -52,7 +53,7 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
     c.stroke();c.setLineDash([]);
   }
   for(const node of visible){
-    const p=world(node.x,node.y),chosen=node.id===selectedId,r=Math.max(3,Math.min(48,node.radius*scale));
+    const p=world(node.x,node.y),chosen=node.id===selectedId,r=projectMarkerRadius(node,scale);
     if(node.kind==='project'){
       c.fillStyle=node.color;c.globalAlpha=.22;dot(c,p.x,p.y,r);c.globalAlpha=1;
       c.strokeStyle=node.color;c.lineWidth=1.5;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.stroke();
@@ -71,11 +72,11 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
       if(node.blocked&&node.record.status!=='done'&&r>=5){c.strokeStyle='#f3c879';c.strokeRect(p.x-r-3,p.y-r-3,2*r+6,2*r+6);}
     }
     if(chosen){c.strokeStyle=theme.selection;c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,r+6,0,Math.PI*2);c.stroke();c.lineWidth=1;}
-    if(chosen||node.kind==='project'||scale>=.58)candidates.push({node,x:p.x,y:p.y+r+8,selected:chosen,text:node.name});
   }
-  const ordered=[...candidates.filter(n=>n.selected),...candidates.filter(n=>!n.selected&&n.node.kind==='project'),...candidates.filter(n=>!n.selected&&n.node.kind==='ticket')];
-  for(const label of packLabels(ordered,width,height,s=>c.measureText(s).width)){
-    c.fillStyle=theme.background;c.fillRect(label.box.left,label.box.top,label.box.right-label.box.left,label.box.bottom-label.box.top);
-    c.fillStyle=label.selected?theme.selection:theme.label;c.fillText(label.text,label.x,label.y,160);
-  }
+  motion?.beginFrame(now,{reducedMotion});
+  const candidates=labelCandidates(visible,camera,selectedId,width,height,false,motion);
+  const obstacles=labelObstacles(visible,camera,selectedId);
+  const labels=packCanvasLabels(c,candidates,width,height,theme,{reserved,obstacles});
+  paintCanvasLabels(c,labels,theme,{motion});
+  motion?.endFrame();
 }

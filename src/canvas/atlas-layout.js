@@ -17,11 +17,11 @@ export function buildProjectMap(org,projects){
     const cols=Math.max(1,Math.min(columns,Math.ceil(Math.sqrt(count||1))));
     const width=Math.max(300,cols*190+60);
     const root={id:project.id,kind:'project',name:project.title,x:left+width/2,y:40,radius:29,record:project,color:projectColor(project),
-      done:items.filter(i=>i.status==='done').length,total:count};
+      done:items.filter(i=>i.status==='done').length,total:count,ownerName:org.get(project.ownerId).name};
     nodes.push(root);byId.set(root.id,root);
     for(let i=0;i<count;i++){
       const item=items[i],col=i%cols,row=Math.floor(i/cols);
-      const n={id:item.id,kind:'ticket',name:item.title,x:root.x+(col-(cols-1)/2)*190,y:200+row*115,radius:11,record:item,color:ticketColor(org,item),blocked:org.work.isBlocked(item.id)};
+      const n={id:item.id,kind:'ticket',name:item.title,x:root.x+(col-(cols-1)/2)*190,y:200+row*115,radius:11,record:item,color:ticketColor(org,item),blocked:org.work.isBlocked(item.id),assigneeName:org.get(item.assigneeId).name};
       nodes.push(n);byId.set(n.id,n);edges.push(edge(root,n));
       maxY=Math.max(maxY,n.y+50);
     }

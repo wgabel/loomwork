@@ -12,7 +12,7 @@ import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {Inspector} from './presentation/inspector.js';
 import {ContextToolbar} from './presentation/context-toolbar.js';
-import {button} from './presentation/dom.js';
+import {button,readCanvasExclusions} from './presentation/dom.js';
 import {WorkspacePanels} from './presentation/panels.js';
 import {readCanvasTheme} from './presentation/theme.js';
 import {pickScene} from './canvas/picking.js';
@@ -59,16 +59,7 @@ function contextAction(action,id){
 // renderer remains independent of DOM geometry and the contextual toolbar.
 function canvasExclusions(){
   if(byId('atlas-stage').dataset.layer!=='companies')return null;
-  const rect=canvas.getBoundingClientRect();
-  if(Math.abs(rect.width-width)>1||Math.abs(rect.height-height)>1)return null;
-  const reserved=[];
-  for(const control of toolbarExclusions){
-    if(control.hidden)continue;
-    const r=control.getBoundingClientRect();
-    if(r.width&&r.height&&r.right>rect.left&&r.left<rect.right&&r.bottom>rect.top&&r.top<rect.bottom)
-      reserved.push({left:r.left-rect.left,top:r.top-rect.top,right:r.right-rect.left,bottom:r.bottom-rect.top});
-  }
-  return reserved;
+  return readCanvasExclusions(canvas,width,height,toolbarExclusions);
 }
 function resolveContextToolbar(anchor,labels,reserved){
   if(!contextSelected||activeDrag||!anchor||reserved===null)return null;
