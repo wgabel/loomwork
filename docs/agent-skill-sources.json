@@ -100,6 +100,54 @@
           "sha": "280e2ed558e810cde2995f7dd2fc97204f03903b"
         }
       ]
+    },
+    {
+      "name": "property-based-testing",
+      "repository": "https://github.com/trailofbits/skills",
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "upstreamPath": "plugins/property-based-testing/skills/property-based-testing/",
+      "destination": ".agents/skills/property-based-testing",
+      "fileCount": 9,
+      "license": "CC-BY-SA-4.0",
+      "status": "vendored unmodified skill, references and assets; upstream license retained; no test library installed",
+      "files": [
+        {
+          "path": ".agents/skills/property-based-testing/README.md",
+          "sha": "2c49678009a0e3e796a31dda185935497dec450a"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/SKILL.md",
+          "sha": "1cc39d8d8cba5955bf9c8d7c9a2aef348722a55e"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/agents/openai.yaml",
+          "sha": "fdde0c37ebd8f31ea34fd945a0c3b784d51defe7"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/assets/trail-of-bits-mark.svg",
+          "sha": "7cd6e7ca7348897984f2498f301a888bb2f3ca71"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/generating.md",
+          "sha": "0133ccd27580a6f68d662807832de67cb1d91514"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/interpreting-failures.md",
+          "sha": "10aeac48d239da352206b8c49f72ee776e5ca5be"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/libraries.md",
+          "sha": "6b9964a46c014f5ecee78cd356fb0bdc4cbcd830"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/refactoring.md",
+          "sha": "d4be7fb1fd4f00e53fde109254dd6dc937248011"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/reviewing.md",
+          "sha": "a2ca783a7dabaece9e383f0ace972bb4fe2f7881"
+        }
+      ]
     }
   ]
 }

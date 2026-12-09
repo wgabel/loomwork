@@ -50,3 +50,5 @@ Run `npm run check:architecture` before submitting substantive changes. CI enfor
 ## Specialist graph layout and simulation guidance
 
 For graph positioning, layout policies, collision resolution or edge routing, read `.agents/skills/node-link-and-diagram-layout/SKILL.md` and the relevant references. For PD motion, numerical integration, sleep/wake, frame stalls or collision handling, read `.agents/skills/physics-tuning/SKILL.md` and its timestep reference. Apply only relevant engine-neutral guidance, preserve REQUIREMENTS.md R01/R02 and existing architecture; do not install runtime dependencies or execute upstream examples automatically. Combine with Superpowers and Loomwork Motion.
+
+For numerical solvers, geometry, state-machine invariants and serialization, read `.agents/skills/property-based-testing/SKILL.md` and appropriate references. Define meaningful properties and reproducible generated cases, complement with example and rendered interaction tests, and obtain approval before adding any test-library dependency.
