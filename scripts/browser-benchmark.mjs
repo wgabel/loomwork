@@ -60,6 +60,41 @@ try{
  };
  const screenshotDir=process.env.LOOMWORK_SCREENSHOTS;
  if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'desktop-overview.png')});}
+ // Exercise the real double-click path in a separate viewport so the existing
+ // layout, editor and benchmark scenarios retain their independent baseline.
+ for(const reducedMotion of ['no-preference','reduce']){
+  const focusPage=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion});
+  focusPage.on('pageerror',e=>errors.push(e.message));
+  try{
+   await focusPage.goto(url);
+   await focusPage.waitForFunction(()=>document.querySelector('#counts').textContent==='7 visible / 19 total nodes');
+   await focusPage.click('#fit');
+   const fixture=new Workspace(createDemo(2,2,3)),before=project(fixture,'radial'),rect=await focusPage.locator('#canvas').boundingBox();
+   const fitted=new Camera();fitted.fit(before.bounds,rect.width,rect.height);
+   const node=before.byId.get('d-0-t-0'),point=fitted.worldToScreen(node.x,node.y);
+   await focusPage.evaluate(()=>{
+    document.querySelector('#canvas').addEventListener('loomwork:transition',e=>{window.focusTransition=e.detail;},{once:true});
+   });
+   await focusPage.mouse.dblclick(rect.x+point.x,rect.y+point.y);
+   await focusPage.waitForFunction(()=>window.focusTransition?.reason==='focus'&&document.querySelector('#canvas').dataset.transition==='idle');
+   const result=await focusPage.evaluate(()=>window.focusTransition);
+   assert.equal(result.nodes,10);
+   assert.ok(reducedMotion==='reduce'?result.frames===1:result.frames>1);
+   assert.equal(await focusPage.locator('#counts').textContent(),'10 visible / 19 total nodes');
+   assert.equal(await focusPage.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering 1');
+   assert.equal(await focusPage.locator('#inspector-panel').isVisible(),false);
+   if(screenshotDir)await focusPage.screenshot({path:join(screenshotDir,'contextual-focus-'+reducedMotion+'.png')});
+   // Check the actual projected parent/children, not only the breadcrumb.
+   await focusPage.evaluate(()=>{
+    const select=document.querySelector('#view');select.value='folder';select.dispatchEvent(new Event('change'));
+   });
+   await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&!document.querySelector('#folder-table').hidden);
+   for(const id of ['company','d-0','d-0-t-0','p-0','p-1','p-2','d-1']){
+    assert.equal(await focusPage.locator('.folder-row[data-entity-id="'+id+'"]').count(),1,id+' must remain in the projected tree');
+   }
+   assert.equal(await focusPage.locator('.folder-row[data-entity-id="d-0-t-0"]').getAttribute('aria-expanded'),'true');
+  }finally{await focusPage.close();}
+ }
  // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
  // Count real Canvas2D work after the existing motion/observer events settle.
  const verifyIdleCanvases=async label=>{
@@ -642,12 +677,16 @@ try{
   assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
   assert.equal(await mobile.locator('#navigation-panel').isVisible(),false);
   const mobileToolbar=mobile.locator('#context-toolbar');
+  await mobile.waitForFunction(()=>{const canvas=document.querySelector('#canvas');return canvas.dataset.cameraTransition==='idle'&&canvas.dataset.transition==='idle';});
   await mobileToolbar.waitFor({state:'visible'});
   const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
   assert.ok(bounds.x>=mapBounds.x&&bounds.x+bounds.width<=mapBounds.x+mapBounds.width);
   assert.ok(bounds.y>=mapBounds.y&&bounds.y+bounds.height<=mapBounds.y+mapBounds.height);
   for(const control of await mobileToolbar.locator('button').all()){
-    const target=await control.boundingBox();assert.ok(target.width>=44&&target.height>=44);
+    const target=await control.boundingBox(),layout=await control.evaluate(el=>({width:el.offsetWidth,height:el.offsetHeight}));
+    // CSS transforms can introduce fractional coordinate rounding. Check the
+    // actual layout target and allow only subpixel error in the rendered box.
+    assert.ok(layout.width>=44&&layout.height>=44&&target.width>=43.95&&target.height>=43.95,JSON.stringify({viewport:width,target,layout}));
   }
   await verifyLabelExclusions(mobile);
   if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-context-toolbar-'+width+'.png')});

@@ -17,7 +17,7 @@ export class AtlasMap {
     this.surface=canvas.closest('.atlas-surface');
     this.exclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark]'),...this.surface.querySelectorAll('.canvas-controls, .atlas-context-label')];
     bindViewportControls(this.surface.querySelector('.canvas-controls'),{fit:()=>this.fit(),zoom:factor=>this.zoom(factor)});
-    bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active,pick:(point,options)=>this.pick(point,options),focus:point=>this.pick(point)});
+    bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active,pick:(point,options)=>this.pick(point,options)?.id??null,focus:id=>this.select(id,{center:true})});
     observeViewport({canvas,surface:this.surface,panels:[...document.querySelectorAll('#navigation-panel, #inspector-panel')],
       reducedMotion:this.reducedMotion,resize:()=>this.resize(),invalidate:()=>this.invalidate(),
       onPositionChange:()=>{if(!this.active)this.labelMotion.reset();},shouldInvalidatePanels:()=>this.active});

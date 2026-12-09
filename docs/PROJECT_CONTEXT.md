@@ -107,7 +107,7 @@ The company map is first a professional contact reference: who is this person, w
 - Collaboration links separate from containment. External roots may link to primary organization/company/department/team. Dashed styling/type labels distinguish collaboration from reporting structure.
 - Deterministic radial forest; external clusters initially placed in a separate band. Alternate folder/table projection uses the same IDs and animates between projections.
 - Pan, wheel zoom, touch pinch, search, focus, expandable/collapsible branches and contextual inspector.
-- Click opens inspector and smoothly zooms to the selected node. Single-click does not collapse/hide unrelated branches. Explicit inspector Focus or double-click isolates a subtree. Folder view centers the selected row while preserving readable alignment.
+- Click opens inspector and smoothly zooms to the selected node. Single-click does not collapse/hide unrelated branches. Explicit inspector Focus or double-click reveals a branch in place, keeping its parent and other existing context; focus, breadcrumbs and search share this behavior. Folder view centers the selected row while preserving readable alignment.
 - Editable name, valid parent, creation of allowed child types, external company creation and link/unlink via shared commands. Synthetic fixtures remain read-only for business edits.
 - Optional work-count overlay rolls up unfinished assignments by hierarchy.
 - Sidebar search and navigation supply accessible alternatives to canvas picking.
@@ -206,7 +206,7 @@ The user specifically asked that company node clicks animate exactly like projec
 - Company/department/team/person zoom centers selected node with appropriate detail scale, without changing hierarchy/collapse state. Table rows remain left-aligned.
 - Click selection updates inspector/breadcrumbs; camera motion is not a domain action.
 - Manual pan/zoom cancels automatic camera motion; resize can retarget ongoing focus. Reduced motion settles immediately.
-- Explicit Focus and double-click retain subtree navigation semantics.
+- Explicit Focus and double-click preserve the forest and frame the selected node, parent and direct children; search and ancestor breadcrumbs use the same path-opening operation. Existing expanded branches use camera motion alone, and new children enter using the existing projection morph.
 - Projection/expand/collapse morphs use the existing 450 ms SceneMorph path. Stable IDs, entering/exiting geometry, interruptible animation, current-geometry hit testing and target eligibility. No domain mutation or full spatial grid rebuild each frame.
 - Preserve one frame scheduling path per map; animate only when required. Do not introduce continuous idle rendering, unnecessary JS animation libraries or duplicate camera code.
 
