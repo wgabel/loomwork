@@ -57,3 +57,7 @@ test('focus and morph share pose interpolation with independent cameras',()=>{
  motionApi.interpolateCameraPose(a,from,target,.5);
  assert.deepEqual({...b},{...a});
 });
+
+test('organization detail camera uses only marker and viewport inputs',()=>{
+ assert.equal(organizationFocusCamera.length,4,'detail camera must not require an unused scene argument');
+});
