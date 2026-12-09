@@ -200,6 +200,9 @@ try{
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'context-toolbar.png')});
  await page.click('#close-inspector');
 
+ // Example maps are available only in explicitly selected read-only demos.
+ await setDataset('small');
+ await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Read-only synthetic demo'));
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  const beforeAtlasZoom=await page.locator('#zoom').textContent();
  await page.click('#zoom-in');
@@ -480,6 +483,43 @@ try{
  assert.ok(snapshot.relationships.some(l=>l.externalId===vendor.id&&l.internalId==='d-0-t-0'));
  assert.ok(snapshot.records.some(n=>n.id==='browser-sync'&&n.name==='Renamed in browser'));
  assert.ok(snapshot.records.some(n=>n.name==='Browser department'));
+ // Actual history: direct Structure entry, project entry, deduplicated reference
+ // and explicit All scope. Never display fictional entries in a writable workspace.
+ await page.fill('#search','Engineering');
+ await page.locator('#results button').filter({hasText:'Engineering'}).first().click();
+ await layer('notes').click();await settle('notes');
+ assert.match(await page.locator('#history-scope').textContent(),/Engineering/);
+ assert.equal(await page.locator('#history-empty').isVisible(),true);
+ assert.equal(await page.locator('#atlas-navigation .nav-item').count(),0);
+ await page.click('#history-new');
+ await page.locator('[name=history-title]').fill('Engineering meeting');
+ await page.locator('[name=history-content]').fill('Decision: review API');
+ assert.match(await page.locator('.history-references').textContent(),/Engineering/);
+ await page.getByRole('combobox',{name:'Reference type',exact:true}).selectOption('project');
+ await page.getByRole('searchbox',{name:'Find reference'}).fill('Browser project');
+ await page.getByRole('button',{name:'Add reference',exact:true}).click();
+ await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Engineering meeting');
+ const journal=await (await page.request.get(url+'/api/organization')).json();
+ const entry=journal.history.find(n=>n.title==='Engineering meeting');
+ assert.equal(entry.references.length,2);
+ assert.equal(entry.references[0].id,'d-0');
+ assert.equal(entry.references[1].type,'project');
+ assert.equal(await page.locator('#atlas-navigation .nav-item').count(),1);
+ await page.locator('[name=history-content]').fill('Revised decision');
+ await page.getByRole('button',{name:'Save changes',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details [role=status]')?.textContent==='Changes saved');
+ await page.click('#close-inspector');
+ await layer('companies').click();await settle('companies');
+ await page.click('#root');
+ await layer('projects').click();await settle('projects');
+ await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
+ await layer('notes').click();await settle('notes');
+ assert.equal(await page.locator('#history-scope').textContent(),'Browser project');
+ assert.equal(await page.locator('#atlas-navigation .nav-item').count(),1);
+ await page.selectOption('#atlas-context-scope','all');
+ assert.equal(await page.locator('#history-scope').textContent(),'All history');
+ await layer('companies').click();await settle('companies');
  // R0 characterization: an in-flight shared snapshot must not overwrite
  // a newer dataset selection. Hold the real HTTP response, not a sleep.
  const racePage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});

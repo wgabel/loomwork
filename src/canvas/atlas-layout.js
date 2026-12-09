@@ -42,7 +42,7 @@ function calendarEntry(entry){
   return {...entry,day,time,body:entry.content};
 }
 export function buildHistoryMap(entries){
-  const sorted=entries.map(calendarEntry).sort((a,b)=>a.day.localeCompare(b.day)||a.time.localeCompare(b.time)||(a.timestamp&&b.timestamp?Date.parse(a.timestamp)-Date.parse(b.timestamp):0)||a.id.localeCompare(b.id));
+  const sorted=entries.map(calendarEntry).sort((a,b)=>a.day.localeCompare(b.day)||(a.timestamp&&b.timestamp?Date.parse(a.timestamp)-Date.parse(b.timestamp):a.time.localeCompare(b.time))||a.id.localeCompare(b.id));
   const first=sorted.length?dayNumber(sorted[0].day):dayNumber('1970-01-01');
   const last=sorted.length?dayNumber(sorted.at(-1).day):first;
   const nodes=[],counts=new Map();

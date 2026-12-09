@@ -76,3 +76,14 @@ test('reference search returns typed stable identities and bounded results',()=>
  assert.deepEqual(query.searchContextReferences(org,'task').map(r=>r.reference),[{type:'ticket',id:'t'}]);
  assert.equal(query.searchContextReferences(org,'',2).length,2);
 });
+
+test('real history projection converts UTC timestamp to local calendar and preserves stable identity',async()=>{
+ const {buildHistoryMap}=await import('../src/canvas/atlas-layout.js');
+ const date=new Date(timestamp),pad=n=>String(n).padStart(2,'0');
+ const day=date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate());
+ const entry={id:'n',title:'Meeting',timestamp,kind:'meeting',content:'Notes',references:[]};
+ const scene=buildHistoryMap([entry]);
+ assert.equal(scene.byId.get('n').record.day,day);
+ assert.equal(scene.byId.get('n').record.body,'Notes');
+ assert.equal(scene.byId.get('n').record.timestamp,timestamp);
+});

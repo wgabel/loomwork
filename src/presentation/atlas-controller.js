@@ -189,7 +189,7 @@ export class AtlasController {
     const project=this.projectOrg?.work.project(this.projectContext);
     byId('project-landmark').textContent=project?.title??'All projects';
     byId('project-landmark').previousElementSibling.previousElementSibling.style.color=projectColor(project);
-    if(this.deck.active==='notes'&&this.historyAnchor?.type==='node')byId('project-landmark').textContent='Projects';
+    if(this.deck.active==='notes'&&(!this.historyAnchor||this.historyAnchor.type==='node'))byId('project-landmark').textContent='Projects';
     this.renderBreadcrumbs();
   }
   goOrganization(id){if(this.deck.active!=='companies'&&!this.deck.go('companies'))return;this.navigateOrganization(id);}
