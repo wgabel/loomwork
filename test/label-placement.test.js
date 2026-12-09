@@ -50,7 +50,7 @@ test('a fully occluded viewport does not generate any labels',()=>{
   assert.deepEqual(pack([n],{selected:n.id,reserved:[{left:0,top:0,right:320,bottom:400}]}),[]);
 });
 test('selected ring and external company outline are protected; fading markers do not block',()=>{
-  const a=entity('Selected','team',100,100,12),b=entity('Vendor','company',200,100,24,{organizationType:'vendor'}),c=entity('Exit','person',100,160,6,{opacity:.2});
+  const a=entity('Selected','team',100,100,12),b=entity('Vendor','company',200,100,24,{secondaryRoot:true}),c=entity('Exit','person',100,160,6,{opacity:.2});
   assert.deepEqual(labels.labelObstacles([a,b,c],new Camera(),a.id),[
     {left:82,top:82,right:118,bottom:118},
     {left:171,top:71,right:229,bottom:129}
