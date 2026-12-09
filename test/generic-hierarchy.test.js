@@ -62,3 +62,45 @@ test('typed POC records and typed add commands are rejected',()=>{
  assert.throws(()=>new Organization([{...root,kind:'company'}]),/Unknown node property/);
  assert.throws(()=>applyCommand(bike(),{type:'add',id:'legacy',kind:'person',name:'Legacy',parentId:'bike'}),/no predefined type/);
 });
+
+test('move eligibility matches the ancestor reference for unordered forests and rebuilt aggregates',()=>{
+ const records=[
+  {id:'deep',name:'Deep',parentId:'branch'},
+  {id:'root-a',name:'A',parentId:null},
+  {id:'other-child',name:'Other child',parentId:'root-b'},
+  {id:'leaf',name:'Leaf',parentId:'root-a'},
+  {id:'branch',name:'Branch',parentId:'root-a'},
+  {id:'root-b',name:'B',parentId:null},
+  {id:'sibling',name:'Sibling',parentId:'branch'}
+ ];
+ const original=new Organization(records),moved=applyCommand(original,{type:'move',id:'branch',parentId:'leaf'});
+ for(const org of [original,moved]){
+  const ids=[...org.values()].map(n=>n.id).concat('missing');
+  for(const id of ids)for(const parentId of ids){
+   const node=org.get(id),parent=org.get(parentId);
+   const expected=Boolean(node&&node.parentId!==null&&parent&&org.rootOf(id)===org.rootOf(parentId)&&!org.pathTo(parentId).some(n=>n.id===id));
+   assert.equal(org.canMoveTo(id,parentId),expected,id+' -> '+parentId);
+  }
+  assert.deepEqual([...org.values()].map(n=>n.id),records.map(n=>n.id));
+  assert.deepEqual(org.rootIds,['root-a','root-b']);
+ }
+ assert.equal(original.depthOf('deep'),2);
+ assert.equal(moved.depthOf('deep'),3);
+});
+
+test('deep hierarchy eligibility does not allocate or walk ancestor paths per candidate',()=>{
+ const records=[{id:'root',name:'Root',parentId:null}];
+ for(let i=0;i<12000;i++)records.push({id:'n'+i,name:'Node '+i,parentId:i?'n'+(i-1):'root'});
+ records.push({id:'sibling',name:'Sibling',parentId:'root'},{id:'other',name:'Other',parentId:null});
+ const org=new Organization(records);
+ assert.equal(org.depthOf('n11999'),12000);
+ // Instrument the existing public path lookup: eligibility must be indexed.
+ org.pathTo=()=>assert.fail('move eligibility must not walk or allocate ancestor paths');
+ assert.equal(org.canMoveTo('n0','n11999'),false);
+ assert.equal(org.canMoveTo('n11999','n0'),true);
+ assert.equal(org.canMoveTo('n11999','sibling'),true);
+ assert.equal(org.canMoveTo('n11999','other'),false);
+ assert.equal(org.canMoveTo('root','sibling'),false);
+ assert.equal(org.canMoveTo('n11999','missing'),false);
+ for(let i=0;i<12000;i++)assert.equal(org.canMoveTo('n6000','n'+i),i<6000);
+});
