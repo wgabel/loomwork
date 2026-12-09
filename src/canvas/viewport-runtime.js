@@ -1,5 +1,6 @@
 import {Camera,MAX_SCALE} from './camera.js';
 import {CameraMotion,FOCUS_DURATION} from './camera-motion.js';
+import {SpatialIndex} from './spatial.js';
 
 /** Shared CSS-pixel to backing-store sizing. Avoid resetting an unchanged canvas. */
 export function resizeCanvasBackingStore(canvas,width,height,dpr=1){
@@ -27,6 +28,14 @@ export class FrameClock {
 /** Shared camera manipulation and resize lifecycle; projection-specific focus
  * targets and drawing remain adapter responsibilities. */
 export class ViewportRuntime {
+  #scene=null;#index=null;
+  get scene(){return this.#scene;}
+  get index(){return this.#index;}
+  /** Install settled geometry or borrow its explicitly supplied moving index. */
+  setScene(scene,index){
+    const nextIndex=scene===null?null:index??new SpatialIndex(scene.nodes);
+    this.#scene=scene;this.#index=nextIndex;
+  }
   constructor(camera=new Camera(),{onState=()=>{}}={}){
     this.camera=camera;this.motion=new CameraMotion(camera,onState);this.width=1;this.height=1;
   }

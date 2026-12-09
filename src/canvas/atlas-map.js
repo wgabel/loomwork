@@ -1,5 +1,4 @@
 import {Camera} from './camera.js';
-import {SpatialIndex} from './spatial.js';
 import {bindCanvas} from './interaction.js';
 import {drawAtlas} from './atlas-renderer.js';
 import {focusCamera} from './atlas-focus.js';
@@ -13,7 +12,7 @@ export class AtlasMap {
   constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true){
     this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;
     this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{onState:state=>{canvas.dataset.cameraTransition=state;}});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
-    this.scene=null;this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
+    this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
     this.clock=new FrameClock(fn=>requestAnimationFrame(fn),id=>cancelAnimationFrame(id),now=>this.draw(now));
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.surface=canvas.closest('.atlas-surface');
@@ -27,8 +26,10 @@ export class AtlasMap {
     bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active,pick:(point,options)=>this.pick(point,options),focus:point=>this.pick(point)});
     new ResizeObserver(()=>this.resize()).observe(canvas);this.resize();
   }
+  get scene(){return this.viewport.scene;}
+  get index(){return this.viewport.index;}
   get active(){return this.surface.dataset.position==='active';}
-  reset(){this.labelMotion.reset();this.cancelMotion();this.initial=true;this.selectedId=null;this.scene=null;this.invalidate();}
+  reset(){this.labelMotion.reset();this.cancelMotion();this.initial=true;this.selectedId=null;this.viewport.setScene(null);this.invalidate();}
   resize(){
     const w=Math.max(1,this.canvas.clientWidth),h=Math.max(1,this.canvas.clientHeight);
     const changed=w!==this.width||h!==this.height,retarget=changed&&this.motion.active&&this.scene?.byId.get(this.selectedId);
@@ -40,7 +41,7 @@ export class AtlasMap {
     this.invalidate();
   }
   setScene(scene,{refit=false}={}){
-    this.scene=scene;this.index=new SpatialIndex(scene.nodes);
+    this.viewport.setScene(scene);
     if(!scene.byId.has(this.selectedId))this.selectedId=null;
     if(this.initial||refit)this.fit();else this.invalidate();
   }
