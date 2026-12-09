@@ -1,4 +1,5 @@
-import {labelCandidates,packLabels,labelObstacles,labelLinesOutside} from './labels.js';
+import {labelCandidates,labelObstacles} from './labels.js';
+import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 import {LabelMotion} from './label-motion.js';
 
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
@@ -117,27 +118,13 @@ export class CanvasRenderer {
       c.font=theme.font;c.textAlign='center';c.textBaseline='top';
       this.#labelMotion.beginFrame(now,{reducedMotion});
       const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height,showWork,this.#labelMotion);
-      const font=kind=>kind==='identity'?(theme.identityFont??theme.font):(theme.detailFont??theme.font);
-      const useFont=kind=>{const next=font(kind);if(c.font!==next)c.font=next;};
       const obstacles=labelObstacles(nodes,camera,selectedId);
-      const labels=packLabels(candidates,this.#width,this.#height,(text,kind)=>{useFont(kind);return c.measureText(text).width;},{reserved,obstacles});
+      const labels=packCanvasLabels(c,candidates,this.#width,this.#height,theme,{reserved,obstacles});
       for(const label of labels)if(label.selected)include(label.box);
       // A caller may reserve a screen-space overlay after label packing. It
       // cannot cover the selected anchor and may reclaim other label rows.
       const overlay=resolveOverlay?.(selectedAnchor,labels.flatMap(label=>label.lines.map(line=>line.box)))??null;
-      for(const label of labels){
-        c.globalAlpha=opacity(label.node);
-        const rows=this.#labelMotion.present(label,labelLinesOutside(label,overlay));
-        for(const line of rows){
-          c.globalAlpha=opacity(label.node);
-          useFont(line.kind);
-          c.fillStyle=theme.background;
-          c.fillRect(line.box.left,line.box.top,line.box.right-line.box.left,line.box.bottom-line.box.top);
-          c.fillStyle=line.kind==='detail'?theme.muted:label.selected?theme.selection:theme.label;
-          c.globalAlpha=opacity(label.node)*line.alpha;
-          c.fillText(line.text,line.x,line.y);
-        }
-      }
+      paintCanvasLabels(c,labels,theme,{overlay,motion:this.#labelMotion});
       this.#labelMotion.endFrame();
       c.globalAlpha=1;
     }else{
