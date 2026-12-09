@@ -53,8 +53,6 @@ export class Workspace {
     for (const node of this.#organization.values()) if (this.#organization.depthOf(node.id)>=2&&this.#organization.childrenOf(node.id).length) this.#collapsed.add(node.id);
     this.#collapsed.delete(this.#focusId);
   }
-  /** Compatibility method for older tests/clients; collapse is depth-based. */
-  collapseTeams(){this.collapseDeepBranches();}
   /** Reveal a search result by focusing its immediate container if needed. */
   reveal(id) {
     const node = this.#organization.get(id);
