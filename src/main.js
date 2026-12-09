@@ -36,6 +36,7 @@ function cancelLayoutDrag(){dragBinding?.cancelDrag();}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
 const viewport=new ViewportRuntime(camera,{
+  boundedCamera:true,
   onState:state=>{canvas.dataset.cameraTransition=state;},
   draw:now=>{
     if(document.hidden)return false;
@@ -217,7 +218,7 @@ function animateProjection(reason,anchorId=null,options={}){
   // Local spatial operations use the chosen damped endpoint response.
   // Bulk and cross-projection morphs retain their bounded-duration reference
   // timing: the coordinate systems may be radically different.
-  const strategy=spatial()&&!['view','expand-all','collapse-all','overview','organization-added'].includes(reason)&&options.action!=='reset-all'?'endpoint-pd':'smoothstep';
+  const strategy=spatial()&&!['view','expand-all','collapse-all','overview','organization-added'].includes(reason)&&options.action!=='reset-all'?'endpoint-pd':'bounded-smoothstep';
   transition.start(to,target,{duration:reducedMotion.matches?0:450,strategy,onComplete:metrics=>{
     updatePanels();canvas.dataset.transition='idle';
     if(view()==='folder')showFolder();
@@ -464,8 +465,8 @@ const resize=()=>{
 observeViewport({canvas,surface:companySurface,panels:['inspector-panel','navigation-panel'].map(byId),
   reducedMotion,resize,invalidate});
 document.addEventListener('visibilitychange',()=>{
-  transition.resetMotionClock();
+  transition.resetMotionClock();cameraMotion.resetClock();
   if(document.hidden)viewport.cancelFrame();else viewport.invalidate();
 });
-reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches)transition.finishImmediately();viewport.invalidate();});
+reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches){transition.finishImmediately();cameraMotion.finishImmediately();}viewport.invalidate();});
 loadDemo();

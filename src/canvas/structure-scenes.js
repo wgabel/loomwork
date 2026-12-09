@@ -7,10 +7,12 @@ const sameParent=(a,b)=>(a.parentId??null)===(b.parentId??null);
 const pinMap=prefs=>new Map(prefs.snapshot().map(p=>[p.id,p]));
 const pinEqual=(a,b)=>JSON.stringify(a??null)===JSON.stringify(b??null);
 function markerConflicts(scene){
+ const pinned=scene.nodes.filter(n=>n.pinned);
+ if(!pinned.length)return [];
  const index=new SpatialIndex(scene.nodes),found=[],seen=new Set();
- for(const n of scene.nodes){
+ for(const n of pinned){
   for(const other of index.query(pointBounds(n),n.radius+index.maxRadius)){
-   if(n===other||(!n.pinned&&!other.pinned))continue;
+   if(n===other)continue;
    if(Math.hypot(n.x-other.x,n.y-other.y)+1e-6>=n.radius+other.radius)continue;
    const ids=[n.id,other.id].sort(),key=JSON.stringify(ids);
    if(!seen.has(key)){seen.add(key);found.push({ids,kind:'pinned-marker'});}
