@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loomwork · Exploration laboratory</title>
+<link rel="stylesheet" href="../styles.css">
+<link rel="stylesheet" href="./exploration.css">
+</head>
+<body class="exploration-lab">
+<header class="lab-header">
+  <div><h1>Entity exploration</h1><p class="muted">Laboratory · isolated example data</p></div>
+  <a href="../../index.html">Return to Loomwork</a>
+</header>
+<div class="lab-controls" aria-label="Experiment controls">
+  <label>Scenario <select id="scenario"><option value="normal">Normal</option><option value="crowded">Crowded</option><option value="long">Long names</option></select></label>
+  <label>Detail placement <select id="placement"><option value="adjacent">Beside node</option><option value="within">Within node</option></select></label>
+  <label class="lab-motion"><input id="reduce" type="checkbox"> Reduce motion</label>
+</div>
+<main id="lab-stage" class="lab-stage" aria-label="Interactive example graph">
+  <svg id="edges" class="lab-edges" aria-hidden="true"></svg>
+  <div id="nodes" class="lab-nodes"></div>
+  <section id="detail" class="lab-detail" aria-label="Selected node details" hidden></section>
+  <div id="actions" class="lab-actions" aria-label="Selected node actions" hidden></div>
+  <form id="edit" class="lab-edit" hidden></form>
+  <div class="lab-zoom" aria-label="Camera controls">
+    <button id="out" aria-label="Zoom out">−</button>
+    <output id="zoom">100%</output>
+    <button id="in" aria-label="Zoom in">+</button>
+    <button id="fit">Fit</button>
+  </div>
+</main>
+<footer class="lab-footer"><span id="context" role="status">Select a node</span><button id="details-fallback" hidden>Read details</button><button id="action-fallback" hidden>Actions</button><span id="level" class="muted"></span></footer>
+<script type="module" src="./exploration.js"></script>
+</body>
+</html>
