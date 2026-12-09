@@ -5,7 +5,7 @@ import {labelCandidates,packLabels} from '../src/canvas/labels.js';
 import {pickScene} from '../src/canvas/picking.js';
 import {SpatialIndex} from '../src/canvas/spatial.js';
 import {SceneMorph} from '../src/canvas/morph.js';
-const node=(id,kind,x,y,radius=12,opacity=1)=>({id,kind,x,y,radius,opacity,name:id});
+const node=(id,kind,x,y,radius=12,opacity=1)=>({id,kind,x,y,radius,opacity,root:kind==='company',name:id});
 const scene=nodes=>({nodes,byId:new Map(nodes.map(n=>[n.id,n])),edges:[],bounds:{minX:0,minY:0,maxX:300,maxY:300}});
 test('pinch anchors world position at moving midpoint and clamps scale',()=>{
  const c=new Camera(),before={x:100,y:80},after={x:120,y:95},world=c.screenToWorld(before.x,before.y);
