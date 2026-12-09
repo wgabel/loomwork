@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {SceneMorph} from '../src/canvas/morph.js';
-import {project,interpolateScene} from '../src/canvas/projections.js';
+import {project} from '../src/canvas/projections.js';
+import {interpolateScene} from '../scripts/test-support/morph-reference.mjs';
 import {Workspace} from '../src/application/workspace.js';
 import {createDemo} from '../src/infrastructure/demo.js';
 test('prepared morph agrees with reference and retains buffers at 10k nodes',()=>{
