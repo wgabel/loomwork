@@ -2,8 +2,8 @@
 /**
  * Valid work commands. Update fields are optional; null color clears a custom color.
  * @typedef {(
- *   {type:'project-add',id:string,title:string,ownerId:string} |
- *   {type:'project-update',id:string,title?:string,ownerId?:string,color?:string|null} |
+ *   {type:'project-add',id:string,title:string,ownerId:string,participantIds?:string[]} |
+ *   {type:'project-update',id:string,title?:string,ownerId?:string,participantIds?:string[],color?:string|null} |
  *   {type:'work-add',id:string,title:string,projectId:string,assigneeId:string,status?:WorkStatus} |
  *   {type:'work-update',id:string,title?:string,status?:WorkStatus,assigneeId?:string,color?:string|null} |
  *   {type:'dependency-add',id:string,dependencyId:string} |
@@ -24,10 +24,10 @@ export function applyWorkCommand(organization,command){
   const replace=(records,next)=>{records[records.findIndex(r=>r.id===id)]=next;};
   switch(command.type){
     case 'project-add':
-      projects.push({id,title:command.title,ownerId:command.ownerId});break;
+      projects.push({id,title:command.title,ownerId:command.ownerId,participantIds:command.participantIds});break;
     case 'project-update':
       if(!project)throw new Error('Unknown project');
-      replace(projects,{...project,...(command.title!==undefined?{title:command.title}:{}),...(command.ownerId!==undefined?{ownerId:command.ownerId}:{}),...(command.color!==undefined?{color:command.color}:{})});break;
+      replace(projects,{...project,...(command.title!==undefined?{title:command.title}:{}),...(command.ownerId!==undefined?{ownerId:command.ownerId}:{}),...(command.participantIds!==undefined?{participantIds:command.participantIds}:{}),...(command.color!==undefined?{color:command.color}:{})});break;
     case 'work-add':
       items.push({id,title:command.title,projectId:command.projectId,assigneeId:command.assigneeId,status:command.status??'todo',dependsOn:[]});break;
     case 'work-update':

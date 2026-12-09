@@ -5,7 +5,10 @@ export const tableFields=Object.freeze({
   relationships:Object.freeze(['id','externalId','internalId','position']),
   projects:Object.freeze(['id','title','ownerId','color','position']),
   work_items:Object.freeze(['id','title','projectId','assigneeId','status','color','position']),
-  dependencies:Object.freeze(['id','itemId','dependencyId','position'])
+  dependencies:Object.freeze(['id','itemId','dependencyId','position']),
+  project_participants:Object.freeze(['id','projectId','nodeId','position']),
+  history_entries:Object.freeze(['id','title','timestamp','content','kind','position']),
+  history_references:Object.freeze(['id','entryId','targetType','targetId','position'])
 });
 export const workspaceTables=Object.freeze(Object.keys(tableFields));
 const ordered=rows=>[...rows].sort((a,b)=>a.position-b.position);
@@ -18,7 +21,10 @@ export function workspaceRows(snapshot){
     relationships:snapshot.relationships.map((l,position)=>({id:l.id,externalId:l.externalId,internalId:l.internalId,position})),
     projects:snapshot.work.projects.map((p,position)=>({id:p.id,title:p.title,ownerId:p.ownerId,color:p.color??null,position})),
     work_items:snapshot.work.items.map((w,position)=>({id:w.id,title:w.title,projectId:w.projectId,assigneeId:w.assigneeId,status:w.status,color:w.color??null,position})),
-    dependencies:snapshot.work.items.flatMap(w=>w.dependsOn.map((dependencyId,position)=>({id:JSON.stringify([w.id,dependencyId]),itemId:w.id,dependencyId,position})))
+    dependencies:snapshot.work.items.flatMap(w=>w.dependsOn.map((dependencyId,position)=>({id:JSON.stringify([w.id,dependencyId]),itemId:w.id,dependencyId,position}))),
+    project_participants:snapshot.work.projects.flatMap(p=>(p.participantIds??[]).map((nodeId,position)=>({id:JSON.stringify([p.id,nodeId]),projectId:p.id,nodeId,position}))),
+    history_entries:(snapshot.history??[]).map((n,position)=>({id:n.id,title:n.title,timestamp:n.timestamp,content:n.content,kind:n.kind,position})),
+    history_references:(snapshot.history??[]).flatMap(n=>n.references.map((ref,position)=>({id:JSON.stringify([n.id,ref.type,ref.id]),entryId:n.id,targetType:ref.type,targetId:ref.id,position})))
   };
 }
 /**
@@ -31,14 +37,18 @@ export function workspaceSnapshot(revision,rows){
     if(!deps.has(d.itemId))deps.set(d.itemId,[]);
     deps.get(d.itemId).push(d.dependencyId);
   }
+  const participants=new Map(),references=new Map();
+  for(const p of ordered(rows.project_participants??[])){if(!participants.has(p.projectId))participants.set(p.projectId,[]);participants.get(p.projectId).push(p.nodeId);}
+  for(const r of ordered(rows.history_references??[])){if(!references.has(r.entryId))references.set(r.entryId,[]);references.get(r.entryId).push({type:r.targetType,id:r.targetId});}
   return {
     revision,
     records:ordered(rows.nodes).map(n=>withColor({id:n.id,name:n.name,parentId:n.parentId},n.color)),
     relationships:ordered(rows.relationships).map(l=>({id:l.id,externalId:l.externalId,internalId:l.internalId})),
     work:{
-      projects:ordered(rows.projects).map(p=>withColor({id:p.id,title:p.title,ownerId:p.ownerId},p.color)),
+      projects:ordered(rows.projects).map(p=>withColor({id:p.id,title:p.title,ownerId:p.ownerId,...(participants.has(p.id)?{participantIds:participants.get(p.id)}:{})},p.color)),
       items:ordered(rows.work_items).map(w=>withColor({id:w.id,title:w.title,projectId:w.projectId,assigneeId:w.assigneeId,status:w.status,dependsOn:deps.get(w.id)??[]},w.color))
-    }
+    },
+    history:ordered(rows.history_entries??[]).map(n=>({id:n.id,title:n.title,timestamp:n.timestamp,content:n.content,kind:n.kind,references:references.get(n.id)??[]}))
   };
 }
 /** A full domain snapshot is still validated in memory, but only changed

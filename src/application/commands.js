@@ -1,5 +1,6 @@
 import {Organization} from '../domain/organization.js';
 import {applyWorkCommand,workCommandTypes} from './work-commands.js';
+import {applyHistoryCommand,historyCommandTypes} from './history-commands.js';
 
 /**
  * @typedef {(
@@ -10,7 +11,7 @@ import {applyWorkCommand,workCommandTypes} from './work-commands.js';
  *   {type:'link',id:string,externalId:string,internalId:string} |
  *   {type:'unlink',id:string}
  * )} StructureCommand
- * @typedef {StructureCommand|import('./work-commands.js').WorkCommand} Command
+ * @typedef {StructureCommand|import('./work-commands.js').WorkCommand|import('./history-commands.js').HistoryCommand} Command
  */
 
 /** The application command boundary. No UI, HTTP, filesystem or Node dependencies.
@@ -23,13 +24,15 @@ import {applyWorkCommand,workCommandTypes} from './work-commands.js';
 export function applyCommand(organization,command) {
   if(!command || typeof command.id!=='string' || !command.id.trim()) throw new Error('Command requires a stable entity ID');
   const records=Array.from(organization.values()),links=[...organization.relationships];
-  if(workCommandTypes.includes(command.type))return new Organization(records,links,applyWorkCommand(organization,command));
+  const history=organization.history.snapshot();
+  if(historyCommandTypes.includes(command.type))return new Organization(records,links,organization.work.snapshot(),applyHistoryCommand(organization,command));
+  if(workCommandTypes.includes(command.type))return new Organization(records,links,applyWorkCommand(organization,command),history);
   const current=organization.get(command.id);
   if(command.type==='set-color'&&!current){
     const type=organization.work.project(command.id)?'project-update':organization.work.item(command.id)?'work-update':null;
     if(!type)throw new Error('Unknown entity: '+command.id);
     if(command.color===undefined)throw new Error('Color is required');
-    return new Organization(records,links,applyWorkCommand(organization,{type,id:command.id,color:command.color}));
+    return new Organization(records,links,applyWorkCommand(organization,{type,id:command.id,color:command.color}),history);
   }
   switch(command.type) {
     case 'add':
@@ -51,5 +54,5 @@ export function applyCommand(organization,command) {
     case 'unlink': {const i=links.findIndex(l=>l.id===command.id);if(i<0)throw new Error('Unknown collaboration link');links.splice(i,1);break;}
     default: throw new Error('Unknown command: '+command.type);
   }
-  return new Organization(records,links,organization.work.snapshot());
+  return new Organization(records,links,organization.work.snapshot(),history);
 }

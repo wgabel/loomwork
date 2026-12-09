@@ -30,6 +30,21 @@ CREATE TABLE IF NOT EXISTS dependencies (
   dependencyId TEXT NOT NULL REFERENCES work_items(id) DEFERRABLE INITIALLY DEFERRED,
   position INTEGER NOT NULL, UNIQUE(itemId,dependencyId), CHECK(itemId<>dependencyId)
 );
+CREATE TABLE IF NOT EXISTS project_participants (
+  id TEXT PRIMARY KEY, projectId TEXT NOT NULL REFERENCES projects(id) DEFERRABLE INITIALLY DEFERRED,
+  nodeId TEXT NOT NULL REFERENCES nodes(id) DEFERRABLE INITIALLY DEFERRED, position INTEGER NOT NULL, UNIQUE(projectId,nodeId)
+);
+CREATE TABLE IF NOT EXISTS history_entries (
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, timestamp TEXT NOT NULL, content TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('note','meeting','decision')), position INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS history_references (
+  id TEXT PRIMARY KEY, entryId TEXT NOT NULL REFERENCES history_entries(id) DEFERRABLE INITIALLY DEFERRED,
+  targetType TEXT NOT NULL CHECK(targetType IN ('node','project','ticket')), targetId TEXT NOT NULL,
+  position INTEGER NOT NULL, UNIQUE(entryId,targetType,targetId)
+);
+CREATE INDEX IF NOT EXISTS participants_node ON project_participants(nodeId);
+CREATE INDEX IF NOT EXISTS history_ref_target ON history_references(targetType,targetId);
 CREATE INDEX IF NOT EXISTS nodes_parent ON nodes(parentId);
 CREATE INDEX IF NOT EXISTS relationships_internal ON relationships(internalId);
 CREATE INDEX IF NOT EXISTS projects_owner ON projects(ownerId);

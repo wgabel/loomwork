@@ -625,6 +625,22 @@ try{
  const idb=await staticPage.evaluate(async()=>{
    const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
    const name='loomwork-test-'+crypto.randomUUID();
+   // Simulate the original v1 database before opening the current adapter.
+   const {initialWorkspace}=await import('/src/application/workspace-state.js');
+   const {createDemo}=await import('/src/infrastructure/demo.js');
+   const {workspaceRows}=await import('/src/infrastructure/workspace-rows.js');
+   const v1=initialWorkspace(createDemo(2,2,3));
+   await new Promise((resolve,reject)=>{
+     const request=indexedDB.open(name,1);
+     request.onupgradeneeded=()=>{
+       const db=request.result,rows=workspaceRows(v1);
+       for(const table of ['metadata','nodes','relationships','projects','work_items','dependencies']){
+         const store=db.createObjectStore(table,{keyPath:'id'});
+         for(const row of table==='metadata'?[{id:'workspace',revision:7}]:rows[table])store.put(row);
+       }
+     };
+     request.onsuccess=()=>{request.result.close();resolve();};request.onerror=()=>reject(request.error);
+   });
    const a=new BrowserWorkspace(indexedDB,name),b=new BrowserWorkspace(indexedDB,name);
    try{
      const initial=await a.snapshot();
@@ -633,23 +649,24 @@ try{
        b.execute({type:'add',id:'right',name:'Right',parentId:'company'},initial.revision)
      ]);
      const current=await b.snapshot();
-     const project=await a.execute({type:'project-add',id:'build',title:'Build',ownerId:'company'},current.revision);
+     const project=await a.execute({type:'project-add',id:'build',title:'Build',ownerId:'company',participantIds:['d-0']},current.revision);
      const first=await b.execute({type:'work-add',id:'first',title:'First',projectId:'build',assigneeId:'company'},project.revision);
      const second=await a.execute({type:'work-add',id:'second',title:'Second',projectId:'build',assigneeId:'company'},first.revision);
      const linked=await b.execute({type:'dependency-add',id:'second',dependencyId:'first'},second.revision);
+     const noted=await a.execute({type:'history-add',id:'journal',title:'Meeting',timestamp:'2026-12-09T10:30:00Z',content:'Notes',references:[{type:'node',id:'d-0'},{type:'ticket',id:'second'}]},linked.revision);
      let invalid=false;
-     try{await a.execute({type:'dependency-add',id:'first',dependencyId:'second'},linked.revision);}catch(e){invalid=/cycle/i.test(e.message);}
+     try{await a.execute({type:'dependency-add',id:'first',dependencyId:'second'},noted.revision);}catch(e){invalid=/cycle/i.test(e.message);}
      const after=await a.snapshot();
      await a.close();await b.close();
      const reopened=new BrowserWorkspace(indexedDB,name);
      const saved=await reopened.snapshot();await reopened.close();
-     return {fulfilled:commands.filter(r=>r.status==='fulfilled').length,conflict:commands.some(r=>r.status==='rejected'&&/Revision conflict/.test(r.reason.message)),revision:current.revision,invalid,unchanged:JSON.stringify(after)===JSON.stringify(linked),reopened:JSON.stringify(saved)===JSON.stringify(linked)};
+     return {fulfilled:commands.filter(r=>r.status==='fulfilled').length,conflict:commands.some(r=>r.status==='rejected'&&/Revision conflict/.test(r.reason.message)),revision:current.revision,invalid,unchanged:JSON.stringify(after)===JSON.stringify(noted),reopened:JSON.stringify(saved)===JSON.stringify(noted),upgraded:initial.revision===7&&initial.records.length===19&&initial.history.length===0,history:saved.history[0].references.length,participants:saved.work.projects[0].participantIds};
    }finally{
      await a.close();await b.close();
      await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase(name);r.onsuccess=resolve;r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Test database remained open'));});
    }
  });
- assert.deepEqual(idb,{fulfilled:1,conflict:true,revision:1,invalid:true,unchanged:true,reopened:true});
+ assert.deepEqual(idb,{fulfilled:1,conflict:true,revision:8,invalid:true,unchanged:true,reopened:true,upgraded:true,history:2,participants:['d-0']});
  await staticPage.close();
  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true});
  mobile.on('pageerror',e=>errors.push(e.message));
