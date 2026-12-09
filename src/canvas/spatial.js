@@ -33,12 +33,12 @@ export class SpatialIndex {
 
 /** Nearest eligible center within its radius plus world-space tolerance.
  * Accepts settled and borrowed moving query indexes without rebuilding either. */
-export function hitCircular(index,x,y,tolerance=0,eligible=()=>true){
+export function hitCircular(index,x,y,tolerance=0,eligible=()=>true,radiusOf=n=>n.radius){
   let best=null,distance=Infinity;
   for(const n of index.query({minX:x,minY:y,maxX:x,maxY:y},index.maxRadius+tolerance)){
     if(!eligible(n))continue;
     const d=Math.hypot(n.x-x,n.y-y);
-    if(d<=n.radius+tolerance&&d<distance){best=n;distance=d;}
+    if(d<=radiusOf(n)+tolerance&&d<distance){best=n;distance=d;}
   }
   return best;
 }

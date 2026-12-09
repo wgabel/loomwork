@@ -10,7 +10,7 @@ const isRoot=n=>n.root===true;
 const identityThreshold=n=>n.kind==='project'||isRoot(n)?0:n.kind==='ticket'?6:n.radius>=22?8:n.radius>=13?9:6;
 const labelPriority=n=>n.kind==='project'||isRoot(n)?1:n.kind==='ticket'||n.radius>=22?2:n.radius>=13?3:4;
 
-function semanticDetails(node,level,showWork){
+function semanticDetails(node,level,showWork,selected){
   if(level<2)return [];
   if(node.kind==='project')return [
     node.done+' of '+node.total+(node.total===1?' ticket done':' tickets done'),
@@ -20,22 +20,46 @@ function semanticDetails(node,level,showWork){
     workStatusText(node.record.status,node.blocked),
     level>=3&&node.assigneeName?'Assigned: '+node.assigneeName:''
   ].filter(Boolean);
-  const count=Number.isInteger(node.childCount)?node.childCount:null;
-  const context=count===null?'':count+' '+(count===1?'child':'children');
-  const deep=level>=3?[node.parentName,showWork&&node.openWork?`${node.openWork} open`:null].filter(Boolean).join(' · '):'';
-  const related=node.contextCounts;
-  const links=related?[related.projects?related.projects+' project'+(related.projects===1?'':'s'):null,related.history?related.history+' history':null].filter(Boolean).join(' · '):'';
-  return [context,links,deep].filter(Boolean);
+  // Structure ancestry and expanded child counts are already conveyed by
+  // the graph; keep detailed values in the inspector. Only selected work
+  // counts are worth a secondary row, when that overlay is enabled.
+  return selected&&showWork&&node.openWork?[node.openWork+' open']:[];
+}
+
+/** Presentation-only scope. Root/major landmarks remain recognizable;
+ * the selected branch's path and immediate children are preferentially read.
+ * No global traversal or domain query runs in the frame loop. */
+export function structureDisclosure(scene,selectedId,active,hoveredId=null){
+  const selected=scene.byId.get(selectedId),anchor=active&&selected&&!selected.root?(selected.childCount?selected:scene.byId.get(selected.parentId)):null;
+  const path=new Set();
+  for(let n=anchor;n&&!path.has(n.id);n=scene.byId.get(n.parentId))path.add(n.id);
+  const local=n=>path.has(n.id)||(anchor!==null&&n.parentId===anchor?.id);
+  const landmark=n=>n.root||n.depth===1;
+  return {
+    hoveredId,
+    threshold:n=>n.root||path.has(n.id)?0:n.depth===1?8:local(n)?(n.childCount?9:12):anchor?Infinity:n.childCount?20:18,
+    emphasis:n=>!anchor||landmark(n)||local(n)||n.id===selectedId||n.id===hoveredId?1:.58,
+    pin:n=>n.id===selectedId||n.id===hoveredId,
+    priority:n=>local(n)?2:landmark(n)?1:3
+  };
+}
+
+/** Screen-space cap protects visual hierarchy without changing packing or
+ * world coordinates. Use the same geometry for labels, rendering and picking. */
+export function structureMarkerRadius(node,scale,table=0){
+  const cap=node.root?34:node.depth===1?26:node.depth===2?19:12;
+  const natural=node.radius*scale,spatial=Math.min(cap,natural);
+  return Math.max(2*(node.opacity??1),spatial+(natural-spatial)*table);
 }
 
 // Include the actually drawn selection/external outline, with a small safety margin.
 export const projectMarkerRadius=(node,scale)=>Math.max(3,Math.min(48,node.radius*scale));
-function markerRadius(node,camera,selectedId){
+function markerRadius(node,camera,selectedId,disclosure=null){
   if(node.kind==='project'||node.kind==='ticket'){
     const r=projectMarkerRadius(node,camera.scale);
     return r+(node.id===selectedId?7:node.kind==='project'||(node.blocked&&node.record.status!=='done'&&r>=5)?4:1);
   }
-  const r=Math.max(node.radius*camera.scale,2*(node.opacity??1));
+  const r=disclosure?structureMarkerRadius(node,camera.scale):Math.max(node.radius*camera.scale,2*(node.opacity??1));
   return r+(node.id===selectedId?6:node.secondaryRoot?5:1);
 }
 
@@ -48,32 +72,34 @@ export function contextMarkerBounds(node,point,radius){
 }
 
 /** All visible markers, including those without an eligible name, are obstacles. */
-export function labelObstacles(nodes,camera,selectedId){
+export function labelObstacles(nodes,camera,selectedId,disclosure=null){
   const boxes=[];
   for(const node of nodes){
     if((node.opacity??1)<.45&&node.id!==selectedId)continue;
-    const p=camera.worldToScreen(node.x,node.y),r=markerRadius(node,camera,selectedId);
+    const p=camera.worldToScreen(node.x,node.y),r=markerRadius(node,camera,selectedId,disclosure);
     boxes.push({left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r});
-    const pin=pinMarkerBounds(node,p,Math.max(node.radius*camera.scale,2*(node.opacity??1)));
+    const radius=disclosure?structureMarkerRadius(node,camera.scale):Math.max(node.radius*camera.scale,2*(node.opacity??1));
+    const pin=(!disclosure||disclosure.pin(node))&&pinMarkerBounds(node,p,radius);
     if(pin)boxes.push(pin);
-    if(node.contextCounts)boxes.push(...contextMarkerBounds(node,p,Math.max(node.radius*camera.scale,2*(node.opacity??1))));
+    if(node.contextCounts&&(!disclosure||disclosure.emphasis(node)===1))boxes.push(...contextMarkerBounds(node,p,radius));
   }
   return boxes;
 }
 
-export function labelCandidates(nodes,camera,selectedId,width,height,showWork=false,motion=null){
+export function labelCandidates(nodes,camera,selectedId,width,height,showWork=false,motion=null,disclosure=null){
   const groups=[[],[],[],[],[]];
   for(const node of nodes){
     const selected=node.id===selectedId,p=camera.worldToScreen(node.x,node.y);
     const r=Math.max(2,node.radius*camera.scale);
     if(p.x<0||p.x>width||p.y<0||p.y>height)continue;
     if(!selected&&(node.opacity??1)<.45)continue;
-    const threshold=identityThreshold(node);
+    const threshold=disclosure?disclosure.threshold(node):identityThreshold(node);
     const level=motion?motion.eligibility(node.id,r,threshold):semanticLevel(r,threshold);
     // Selection makes a name eligible, but cannot create natural zoom history.
-    if(!selected&&level===0)continue;
-    const marker=markerRadius(node,camera,selectedId);
-    groups[selected?0:labelPriority(node)].push({node,x:p.x,y:p.y+marker+5,aboveY:p.y-marker-23,centerY:p.y,marker,selected,text:node.name,details:semanticDetails(node,level,showWork),previousPlacement:motion?.previousPlacement(node.id)});
+    const hovered=disclosure?.hoveredId===node.id;
+    if(!selected&&!hovered&&level===0)continue;
+    const marker=markerRadius(node,camera,selectedId,disclosure);
+    groups[selected?0:hovered?1:disclosure?disclosure.priority(node):labelPriority(node)].push({node,x:p.x,y:p.y+marker+5,aboveY:p.y-marker-23,centerY:p.y,marker,selected,text:node.name,details:semanticDetails(node,level,showWork,selected),previousPlacement:motion?.previousPlacement(node.id)});
   }
   return groups.flat();
 }

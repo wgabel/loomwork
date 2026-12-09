@@ -19,7 +19,7 @@ function frame(motion,node,scale,now,{selected=null,reserved=[],overlay=null,red
   return {label,rows,active:motion.active};
 }
 test('metadata stays eligible across small reversals at both thresholds',()=>{
- const m=new LabelMotion(),n=entity('Engineering','department',22,{childCount:2,parentName:'Acme'});
+ const m=new LabelMotion(),n=entity('Engineering','project',22,{done:1,total:2,ownerName:'Acme'});
  const at=(radius,now)=>frame(m,n,radius/22,now).rows.length;
  assert.equal(at(15.9,0),1);
  assert.equal(at(16.1,10),2);
@@ -50,7 +50,7 @@ test('keep a valid previous placement even after the preferred slot clears',()=>
  assert.equal(c.label.placement,'below');
 });
 test('new metadata fades in, identities are immediate, idle work ends',()=>{
- const m=new LabelMotion(),n=entity('Engineering','department',22,{childCount:2});
+ const m=new LabelMotion(),n=entity('Engineering','project',22,{done:1,total:2});
  const first=frame(m,n,1,0);
  assert.equal(first.rows[0].alpha,1);
  assert.ok(first.rows[1].alpha>0&&first.rows[1].alpha<1);
@@ -63,7 +63,7 @@ test('new metadata fades in, identities are immediate, idle work ends',()=>{
  assert.equal(frame(m,n,1,500).active,false);
 });
 test('hard occlusion removes metadata immediately and reappearance restarts reveal',()=>{
- const m=new LabelMotion(),n=entity('Engineering','department',22,{childCount:2});
+ const m=new LabelMotion(),n=entity('Engineering','project',22,{done:1,total:2});
  const a=frame(m,n,1,0);
  const b=frame(m,n,1,200,{overlay:a.rows[1].box});
  assert.equal(b.rows.length,1);assert.equal(b.active,false);

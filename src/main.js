@@ -6,6 +6,7 @@ import {OrganizationClient} from './application/organization-client.js';
 import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
 import {Camera} from './canvas/camera.js';
 import {CanvasRenderer,visibleNode} from './canvas/renderer.js';
+import {structureMarkerRadius} from './canvas/labels.js';
 import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {Inspector} from './presentation/inspector.js';
@@ -26,7 +27,7 @@ import {loadLayout,saveLayout} from './infrastructure/layout-storage.js';
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 let width=1,height=1;
-let dragBinding=null,activeDrag=null,contextSelected=false;
+let dragBinding=null,activeDrag=null,contextSelected=false,hoveredId=null;
 function cancelLayoutDrag(){dragBinding?.cancelDrag();}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
@@ -145,7 +146,7 @@ function structureAnchorPoint(id){
   }
   const node=viewport.scene?.byId.get(id);if(!node)return null;
   const point=camera.worldToScreen(node.x,node.y);
-  return {...point,radius:Math.max(2,node.radius*camera.scale)};
+  return {...point,radius:structureMarkerRadius(node,camera.scale,viewport.scene.table??0)};
 }
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition.active){transition.cancel();viewport.cancelFrame();}canvas.dataset.transition='idle';}
 function beginManipulation(){contextFocus=false;cameraMotion.cancel();transition.releaseCamera();}
@@ -167,7 +168,7 @@ function drawNow(now=performance.now()){
   const reserved=canvasExclusions();
   let toolbarPosition=null;
   renderer.draw(viewport.scene,viewport.index,camera,session.workspace.selectedId,{
-    showWork:byId('show-work').checked,reserved:reserved??[],now,reducedMotion:reducedMotion.matches,
+    showWork:byId('show-work').checked,contextActive:contextSelected,hoveredId,reserved:reserved??[],now,reducedMotion:reducedMotion.matches,
     resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved)
   });
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
@@ -332,7 +333,7 @@ function updateSearch() {
   byId('results').replaceChildren(...items);
 }
 function loadDemo(){
-  renderer.resetLabels();
+  renderer.resetLabels();hoveredId=null;
   folder.reset();spatialPoses.clear();clusterPacking=null;activeProjection=view();lastSpatial=spatial()?view():'radial';contextFocus=false;
   cancelLayoutDrag();
   const mode=byId('dataset').value;
@@ -357,8 +358,14 @@ function refreshShared(){
 setInterval(refreshShared,2500);
 window.addEventListener('focus',refreshShared);
 function hit(point,options={}){
-  return viewport.pick(point,{...options,target:transition.target,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
+  return viewport.pick(point,{...options,target:transition.target,radiusOf:n=>structureMarkerRadius(n,camera.scale,viewport.scene.table??0)/camera.scale,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
+canvas.addEventListener('pointermove',event=>{
+  if(event.pointerType!=='mouse'||event.buttons||activeDrag||transition.active||!session.workspace||!spatial())return;
+  const rect=canvas.getBoundingClientRect(),id=hit({x:event.clientX-rect.left,y:event.clientY-rect.top})?.id??null;
+  if(id!==hoveredId){hoveredId=id;invalidate();}
+});
+canvas.addEventListener('pointerleave',()=>{if(hoveredId!==null){hoveredId=null;invalidate();}});
 dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>byId('atlas-stage').dataset.layer==='companies'&&spatial()&&!folder.visible,
   dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,

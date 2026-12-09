@@ -8,15 +8,15 @@ const measure=text=>Array.from(text).length*7;
 const label=(node,camera,selected=null,width=800,height=600,showWork=true)=>packLabels(labelCandidates([node],camera,selected,width,height,showWork),width,height,measure)[0];
 const texts=label=>label.lines.map(line=>line.text);
 
-test('zoom reveals actual context without changing geometry or text size class',()=>{
+test('selected work overlay reveals actual context without changing geometry or text size class',()=>{
   const n=entity('Engineering','department',0,0,22,{childCount:4,parentName:'Acme',openWork:3});
   const c=new Camera();c.center(0,0,800,600);
   c.scale=.5;const far=label(n,c);
   assert.deepEqual(texts(far),['Engineering']);
   c.scale=1;const near=label(n,c);
-  assert.deepEqual(texts(near),['Engineering','4 children']);
-  c.scale=2;const deep=label(n,c);
-  assert.deepEqual(texts(deep),['Engineering','4 children','Acme · 3 open']);
+  assert.deepEqual(texts(near),['Engineering']);
+  c.scale=2;const deep=label(n,c,n.id);
+  assert.deepEqual(texts(deep),['Engineering','3 open']);
   assert.equal(far.lines[0].kind,deep.lines[0].kind);
   assert.deepEqual([n.x,n.y,n.radius],[0,0,22]);
 });
@@ -33,9 +33,9 @@ test('company landmarks remain eligible even at tiny projected radius',()=>{
 test('actual context is used and work overlay is respected',()=>{
   const c=new Camera();c.scale=6;c.center(0,0,800,600);
   const p=entity('Alex','person',0,0,6,{parentName:'Platform',openWork:1,childCount:0});
-  assert.deepEqual(texts(label(p,c,null,800,600,false)),['Alex','0 children','Platform']);
+  assert.deepEqual(texts(label(p,c,null,800,600,false)),['Alex']);
   const company=entity('Supplier','company',0,0,24,{organizationType:'vendor',childCount:0});
-  assert.deepEqual(texts(label(company,c)),['Supplier','0 children']);
+  assert.deepEqual(texts(label(company,c)),['Supplier']);
   assert.deepEqual(texts(label(entity('Unknown','team',0,0,13),c)),['Unknown']);
 });
 test('optional detail yields to neighboring identities and stays inside viewport',()=>{
@@ -58,9 +58,9 @@ test('long identity is ellipsized without compressing glyphs',()=>{
 });
 test('selected anchor includes all accepted detail rows',()=>{
   const c=new Camera();c.scale=2;c.center(0,0,800,600);
-  const n=entity('Engineering','department',0,0,22,{childCount:2,parentName:'Acme'});
+  const n=entity('Engineering','department',0,0,22,{childCount:2,parentName:'Acme',openWork:2});
   const l=label(n,c,'Engineering');
-  assert.equal(l.lines.length,3);
-  assert.equal(l.box.bottom,l.lines[2].box.bottom);
+  assert.equal(l.lines.length,2);
+  assert.equal(l.box.bottom,l.lines[1].box.bottom);
   assert.ok(l.lines.every(line=>line.box.left>=l.box.left&&line.box.right<=l.box.right));
 });

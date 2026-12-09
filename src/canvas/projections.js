@@ -32,7 +32,7 @@ export function project(workspace,view,options={}) {
     const related=nodeContextCounts(org,node.id);
     if(related.projects||related.history)node.contextCounts=related;
     const count=org.work.openCount(node.id);if(count)node.openWork=count;
-    const parent=org.get(org.get(node.id)?.parentId);if(parent)node.parentName=parent.name;
+    const parent=org.get(org.get(node.id)?.parentId);if(parent)node.parentId=parent.id;
   }
   return scene;
 }

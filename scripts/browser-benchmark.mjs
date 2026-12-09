@@ -193,7 +193,7 @@ try{
  });
  const nearLabels=await renderedLabels();
  assert.ok(nearLabels.some(r=>r.text==='Engineering'&&r.font.includes('14px')&&r.argCount===3));
- assert.ok(nearLabels.some(r=>r.text==='2 children'&&r.font.includes('12px')&&r.argCount===3));
+ assert.ok(!nearLabels.some(r=>/\bchildren?\b/.test(r.text)&&r.font.includes('12px')));
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'company-focus.png')});
  // Contextual toolbar is a single screen-space surface for the selected department.
  const toolbar=page.locator('#context-toolbar');
@@ -209,7 +209,7 @@ try{
  assert.equal(zoomedToolbar.height,toolbarSize.height);
  const deepLabels=await renderedLabels();
  await verifyLabelExclusions(page);
- assert.ok(deepLabels.some(r=>r.text==='Loomwork Company'&&r.font.includes('12px')&&r.argCount===3));
+ assert.ok(!deepLabels.some(r=>r.text==='Loomwork Company'&&r.font.includes('12px')&&r.argCount===3));
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'semantic-zoom-detail.png')});
  await toolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
  assert.equal(await page.locator('#inspector-panel').isVisible(),true);

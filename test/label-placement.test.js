@@ -67,7 +67,7 @@ test('dense 10,513-node fixture stays bounded, deterministic and immutable',()=>
 });
 
 test('toolbar collision suppresses the intersecting row and deeper metadata only',()=>{
-  const n=entity('Engineering','department',150,100,22,{childCount:4,parentName:'Acme'});
+  const n=entity('Engineering','project',150,100,22,{done:1,total:4,ownerName:'Acme'});
   const c=new Camera();c.scale=2;c.center(n.x,n.y,320,400);
   const label=packLabels(labelCandidates([n],c,n.id,320,400),320,400,measure)[0];
   assert.equal(label.lines.length,3);
