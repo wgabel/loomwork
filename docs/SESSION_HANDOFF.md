@@ -195,3 +195,7 @@ Approved project/task/history creation in active layers. Shared projectEditor/ta
 
 ## Orbital context portals
 User selected options 1 and 6. Replaced square/circle presence marks with fixed-angle orbit segments, shared draw/bounds/hit geometry. Added two reusable native portal controls and dashed connectors for selected node, preserving layout and count queries; bounded placement falls back to existing toolbar. Tests for geometry, hit and exclusions, browser fixed-control cardinality; further navigation/device screenshot checks pending. Branch ui/orbital-context-portals.
+
+## Compact local branch expansion
+
+Branch `fix/compact-local-branch-expansion`: regression tests cover two terminal triples in both expansion orders and spatial projections, stale automatic Cluster offsets, explicit child pins and Radial parent-anchor translation. Cluster uses equal-length triangle seeds and parent-centered collision candidate scoring. Radial tries compact collision-checked terminal fans while retaining original rings as fallback. Verify current PR CI, architecture checks, benchmarks and actual browser screenshots before claiming completion. GitHub connector editing only; local clone unavailable (network/DNS).

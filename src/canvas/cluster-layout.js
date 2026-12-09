@@ -37,6 +37,8 @@ class Territories {
   }
 }
 
+const compactTriple=items=>items.length===3&&items.every(e=>e.parentId!==null&&!e.fixed&&!e.children.length);
+
 /** Center-outward rectangular shelves. The parent stays at its actual
  * anchor, not at an arbitrary slot in a linear packing order. Sibling
  * territories alternate above/below a central left/right pair. */
@@ -49,7 +51,17 @@ function seeds(items,center){
   result.set(right,centered(right,b.maxX+width(right.box)/2,cy));
   if(!left)return result;
   result.set(left,centered(left,b.minX-width(left.box)/2,cy));
-  // Three equal siblings form a balanced triangle instead of a lopsided row.
+  // Equal-length equilateral placement for small, automatic terminal triples.
+  // The radius accounts for the padded rectangular collision territories.
+  if(compactTriple(items)){
+    const maxW=Math.max(...items.map(e=>width(e.box))),maxH=Math.max(...items.map(e=>height(e.box)));
+    const distance=Math.max((width(b)+maxW)/Math.sqrt(3),(height(b)+maxH)/2,maxW/Math.sqrt(3),maxH/1.5);
+    result.set(items[0],centered(items[0],cx+Math.sqrt(3)*distance/2,cy+distance/2));
+    result.set(items[1],centered(items[1],cx-Math.sqrt(3)*distance/2,cy+distance/2));
+    result.set(items[2],centered(items[2],cx,cy-distance));
+    return result;
+  }
+  // Other three-territory groups may be asymmetric; keep the shelf seed.
   if(items.length===3){
     const third=items[2],distance=height(b)/2+height(third.box)/2;
     result.set(third,centered(third,cx,cy-distance));
@@ -100,30 +112,32 @@ function pack(entries,center,previous){
     else remaining.push(e);
   }
   const prior=e=>{const p=previous?.get(e.id);return p?.parentId===e.parentId?p:null;};
-  const stable=[],changed=[];
-  for(const e of remaining){const old=prior(e);(old&&sameBounds(old.bounds,e.bounds)?stable:changed).push(e);}
+  const stable=[],changed=[],reseed=compactTriple(entries);
+  for(const e of remaining){const old=prior(e);(!reseed&&old&&sameBounds(old.bounds,e.bounds)?stable:changed).push(e);}
+  const stableSet=new Set(stable);
   for(const e of [...stable,...changed]){
-    const old=prior(e),preferred=old?{x:old.x,y:old.y}:seed.get(e);
+    const old=prior(e),alternative=seed.get(e);
     const fits=p=>occupancy.free(translate(e.box,p.x,p.y));
-    if(fits(preferred)){place(e,preferred);continue;}
-    const alternative=seed.get(e);
+    // Keep an unchanged territory where it was, but do not preserve a
+    // stretched automatic triple or prioritize a stale growing offset.
+    if(stableSet.has(e)&&fits(old)){place(e,{x:old.x,y:old.y});continue;}
     if(fits(alternative)){place(e,alternative);continue;}
-    let found=null;
-    // Search near the former anchor at bounded distances and directions.
+    const candidates=[];
+    if(old&&!reseed&&fits(old))candidates.push({x:old.x,y:old.y});
     const step=Math.max(24,Math.min(width(e.box),height(e.box))/2);
     for(const k of [1,2,4,8]){
       for(let i=0;i<8;i++){
-        const a=i*Math.PI/4,p={x:preferred.x+Math.cos(a)*step*k,y:preferred.y+Math.sin(a)*step*k};
-        if(fits(p)){found=p;break;}
+        const a=i*Math.PI/4,p={x:alternative.x+Math.cos(a)*step*k,y:alternative.y+Math.sin(a)*step*k};
+        if(fits(p))candidates.push(p);
       }
-      if(found)break;
     }
-    // Guaranteed free fallback; choose the nearest side rather than always
-    // extending right, which creates a systematic directional bias.
+    // Guaranteed free sides; rank all feasible candidates by distance
+    // from the actual parent marker (or root territory center).
     const b=occupancy.bounds;
-    const sides=[{x:b.maxX-e.box.minX+leafGap,y:preferred.y},{x:b.minX-e.box.maxX-leafGap,y:preferred.y},{x:preferred.x,y:b.maxY-e.box.minY+leafGap},{x:preferred.x,y:b.minY-e.box.maxY-leafGap}];
-    const distance=p=>Math.hypot(p.x-preferred.x,p.y-preferred.y);
-    place(e,found??sides.reduce((best,p)=>distance(p)<distance(best)?p:best));
+    const sides=[{x:b.maxX-e.box.minX+leafGap,y:alternative.y},{x:b.minX-e.box.maxX-leafGap,y:alternative.y},{x:alternative.x,y:b.maxY-e.box.minY+leafGap},{x:alternative.x,y:b.minY-e.box.maxY-leafGap}];
+    const cx=(center.box.minX+center.box.maxX)/2,cy=(center.box.minY+center.box.maxY)/2;
+    const distance=p=>Math.hypot(p.x-cx,p.y-cy);
+    place(e,[...candidates,...sides].reduce((best,p)=>distance(p)<distance(best)?p:best));
   }
   return result;
 }
