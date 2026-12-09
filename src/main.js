@@ -124,7 +124,7 @@ const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>sessi
   if(folder.visible&&folder.scene)showFolder();else invalidate();
 },onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:session.revision,writable:isWritable()})});
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition.active){transition.cancel();viewport.cancelFrame();}canvas.dataset.transition='idle';}
-function beginManipulation(){cameraMotion.cancel();transition.releaseCamera();}
+function beginManipulation(){contextFocus=false;cameraMotion.cancel();transition.releaseCamera();}
 function contextCamera(scene,id){
   const node=scene?.byId.get(id);
   return node?organizationContextCamera(scene,node,session.workspace.organization,width,height,camera):null;
@@ -160,6 +160,7 @@ function fitCamera(target,forView) {
 function animateProjection(reason,anchorId=null){
   if(!viewport.scene)return;
   cancelTransition();
+  if(reason!=='focus'&&reason!=='view')contextFocus=false;
   // Native table expansion is immediate: scroll and row focus are preserved.
   if(folder.visible&&view()==='folder'&&reason!=='view'){
     if(reason==='overview')radialPose=null;
@@ -356,7 +357,7 @@ bindViewportControls(byId('organization-canvas-controls'),{fit,zoom:factor=>{
 const resize=()=>{
   const rect={width:canvas.clientWidth,height:canvas.clientHeight};
   const first=width===1&&height===1;
-  const changed=rect.width!==width||rect.height!==height,retarget=changed&&cameraMotion.active;
+  const changed=rect.width!==width||rect.height!==height,retarget=changed&&(cameraMotion.active||(contextFocus&&transition.active&&view()==='radial'));
   if(changed){cancelLayoutDrag();transition.releaseCamera();}
   viewport.resize(rect.width,rect.height,{preserve:view()==='radial'});
   width=viewport.width;height=viewport.height;

@@ -76,5 +76,8 @@ test('double click focuses the first picked identity even when the camera moves 
   fire('pointerdown');fire('pointerup');fire('click',1);
   fire('pointerdown');fire('pointerup');fire('click',2);fire('dblclick',2);
   assert.deepEqual(picks,[20]);assert.deepEqual(focused,['first']);
+  fire('pointerdown');fire('pointerup');fire('click',1);
+  fire('pointerdown');fire('pointercancel');fire('click',2);fire('dblclick',2);
+  assert.deepEqual(focused,['first'],'a cancelled second gesture must not focus the old node');
   dispose();
 });

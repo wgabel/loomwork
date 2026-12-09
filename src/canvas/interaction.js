@@ -3,7 +3,7 @@
  */
 export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulation=()=>{},enabled=()=>true,dragCandidate=()=>null,beginNodeDrag=()=>null}) {
   const pointers=new Map();
-  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null,pendingMouse=null,firstPick=null;
+  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null,pendingMouse=null,firstPick=null,doubleReady=false;
   const position=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.clientWidth/Math.max(1,r.width),y:(e.clientY-r.top)*canvas.clientHeight/Math.max(1,r.height)};};
   const pair=()=>{
     const [a,b]=pointers.values();
@@ -24,7 +24,8 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulatio
     if(!enabled()||e.button!==0||pointers.has(e.pointerId)||pointers.size>=2)return;
     const p=position(e);
     if(!pointers.size){
-      dragged=false;wasPinch=false;pendingMouse=null;
+      dragged=false;wasPinch=false;pendingMouse=null;doubleReady=false;
+      if(e.pointerType!=='mouse')firstPick=null;
       candidate=dragCandidate(p,{touch:e.pointerType==='touch',single:e.shiftKey});
       if(candidate&&e.pointerType==='touch')hold=setTimeout(()=>{hold=null;if(pointers.size===1&&!dragged)startNodeDrag();},380);
     }
@@ -71,12 +72,14 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulatio
   // tween moves the node. Never re-pick screen coordinates on the second click.
   const click=e=>{
     const point=pendingMouse;pendingMouse=null;
-    if(!enabled()||!point){if(e.detail===1)firstPick=null;return;}
+    doubleReady=false;
+    if(!enabled()||!point){firstPick=null;return;}
     if(e.detail<=1)firstPick=pick(point,{touch:false})??null;
+    else if(e.detail===2)doubleReady=firstPick!==null;
   };
   const dbl=()=>{
-    if(enabled()&&!dragged&&firstPick!==null)focus(firstPick);
-    firstPick=null;
+    if(enabled()&&!dragged&&doubleReady)focus(firstPick);
+    firstPick=null;doubleReady=false;
   };
   const keys=e=>{
     if(!enabled())return;
