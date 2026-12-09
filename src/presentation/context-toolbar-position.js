@@ -39,7 +39,7 @@ export function placeContextToolbar(anchor,size,viewport,reserved=[],preferred=[
 export function fixedContextToolbar(anchor,size,viewport){
   const gap=8,w=viewport.right-viewport.left,h=viewport.bottom-viewport.top;
   if(!anchor||!size.width||!size.height||w<16||h<16)return null;
-  const side=w>=600?'right':'bottom';
+  const side=viewport.side??(w>=600?'right':'bottom');
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   return {side,left:side==='right'?anchor.right+gap:clamp((anchor.left+anchor.right-size.width)/2,viewport.left+gap,viewport.right-gap-size.width),
     top:side==='bottom'?anchor.bottom+gap:clamp((anchor.top+anchor.bottom-size.height)/2,viewport.top+gap,viewport.bottom-gap-size.height)};
@@ -47,7 +47,7 @@ export function fixedContextToolbar(anchor,size,viewport){
 /** Translate a target camera only; caller owns timing and reserves chrome. */
 export function accommodateContextCamera(camera,node,viewport,size,extent,{focus=false}={}){
   const {left,top,right,bottom}=viewport,w=right-left,h=bottom-top,gap=8;
-  const side=w>=600?'right':'bottom';
+  const side=viewport.side??(w>=600?'right':'bottom');
   const x=node.x*camera.scale+camera.x,y=node.y*camera.scale+camera.y;
   const minX=left+gap+extent.halfWidth,maxX=right-gap-extent.halfWidth-(side==='right'?size.width+gap:0);
   const minY=top+gap+extent.halfHeight,maxY=bottom-gap-extent.halfHeight-(side==='bottom'?size.height+gap:0);
