@@ -5,6 +5,9 @@ import {sceneFor} from '../src/layout-lab/fixtures.js';
 import {Workspace} from '../src/application/workspace.js';
 import {StructureScenes} from '../src/canvas/structure-scenes.js';
 import {createDemo} from '../src/infrastructure/demo.js';
+import {project} from '../src/canvas/projections.js';
+import {placementFor} from '../src/canvas/manual-layout.js';
+import {siblingTerritories} from '../src/canvas/sibling-territories.js';
 const n=(id,parentId,x,y,radius=10,pinned=false)=>({id,parentId,x,y,radius,pinned,root:parentId===null,name:id,kind:'node'});
 const xy=n=>[n.x,n.y];
 function gap(a,b){return Math.hypot(a.x-b.x,a.y-b.y)-a.radius-b.radius;}
@@ -61,5 +64,43 @@ test('production adjacent expanded families use exclusive territories',()=>{
   w.toggle('d-0-t-1');const after=h.build(w,view,'branch');
   assertSeparate(after,'d-0-t-0','d-0-t-1');
   assert.equal(after.disclosure.conflicts.length,0);
+ }
+});
+
+test('local envelopes contain all immediate markers and have exclusive clearance',()=>{
+ const f=example(),before=sceneFor(f,false),after=incrementalDisclosure(before,sceneFor(f,true));
+ const parents=new Map(after.edges.map(e=>[e.to.id,e.from.id]));
+ const islands=siblingTerritories(after.nodes,parents);
+ for(const island of islands){
+  for(const marker of after.nodes.filter(n=>n.id===island.id||parents.get(n.id)===island.id))
+   assert.ok(Math.hypot(island.x-marker.x,island.y-marker.y)+marker.radius<=island.radius+1e-6);
+ }
+ const a=islands.find(t=>t.id==='a'),b=islands.find(t=>t.id==='b');
+ assert.ok(gap(a,b)>=16-1e-6);
+});
+test('opposing fixed families report an unresolved territory without moving a pin',()=>{
+ const f=example(0,true);f.records.find(n=>n.id==='a').pinned=true;
+ const before=sceneFor(f,false),after=incrementalDisclosure(before,sceneFor(f,true));
+ assert.ok(after.disclosure.conflicts.some(c=>c.kind==='unresolved-territory'));
+ for(const node of before.nodes)assert.deepEqual(xy(after.byId.get(node.id)),xy(node));
+});
+test('infeasible pinned disclosure is rejected atomically; focus restores selection and collapse state',()=>{
+ for(const view of ['radial','cluster']){
+  const w=new Workspace(createDemo(2,2,3)),h=new StructureScenes(),cold=project(w,view);
+  const a='d-0-t-0',b='d-0-t-1',p=cold.byId.get('d-0');
+  for(const [id,x] of [[a,1000],[b,1120]]){
+   const node=cold.byId.get(id);
+   w.layoutFor(view).set(placementFor(cold,w.organization,node,p.x+x-node.x,p.y-node.y));
+  }
+  h.build(w,view,'initial');
+  let accepted;
+  assert.equal(w.toggle(a,()=>Boolean(accepted=h.build(w,view,'branch',{rejectTerritory:true}))),true);
+  assert.equal(accepted.disclosure.conflicts.length,0);
+  assert.equal(w.toggle(b,()=>Boolean(h.build(w,view,'branch',{rejectTerritory:true}))),false);
+  assert.equal(w.isCollapsed(b),true);
+  assert.equal(w.focus(b,()=>Boolean(h.build(w,view,'focus',{rejectTerritory:true}))),false);
+  assert.equal(w.selectedId,'company');assert.equal(w.isCollapsed(b),true);
+  const after=h.build(w,view,'update');
+  assert.deepEqual(after.nodes.map(n=>[n.id,...xy(n)]),accepted.nodes.map(n=>[n.id,...xy(n)]));
  }
 });
