@@ -1,4 +1,4 @@
-import {labelCandidates,packLabels} from './labels.js';
+import {labelCandidates,packLabels,labelObstacles,labelLinesOutside} from './labels.js';
 
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
 export function visibleNode(node,scale) { return node.kind!=='person'||node.radius*scale>=0.65; }
@@ -19,7 +19,7 @@ export class CanvasRenderer {
     this.#canvas.width=Math.max(1,Math.round(this.#width*this.#dpr));
     this.#canvas.height=Math.max(1,Math.round(this.#height*this.#dpr));
   }
-  draw(scene,index,camera,selectedId,{showWork=false}={}) {
+  draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null}={}) {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
     c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
     c.fillStyle=theme.background; c.fillRect(0,0,this.#width,this.#height);
@@ -115,20 +115,25 @@ export class CanvasRenderer {
       const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height,showWork);
       const font=kind=>kind==='identity'?(theme.identityFont??theme.font):(theme.detailFont??theme.font);
       const useFont=kind=>{const next=font(kind);if(c.font!==next)c.font=next;};
-      const labels=packLabels(candidates,this.#width,this.#height,(text,kind)=>{useFont(kind);return c.measureText(text).width;});
+      const obstacles=labelObstacles(nodes,camera,selectedId);
+      const labels=packLabels(candidates,this.#width,this.#height,(text,kind)=>{useFont(kind);return c.measureText(text).width;},{reserved,obstacles});
+      for(const label of labels)if(label.selected)include(label.box);
+      // A caller may reserve a screen-space overlay after label packing. It
+      // cannot cover the selected anchor and may reclaim other label rows.
+      const overlay=resolveOverlay?.(selectedAnchor,labels.flatMap(label=>label.lines.map(line=>line.box)))??null;
       for(const label of labels){
         c.globalAlpha=opacity(label.node);
-        for(const line of label.lines){
+        for(const line of labelLinesOutside(label,overlay)){
           useFont(line.kind);
           c.fillStyle=theme.background;
           c.fillRect(line.box.left,line.box.top,line.box.right-line.box.left,line.box.bottom-line.box.top);
           c.fillStyle=line.kind==='detail'?theme.muted:label.selected?theme.selection:theme.label;
           c.fillText(line.text,line.x,line.y);
         }
-        if(label.selected)include(label.box);
       }
       c.globalAlpha=1;
     }
+    if(table>.5)resolveOverlay?.(selectedAnchor,[]);
     return selectedAnchor;
   }
 }

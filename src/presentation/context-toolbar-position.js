@@ -1,9 +1,10 @@
 /** CSS-pixel placement of a single selected-entity toolbar. Rectangles share a coordinate space.
  * The anchor includes the visible node, selection outline and its label. Reserved rectangles
  * are supplied by the shell (rail, controls, panels). No camera or DOM mutation occurs.
+ * Prefer not covering existing label rows, but allow reclaiming their space.
  * Return null when the anchor is offscreen or no unobstructed placement is possible.
  */
-export function placeContextToolbar(anchor,size,viewport,reserved=[]){
+export function placeContextToolbar(anchor,size,viewport,reserved=[],preferred=[]){
   const gap=8;
   const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
   const {width,height}=size;
@@ -22,10 +23,13 @@ export function placeContextToolbar(anchor,size,viewport,reserved=[]){
   for(const top of [bounds.top,bounds.bottom-height]){
     candidates.push({left:anchor.left-gap-width,top},{left:anchor.right+gap,top});
   }
+  let fallback=null;
   for(const candidate of candidates){
     const box={...candidate,right:candidate.left+width,bottom:candidate.top+height};
     if(box.left<bounds.left||box.top<bounds.top||box.right>bounds.right||box.bottom>bounds.bottom)continue;
-    if(!overlaps(box,anchor)&&!reserved.some(rect=>overlaps(box,rect)))return candidate;
+    if(overlaps(box,anchor)||reserved.some(rect=>overlaps(box,rect)))continue;
+    fallback??=candidate;
+    if(!preferred.some(rect=>overlaps(box,rect)))return candidate;
   }
-  return null;
+  return fallback;
 }

@@ -19,6 +19,25 @@ function semanticDetails(node,r,showWork){
   return [context,deep].filter(Boolean);
 }
 
+// Include the actually drawn selection/external outline, with a small safety margin.
+function markerRadius(node,camera,selectedId){
+  const r=Math.max(node.radius*camera.scale,2*(node.opacity??1));
+  return r+(node.id===selectedId?6:node.organizationType&&node.organizationType!=='internal'?5:1);
+}
+
+/** All visible markers, including those without an eligible name, are obstacles. */
+export function labelObstacles(nodes,camera,selectedId){
+  const boxes=[];
+  for(const node of nodes){
+    if((node.opacity??1)<.45&&node.id!==selectedId)continue;
+    const p=camera.worldToScreen(node.x,node.y),r=markerRadius(node,camera,selectedId);
+    boxes.push({left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r});
+    const radius=node.radius*camera.scale;
+    if(node.pinned&&radius>=5)boxes.push({left:p.x+radius,top:p.y-radius-8,right:p.x+radius+8,bottom:p.y-radius+2});
+  }
+  return boxes;
+}
+
 export function labelCandidates(nodes,camera,selectedId,width,height,showWork=false){
   const groups=[[],[],[],[],[]];
   for(const node of nodes){
@@ -27,7 +46,8 @@ export function labelCandidates(nodes,camera,selectedId,width,height,showWork=fa
     if(p.x<0||p.x>width||p.y<0||p.y>height)continue;
     if(!selected&&(node.opacity??1)<.45)continue;
     if(!selected&&node.kind!=='company'&&r<(identityRadius[node.kind]??6))continue;
-    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+r+5,aboveY:p.y-r-23,selected,text:node.name,details:semanticDetails(node,r,showWork)});
+    const marker=markerRadius(node,camera,selectedId);
+    groups[selected?0:priority[node.kind]??4].push({node,x:p.x,y:p.y+marker+5,aboveY:p.y-marker-23,centerY:p.y,marker,selected,text:node.name,details:semanticDetails(node,r,showWork)});
   }
   return groups.flat();
 }
@@ -41,39 +61,67 @@ function fitText(text,maxWidth,measure){
   return chars.slice(0,lo).join('').trimEnd()+'…';
 }
 
-/** measure(text, kind) returns the width in the actual screen-space font. */
-export function packLabels(candidates,width,height,measure){
-  const cells=new Map(),cell=32,accepted=[],budget=Math.max(1,Math.min(350,Math.floor(width*height/2200)));
+/** measure(text, kind) returns the width in the actual screen-space font.
+ * Optional obstacles and shell exclusions are CSS-pixel rectangles. Seed the
+ * same bounded grid with these before reserving any identity or detail row.
+ */
+export function packLabels(candidates,width,height,measure,{reserved=[],obstacles=[]}={}){
+  const cells=new Map(),cell=32,accepted=[],anchors=new Set(),budget=Math.max(1,Math.min(350,Math.floor(width*height/2200)));
   const maxWidth=Math.min(160,width-8);
   if(maxWidth<=0)return accepted;
   const overlap=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+  function keys(box){
+    const result=[];
+    for(let y=Math.floor(box.top/cell);y<=Math.floor(box.bottom/cell);y++)for(let x=Math.floor(box.left/cell);x<=Math.floor(box.right/cell);x++)result.push(x+','+y);
+    return result;
+  }
+  function insert(box,covered){
+    for(const key of covered){if(!cells.has(key))cells.set(key,[]);cells.get(key).push(box);}
+  }
+  for(const source of [...reserved,...obstacles]){
+    const box={left:Math.max(0,source.left),top:Math.max(0,source.top),right:Math.min(width,source.right),bottom:Math.min(height,source.bottom)};
+    if(box.left<box.right&&box.top<box.bottom)insert(box,keys(box));
+  }
   function reserve(box){
     if(box.left<0||box.right>width||box.top<0||box.bottom>height)return false;
-    const keys=[];
-    for(let y=Math.floor(box.top/cell);y<=Math.floor(box.bottom/cell);y++)for(let x=Math.floor(box.left/cell);x<=Math.floor(box.right/cell);x++){
-      const key=x+','+y;keys.push(key);
-      if((cells.get(key)??[]).some(other=>overlap(box,other)))return false;
-    }
-    for(const key of keys){if(!cells.has(key))cells.set(key,[]);cells.get(key).push(box);}
-    return true;
+    const covered=keys(box);
+    if(covered.some(key=>(cells.get(key)??[]).some(other=>overlap(box,other))))return false;
+    insert(box,covered);return true;
   }
-  function row(text,kind,x,y){
+  function prepare(text,kind){
     if(!text)return null;
     const fitted=fitText(text,maxWidth,t=>measure(t,kind));
-    if(!fitted)return null;
-    const w=measure(fitted,kind)+8,h=kind==='identity'?20:17;
-    x=Math.max(w/2,Math.min(width-w/2,x));
-    const box={left:x-w/2,right:x+w/2,top:y-2,bottom:y-2+h};
-    return reserve(box)?{text:fitted,kind,x,y,box}:null;
+    return fitted?{text:fitted,kind,w:measure(fitted,kind)+8,h:kind==='identity'?20:17}:null;
   }
-  // Selection and company landmarks are first, then the remaining hierarchy.
+  function row(spec,x,y,align='center'){
+    if(!spec)return null;
+    const {text,kind,w,h}=spec;
+    if(align==='center')x=Math.max(w/2,Math.min(width-w/2,x));
+    else x+=align==='left'?w/2:-w/2;
+    const box={left:x-w/2,right:x+w/2,top:y-2,bottom:y-2+h};
+    return reserve(box)?{text,kind,x,y,box}:null;
+  }
+  // Stable priority, one identity per coincident anchor. Try only four nearby
+  // slots, never an unbounded search or an offset in world space.
   for(const label of candidates){
     if(accepted.length>=budget)break;
-    let line=row(label.text??label.node.name,'identity',label.x,label.y),above=false;
-    if(!line&&label.y+18>height&&Number.isFinite(label.aboveY)){
-      line=row(label.text??label.node.name,'identity',label.x,label.aboveY);above=true;
+    const key=Number.isFinite(label.centerY)?label.x+','+label.centerY:null;
+    if(key!==null&&anchors.has(key))continue;
+    const spec=prepare(label.text??label.node.name,'identity');
+    if(!spec)continue;
+    const slots=[['below',label.x,label.y,'center']];
+    if(Number.isFinite(label.aboveY))slots.push(['above',label.x,label.aboveY,'center']);
+    if(Number.isFinite(label.marker)){
+      const y=label.centerY-8;
+      slots.push(['left',label.x-label.marker-5,y,'right'],['right',label.x+label.marker+5,y,'left']);
     }
-    if(line)accepted.push({...label,text:line.text,x:line.x,y:line.y,box:line.box,lines:[line],above});
+    for(const [placement,x,y,align] of slots){
+      const line=row(spec,x,y,align);
+      if(!line)continue;
+      if(key!==null)anchors.add(key);
+      accepted.push({...label,text:line.text,x:line.x,y:line.y,box:line.box,lines:[line],placement,above:placement==='above',detailX:align==='center'?line.x:x,align});
+      break;
+    }
   }
   // Optional metadata has a separate bounded row budget. It never evicts identity.
   let remaining=Math.min(700,Math.floor(width*height/4000));
@@ -82,11 +130,20 @@ export function packLabels(candidates,width,height,measure){
     if(label.above)continue;
     for(const text of label.details??[]){
       if(remaining<=0)break;
-      const line=row(text,'detail',label.x,label.box.bottom+2);
-      if(!line)break; // No orphaned deeper detail if the preceding row did not fit.
+      const line=row(prepare(text,'detail'),label.detailX,label.box.bottom+2,label.align);
+      if(!line)break;
       label.lines.push(line);remaining--;
       label.box={left:Math.min(label.box.left,line.box.left),right:Math.max(label.box.right,line.box.right),top:label.box.top,bottom:line.box.bottom};
     }
   }
   return accepted;
+}
+
+/** A contextual overlay may reclaim space from other labels. Preserve only a
+ * contiguous prefix of each label, so no detail remains without its identity.
+ */
+export function labelLinesOutside(label,overlay){
+  if(!overlay)return label.lines;
+  const blocked=label.lines.findIndex(({box})=>box.left<overlay.right&&box.right>overlay.left&&box.top<overlay.bottom&&box.bottom>overlay.top);
+  return blocked<0?label.lines:label.lines.slice(0,blocked);
 }

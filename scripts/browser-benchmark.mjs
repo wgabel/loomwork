@@ -32,6 +32,31 @@ try{
  await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  const setDataset=async(value)=>{await page.locator('#workspace-menu summary').click();await page.selectOption('#dataset',value);};
  assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ // Inspect actual label background rectangles in CSS pixels, outside timed benchmarks.
+ const verifyLabelExclusions=async target=>{
+  const result=await target.evaluate(async()=>{
+   const canvas=document.querySelector('#canvas'),ctx=canvas.getContext('2d');
+   const original=ctx.fillRect,boxes=[];
+   ctx.fillRect=function(x,y,w,h){
+    if(h===20||h===17)boxes.push({left:x,top:y,right:x+w,bottom:y+h});
+    return original.call(this,x,y,w,h);
+   };
+   try{
+    document.querySelector('#show-work').dispatchEvent(new Event('change'));
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   }finally{ctx.fillRect=original;}
+   const map=canvas.getBoundingClientRect();
+   const controls=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, [data-surface=companies] .canvas-controls, #relationship-legend, #navigation-panel, #inspector-panel, #context-toolbar[data-visible=true]')].filter(el=>!el.hidden);
+   const reserved=controls.map(el=>{
+    const r=el.getBoundingClientRect();
+    return {left:r.left-map.left,top:r.top-map.top,right:r.right-map.left,bottom:r.bottom-map.top};
+   }).filter(r=>r.right>r.left&&r.bottom>r.top);
+   const overlap=(a,b)=>a.left<b.right-.5&&a.right>b.left+.5&&a.top<b.bottom-.5&&a.bottom>b.top+.5;
+   return {count:boxes.length,collisions:boxes.filter(box=>reserved.some(r=>overlap(box,r)))};
+  });
+  assert.ok(result.count>0,'Expected at least one visible label');
+  assert.deepEqual(result.collisions,[],'Canvas labels must avoid visible shell and toolbar geometry');
+ };
  const screenshotDir=process.env.LOOMWORK_SCREENSHOTS;
  if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'desktop-overview.png')});}
  // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
@@ -111,6 +136,7 @@ try{
  assert.equal(zoomedToolbar.width,toolbarSize.width);
  assert.equal(zoomedToolbar.height,toolbarSize.height);
  const deepLabels=await renderedLabels();
+ await verifyLabelExclusions(page);
  assert.ok(deepLabels.some(r=>r.text==='Loomwork Company'&&r.font.includes('12px')&&r.argCount===3));
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'semantic-zoom-detail.png')});
  await toolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
@@ -325,6 +351,7 @@ try{
   for(const control of await mobileToolbar.locator('button').all()){
     const target=await control.boundingBox();assert.ok(target.width>=44&&target.height>=44);
   }
+  await verifyLabelExclusions(mobile);
   if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-context-toolbar-'+width+'.png')});
   const zoomBeforeEdit=await mobile.locator('#zoom').textContent();
   await mobileToolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
