@@ -195,3 +195,6 @@ Approved project/task/history creation in active layers. Shared projectEditor/ta
 
 ## Orbital context portals
 User selected options 1 and 6. Replaced square/circle presence marks with fixed-angle orbit segments, shared draw/bounds/hit geometry. Added two reusable native portal controls and dashed connectors for selected node, preserving layout and count queries; bounded placement falls back to existing toolbar. Tests for geometry, hit and exclusions, browser fixed-control cardinality; further navigation/device screenshot checks pending. Branch ui/orbital-context-portals.
+
+## Consistent deselection
+User approved empty click/tap and Escape across layers, preserving camera, expansion and layout. Branch ui/consistent-deselection. Red adapter check reproduced missing Escape. Explicit Workspace.deselect() and nullable selection survive refresh; neutral inspector and breadcrumbs, portal/toolbar hide, no fit. AtlasMap clearSelection retains explicit overview fit but supports refit:false; controller keeps active layer scope and guards drafts. Folder uses same deselection command and preserves scroll. Verify full CI and browser behavior before merge.

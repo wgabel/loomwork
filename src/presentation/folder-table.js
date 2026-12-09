@@ -13,8 +13,8 @@ function context(n,showWork){
  * the workspace; only viewport/density/focus state is local to this adapter.
  */
 export class FolderTable {
-  constructor(root,{select,toggle,openEditor,densityChanged}){
-    this.root=root;this.select=select;this.toggle=toggle;this.openEditor=openEditor;this.densityChanged=densityChanged;
+  constructor(root,{select,toggle,openEditor,densityChanged,deselect=()=>{}}){
+    this.root=root;this.select=select;this.deselect=deselect;this.toggle=toggle;this.openEditor=openEditor;this.densityChanged=densityChanged;
     this.scroll=root.querySelector('.folder-scroll');this.content=root.querySelector('.folder-content');
     this.grid=root.querySelector('[role=treegrid]');this.density=root.querySelector('#folder-density');
     this.touch=matchMedia('(pointer:coarse)');
@@ -27,6 +27,7 @@ export class FolderTable {
       densityChanged();
     });
     this.grid.addEventListener('keydown',e=>this.onKey(e));
+    this.scroll.addEventListener('click',e=>{if(e.target===this.scroll||e.target===this.content||e.target===this.grid)this.deselect();});
     new ResizeObserver(()=>{if(!root.hidden){this.scrollTop=this.scroll.scrollTop;this.render();}}).observe(this.scroll);
   }
   get visible(){return !this.root.hidden;}
@@ -91,10 +92,11 @@ export class FolderTable {
   }
   onKey(event){
     if(event.target!==this.grid||!this.scene?.nodes.length)return;
+    if(event.key==='Escape'){this.deselect();event.preventDefault();return;}
     const nodes=this.scene.nodes,i=Math.max(0,this.selectedIndex),n=nodes[i];
     let next=i;
     switch(event.key){
-      case 'ArrowDown':next=Math.min(nodes.length-1,i+1);break;
+      case 'ArrowDown':next=this.selectedIndex<0?0:Math.min(nodes.length-1,i+1);break;
       case 'ArrowUp':next=Math.max(0,i-1);break;
       case 'Home':next=0;break;
       case 'End':next=nodes.length-1;break;
@@ -106,7 +108,7 @@ export class FolderTable {
       case 'ArrowLeft':
         if(n.childCount&&!n.collapsed){this.toggle(n.id);event.preventDefault();return;}
         for(let j=i-1;j>=0;j--)if(nodes[j].depth<n.depth){next=j;break;}break;
-      case 'Enter':this.openEditor();event.preventDefault();return;
+      case 'Enter':if(this.selectedIndex>=0)this.openEditor();event.preventDefault();return;
       default:return;
     }
     event.preventDefault();

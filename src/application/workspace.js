@@ -17,13 +17,18 @@ export class Workspace {
     this.#organization=organization;this.layout.prune(organization);this.clusterLayout.prune(organization);
     this.#searchIndex=Array.from(organization.values(),node=>({node,key:node.name.toLowerCase()}));
     for(const id of this.#collapsed) if(!organization.get(id)) this.#collapsed.delete(id);
-    if(!organization.get(this.#selectedId)) this.#selectedId=organization.rootId;
+    if(this.#selectedId!==null&&!organization.get(this.#selectedId)) this.#selectedId=organization.rootId;
   }
   get organization() { return this.#organization; }
   layoutFor(view){return view==='cluster'?this.clusterLayout:this.layout;}
   get visibleRoots(){return this.#organization.rootIds;}
   overview(){return this.select(this.#organization.rootId);}
   get selectedId() { return this.#selectedId; }
+  /** Clear identity only; preserve expansion and manual layout preferences. */
+  deselect() {
+    if(this.#selectedId===null)return false;
+    this.#selectedId=null;return true;
+  }
   isCollapsed(id) { return this.#collapsed.has(id); }
   visibleChildren(id) { return this.isCollapsed(id) ? [] : this.#organization.childrenOf(id); }
   select(id) {
