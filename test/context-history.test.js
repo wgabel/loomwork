@@ -56,3 +56,23 @@ test('history and participants survive ordered row roundtrip; unrelated edits pr
  assert.deepEqual(next.history,s.history);
  assert.deepEqual(workspaceChanges(workspaceRows(s),workspaceRows(next)).flatMap(c=>c.upsert.map(r=>[c.table,r.id])),[['nodes','sam']]);
 });
+
+test('layer navigation distinguishes direct Structure history from project or ticket history',()=>{
+ const org=hydrateWorkspace(make()),node={type:'node',id:'team'},project={type:'project',id:'p'},ticket={type:'ticket',id:'t'};
+ assert.deepEqual(query.historyAnchorForLayer(org,'companies',node,ticket),node);
+ assert.deepEqual(query.historyAnchorForLayer(org,'projects',node,ticket),ticket);
+ assert.deepEqual(query.historyAnchorForLayer(org,'projects',node,project),project);
+ assert.deepEqual(query.historyAnchorForLayer(org,'projects',node,{type:'project',id:'missing'}),node);
+ assert.equal(query.defaultContextScope(org,node),'branch');
+ assert.equal(query.defaultContextScope(org,{type:'node',id:'alex'}),'direct');
+ assert.equal(query.defaultContextScope(org,ticket),'direct');
+ assert.equal(query.defaultContextScope(org,project),'branch');
+ assert.equal(query.defaultContextScope(org,null),'all');
+});
+test('reference search returns typed stable identities and bounded results',()=>{
+ const org=hydrateWorkspace(make());
+ assert.deepEqual(query.searchContextReferences(org,'sam').map(r=>r.reference),[{type:'node',id:'sam'}]);
+ assert.deepEqual(query.searchContextReferences(org,'build').map(r=>r.reference),[{type:'project',id:'p'}]);
+ assert.deepEqual(query.searchContextReferences(org,'task').map(r=>r.reference),[{type:'ticket',id:'t'}]);
+ assert.equal(query.searchContextReferences(org,'',2).length,2);
+});
