@@ -18,12 +18,18 @@ body.exploration-lab{height:100dvh;overflow:hidden}
 .lab-detail{width:218px;display:grid;gap:6px;overflow-wrap:anywhere;pointer-events:auto}
 .lab-detail h2{font-size:16px}.lab-detail p{font-size:13px}.lab-detail .muted{font-size:12px}
 .lab-detail[data-within=true]{border-radius:12px;border-color:var(--accent-selection)}
-.lab-detail[data-mode=fallback],.lab-actions[data-mode=fallback]{left:8px!important;top:8px!important;max-height:calc(100% - 70px);overflow:auto}
+.lab-detail[data-mode=fallback],.lab-actions[data-mode=fallback],.lab-edit[data-mode=fallback]{left:8px!important;top:8px!important;max-height:calc(100% - 70px);overflow:auto}
 .lab-actions{padding:4px;display:flex;gap:4px;flex-wrap:wrap}
-.lab-edit{display:flex;flex-direction:column;gap:8px;left:50%;top:50%;transform:translate(-50%,-50%);width:280px;z-index:4;max-height:calc(100% - 16px);overflow:auto}
+.lab-edit{display:flex;flex-direction:column;gap:8px;width:280px;z-index:4;max-height:calc(100% - 16px);overflow:auto}
 .lab-edit label{display:grid;gap:5px}.lab-edit input{width:100%}.lab-edit .buttons{display:flex;gap:8px;justify-content:flex-end}
 .lab-zoom{position:absolute;z-index:3;bottom:12px;right:12px;display:flex;align-items:center;gap:6px;background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:8px;padding:4px}
 .lab-zoom output{min-width:50px;text-align:center;font-variant-numeric:tabular-nums}
 .lab-footer{border-top:1px solid var(--border-subtle);border-bottom:0;font-size:13px}
 #context{min-width:0;overflow-wrap:anywhere;flex:1}
 @media(max-width:600px){.lab-header,.lab-controls,.lab-footer{padding:6px 8px;gap:6px}.lab-controls label{gap:4px}.lab-controls select{max-width:145px}.lab-actions button,.lab-zoom button,.lab-footer button{min-height:44px}.lab-detail{width:196px}}
+
+.lab-related{display:grid;gap:4px}.lab-related button{justify-content:flex-start;text-align:left;overflow-wrap:anywhere;white-space:normal}
+.lab-detail:not([hidden]),.lab-actions:not([hidden]),.lab-edit:not([hidden]){animation:lab-reveal 150ms ease-out}
+@keyframes lab-reveal{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+.exploration-lab[data-reduce=true] .lab-detail,.exploration-lab[data-reduce=true] .lab-actions,.exploration-lab[data-reduce=true] .lab-edit{animation:none}
+@media(prefers-reduced-motion:reduce){.lab-detail,.lab-actions,.lab-edit{animation:none!important}}
