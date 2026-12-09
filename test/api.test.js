@@ -29,12 +29,12 @@ test('CLI and API share revisioned state that survives server restart',{timeout:
  try{
   server=await start(file);
   const client=new OrganizationClient(server.url),before=await client.snapshot();
-  const result=await cli(server.url,'add','--kind','person','--parent','d-0-t-0','--name','CLI person','--id','cli-person');
-  assert.equal(result.code,0,result.stderr);assert.equal(JSON.parse(result.stdout).entity.id,'cli-person');
+  const result=await cli(server.url,'add','--parent','d-0-t-0','--name','CLI person','--id','cli-person');
+  assert.equal(result.code,0,result.stderr);assert.equal(JSON.parse(result.stdout).entity.id,'cli-person');assert.equal(JSON.parse(result.stdout).entity.kind,'node');
   const current=await client.snapshot();assert.equal(current.revision,before.revision+1);
   assert.ok(current.records.some(n=>n.id==='cli-person'));
   await assert.rejects(client.execute({type:'rename',id:'cli-person',name:'Old revision'},before.revision),/Revision conflict/);
-  const invalid=await cli(server.url,'move','--id','cli-person','--parent','company');
+  const invalid=await cli(server.url,'move','--id','d-0','--parent','cli-person');
   assert.notEqual(invalid.code,0);
   assert.equal((await client.snapshot()).revision,current.revision);
   const project=await cli(server.url,'project-add','--id','cli-project','--title','CLI project','--owner','company');
