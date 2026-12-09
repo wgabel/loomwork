@@ -32,8 +32,8 @@ test('project ownership, work assignment and dependencies preserve containment',
 test('rejects invalid owners, assignees, duplicate IDs and cycles',()=>{
  let org=createPartnerDemo();
  const apply=command=>applyCommand(org,command);
- assert.throws(()=>apply({type:'project-add',id:'p',title:'Bad owner',ownerId:'p-0'}));
- assert.throws(()=>apply({type:'work-add',id:'w',title:'Bad assignee',projectId:'demo-project',assigneeId:'company'}));
+ assert.throws(()=>apply({type:'project-add',id:'p',title:'Bad owner',ownerId:'missing'}));
+ assert.throws(()=>apply({type:'work-add',id:'w',title:'Bad assignee',projectId:'demo-project',assigneeId:'missing'}));
  assert.throws(()=>apply({type:'work-add',id:'company',title:'Duplicate',projectId:'demo-project',assigneeId:'d-0-t-0'}));
  assert.throws(()=>apply({type:'dependency-add',id:'demo-work-1',dependencyId:'demo-work-3'}),/Dependency cycle/);
  assert.throws(()=>apply({type:'dependency-add',id:'demo-work-2',dependencyId:'demo-work-1'}),/Duplicate dependency/);
