@@ -16,7 +16,7 @@ import {LayoutPreferences} from '../src/application/layout-preferences.js';
 import {layoutStorageKey} from '../src/infrastructure/layout-storage.js';
 
 const dir=await mkdtemp(join(tmpdir(),'loomwork-browser-'));
-const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'0',LOOMWORK_DATA:join(dir,'org.json')},stdio:['ignore','pipe','inherit']});
+const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'0',LOOMWORK_DATA:join(dir,'workspace.sqlite')},stdio:['ignore','pipe','inherit']});
 let browser;
 try{
  const url=await new Promise((resolve,reject)=>{
@@ -409,6 +409,35 @@ try{
  await staticPage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Browser-local demo'));
  await staticPage.fill('#search','Static department');
  await staticPage.waitForFunction(()=>document.querySelector('#results').textContent.includes('Static department'));
+ // Exercise real IndexedDB transactions across independent connections.
+ const idb=await staticPage.evaluate(async()=>{
+   const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
+   const name='loomwork-test-'+crypto.randomUUID();
+   const a=new BrowserWorkspace(indexedDB,name),b=new BrowserWorkspace(indexedDB,name);
+   try{
+     const initial=await a.snapshot();
+     const commands=await Promise.allSettled([
+       a.execute({type:'add',id:'left',name:'Left',parentId:'company'},initial.revision),
+       b.execute({type:'add',id:'right',name:'Right',parentId:'company'},initial.revision)
+     ]);
+     const current=await b.snapshot();
+     const project=await a.execute({type:'project-add',id:'build',title:'Build',ownerId:'company'},current.revision);
+     const first=await b.execute({type:'work-add',id:'first',title:'First',projectId:'build',assigneeId:'company'},project.revision);
+     const second=await a.execute({type:'work-add',id:'second',title:'Second',projectId:'build',assigneeId:'company'},first.revision);
+     const linked=await b.execute({type:'dependency-add',id:'second',dependencyId:'first'},second.revision);
+     let invalid=false;
+     try{await a.execute({type:'dependency-add',id:'first',dependencyId:'second'},linked.revision);}catch(e){invalid=/cycle/i.test(e.message);}
+     const after=await a.snapshot();
+     await a.close();await b.close();
+     const reopened=new BrowserWorkspace(indexedDB,name);
+     const saved=await reopened.snapshot();await reopened.close();
+     return {fulfilled:commands.filter(r=>r.status==='fulfilled').length,conflict:commands.some(r=>r.status==='rejected'&&/Revision conflict/.test(r.reason.message)),revision:current.revision,invalid,unchanged:JSON.stringify(after)===JSON.stringify(linked),reopened:JSON.stringify(saved)===JSON.stringify(linked)};
+   }finally{
+     await a.close();await b.close();
+     await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase(name);r.onsuccess=resolve;r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Test database remained open'));});
+   }
+ });
+ assert.deepEqual(idb,{fulfilled:1,conflict:true,revision:1,invalid:true,unchanged:true,reopened:true});
  await staticPage.close();
  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true});
  mobile.on('pageerror',e=>errors.push(e.message));
