@@ -34,3 +34,36 @@ export function historyInContext(org,anchor=null,scope='branch'){
     return false;
   }));
 }
+
+/** A reference is a navigation anchor, never an ownership change. */
+export function contextEntity(org,ref){
+  if(!ref)return null;
+  return ref.type==='node'?org.get(ref.id):ref.type==='project'?org.work.project(ref.id):ref.type==='ticket'?org.work.item(ref.id):null;
+}
+export function defaultContextScope(org,ref){
+  if(!ref||!contextEntity(org,ref))return 'all';
+  return ref.type==='ticket'||(ref.type==='node'&&!org.childrenOf(ref.id).length)?'direct':'branch';
+}
+export function historyAnchorForLayer(org,previous,structure,work){
+  return previous==='projects'&&contextEntity(org,work)?work:contextEntity(org,structure)?structure:null;
+}
+export function contextReferenceLabel(org,ref){
+  const entity=contextEntity(org,ref);
+  if(!entity)return '';
+  return ref.type==='node'?org.pathTo(ref.id).map(n=>n.name).join(' / '):entity.title;
+}
+export function searchContextReferences(org,query,limit=30,onlyType=null){
+  const key=query.trim().toLowerCase(),results=[];
+  const groups=[['node',org.values()],['project',org.work.projects],['ticket',org.work.items]];
+  for(const [type,records] of groups){
+    if(onlyType&&type!==onlyType)continue;
+    for(const record of records){
+      const name=record.name??record.title;
+      if(!name.toLowerCase().includes(key)&&!record.id.toLowerCase().includes(key))continue;
+      const reference={type,id:record.id};
+      results.push({reference,label:contextReferenceLabel(org,reference)});
+      if(results.length>=limit)return results;
+    }
+  }
+  return results;
+}

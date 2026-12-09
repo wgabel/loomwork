@@ -297,3 +297,11 @@ canvas.dragging { cursor:grabbing; }
   .folder-disclosure {width:16px;flex-basis:16px;position:relative;}
   .folder-disclosure::before {content:"";position:absolute;inset:0 -6px;}
 }
+
+.inspector-field textarea {min-width:0;width:100%;font:inherit;color:var(--text-primary);background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:6px;padding:8px;resize:vertical;}
+.history-references {display:grid;gap:6px;min-width:0;}
+.history-reference {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
+.history-reference span {overflow-wrap:anywhere;}
+
+.history-context {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.history-context button {pointer-events:auto;}
