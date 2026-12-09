@@ -1,5 +1,7 @@
 # Loomwork engineering contract
 
+**Mandatory product gate:** read [REQUIREMENTS.md](REQUIREMENTS.md) before any feature change. Context and predictability, including a continuous visible transition for every discrete spatial change, are hard acceptance requirements. A passing endpoint test is not sufficient. The normative requirements supersede older feature-level motion guidance.
+
 Read [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) first for the complete product direction, user requirements, approved interactions, implementation history and unresolved work. Then read docs/architecture.md and docs/roadmap.md before changing features. The context handoff records a dated baseline; verify current code and CI rather than assuming its implementation status is still current.
 
 - Keep domain rules independent of browser, UI, transport and persistence. Use explicit types/contracts (JSDoc in the dependency-free first slice) and stable opaque IDs; never encode business rules in rendering.

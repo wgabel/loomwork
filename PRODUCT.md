@@ -1,5 +1,7 @@
 # Product
 
+The governing hard product requirements are in [REQUIREMENTS.md](REQUIREMENTS.md). Feature descriptions and implementation choices below do not replace that contract.
+
 <!-- impeccable:product-schema 1 -->
 
 ## Platform
