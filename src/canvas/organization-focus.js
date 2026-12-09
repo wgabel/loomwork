@@ -1,7 +1,6 @@
 import {centeredDetailCamera} from './viewport-runtime.js';
-const detailScale=Object.freeze({company:.9,department:1.2,team:1.8,person:3});
-/** Spatial selection targets use the common camera runtime. Folder selection
- * is native row selection and never calls this function. */
+/** Focus targets depend on marker size, not an entity's semantic role. */
 export function organizationFocusCamera(scene,node,width,height,current){
-  return centeredDetailCamera(node,width,height,current,detailScale[node.kind]??1);
+  const scale=node.radius>=24?.9:node.radius>=22?1.2:node.radius>=13?1.8:3;
+  return centeredDetailCamera(node,width,height,current,scale);
 }
