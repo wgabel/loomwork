@@ -54,3 +54,22 @@ test('cluster handles wide and deep trees without overlap or recursive placement
  const w=new Workspace(new Organization(records));w.expandAll();
  const scene=project(w,'cluster');assert.equal(scene.nodes.length,records.length);assertClear(scene);
 });
+
+test('cold expansion distributes sibling markers around the parent instead of into one corner',()=>{
+ for(const count of [2,3,4,5,8,12,48,100]){
+  const records=[{id:'root',name:'Root',parentId:null},...Array.from({length:count},(_,i)=>({id:'n'+i,name:'Leaf '+i,parentId:'root'}))];
+  const w=new Workspace(new Organization(records));w.toggle('root');
+  const collapsed=project(w,'cluster');w.toggle('root');
+  const scene=project(w,'cluster',{previousCluster:collapsed.packing}),parent=scene.byId.get('root'),children=scene.nodes.filter(n=>n.id!=='root');
+  assertClear(scene);
+  assert.deepEqual(pos(parent),pos(collapsed.byId.get('root')));
+  const xs=children.map(n=>n.x-parent.x),ys=children.map(n=>n.y-parent.y);
+  assert.ok(Math.min(...xs)<0&&Math.max(...xs)>0,'opposite horizontal sides: '+count);
+  if(count>=4)assert.ok(Math.min(...ys)<0&&Math.max(...ys)>0,'opposite vertical sides: '+count);
+  const mean=v=>v.reduce((sum,n)=>sum+n,0)/v.length;
+  for(const axis of [xs,ys]){
+   const span=Math.max(...axis)-Math.min(...axis);
+   assert.ok(Math.abs(mean(axis))<=Math.max(20,span*.18),'unbalanced centroid: '+count+' '+mean(axis));
+  }
+ }
+});
