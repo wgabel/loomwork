@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Loomwork · Organization</title>
+  <title>Loomwork · Structure</title>
   <link rel="stylesheet" href="./src/styles.css">
 </head>
 <body>
@@ -20,7 +20,7 @@
     <div class="header-end">
       <details id="workspace-menu" class="workspace-menu">
         <summary class="icon-button quiet" aria-label="Workspace settings" title="Workspace settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary>
-        <div class="menu-content"><h2>Workspace data</h2><label for="dataset">Dataset</label><select id="dataset"><option value="shared">Local workspace</option><option value="small">1k people (demo)</option><option value="large">10k people (demo)</option><option value="partners">External companies (demo)</option></select><p class="muted">Synthetic datasets are read-only.</p><div id="organization-tools" class="menu-organization-tools"><h2>Organization display</h2><label for="view">Layout</label><select id="view" aria-label="Visualization"><option value="radial">Radial tree</option><option value="folder">Folder table</option></select><label class="work-overlay-toggle"><input id="show-work" type="checkbox" checked> Work counts</label><button id="expand-all" class="quiet">Expand all</button><button id="collapse-all" class="quiet">Collapse teams</button><button id="reset-layout" class="quiet">Reset canvas placement</button></div></div>
+        <div class="menu-content"><h2>Workspace data</h2><label for="dataset">Dataset</label><select id="dataset"><option value="shared">Local workspace</option><option value="small">1k people (demo)</option><option value="large">10k people (demo)</option><option value="partners">External companies (demo)</option></select><p class="muted">Synthetic datasets are read-only.</p><div id="organization-tools" class="menu-organization-tools"><h2>Structure display</h2><label for="view">Layout</label><select id="view" aria-label="Visualization"><option value="radial">Radial tree</option><option value="folder">Folder table</option></select><label class="work-overlay-toggle"><input id="show-work" type="checkbox" checked> Work counts</label><button id="expand-all" class="quiet">Expand all</button><button id="collapse-all" class="quiet">Collapse deeper branches</button><button id="reset-layout" class="quiet">Reset canvas placement</button></div></div>
       </details>
       <button id="toggle-inspector" class="icon-button quiet" aria-label="Toggle inspector" aria-controls="inspector-panel" aria-expanded="false" title="Inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
     </div>
@@ -30,24 +30,24 @@
       <div class="panel-header"><h2>Workspace</h2><button id="close-navigation" class="icon-button quiet" aria-label="Close navigation" title="Close navigation"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
       <div id="organization-navigation" class="atlas-navigation-content">
       <label class="sr-only" for="search">Find anything</label>
-      <div class="search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="search" type="search" placeholder="Find a team or person…" autocomplete="off"></div>
+      <div class="search-wrap"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><input id="search" type="search" placeholder="Find a node…" autocomplete="off"></div>
       <div id="results" class="results" aria-label="Search results"></div>
-      <h3 class="section-title">Organizations</h3><nav id="companies" aria-label="Organizations"></nav>
+      <h3 class="section-title">Root nodes</h3><nav id="companies" aria-label="Root nodes"></nav>
       </div>
       <section id="atlas-navigation" class="atlas-navigation-content" hidden aria-label="Layer navigation results"></section>
       <footer class="workspace-status"><span class="status-dot" aria-hidden="true"></span><p id="connection" class="muted" role="status"></p></footer>
     </aside>
     <section id="atlas-stage" class="canvas-shell atlas-stage" aria-label="Workspace atlas" data-layer="companies">
-      <section class="atlas-surface" data-surface="companies" data-position="active" aria-label="Organization map">
-      <canvas id="canvas" tabindex="0" aria-label="Organization canvas. Drag empty space to pan, drag a node to move its branch, Shift-drag to move one node, touch and hold to move a branch, wheel or pinch to zoom, click to focus, double click to isolate its hierarchy. Use search and selection controls for keyboard navigation."></canvas>
-      <section id="folder-table" class="folder-table" hidden aria-label="Organization table">
-        <div id="folder-grid" class="folder-grid" role="treegrid" aria-label="Organization hierarchy" aria-colcount="3" tabindex="0">
-          <div class="folder-header" role="row"><span role="columnheader">Organization</span><span class="folder-kind" role="columnheader">Type</span><span class="folder-context" role="columnheader">Context</span></div>
+      <section class="atlas-surface" data-surface="companies" data-position="active" aria-label="Structure map">
+      <canvas id="canvas" tabindex="0" aria-label="Structure canvas. Drag empty space to pan, drag a node to move its branch, Shift-drag to move one node, touch and hold to move a branch, wheel or pinch to zoom, click to focus, double click to isolate its hierarchy. Use search and selection controls for keyboard navigation."></canvas>
+      <section id="folder-table" class="folder-table" hidden aria-label="Structure table">
+        <div id="folder-grid" class="folder-grid" role="treegrid" aria-label="Node hierarchy" aria-colcount="3" tabindex="0">
+          <div class="folder-header" role="row"><span role="columnheader">Node</span><span class="folder-kind" role="columnheader">Position</span><span class="folder-context" role="columnheader">Context</span></div>
           <div class="folder-scroll" role="presentation"><div class="folder-content" role="presentation"></div></div>
         </div>
         <div class="folder-footer"><label for="folder-density">Density</label><select id="folder-density" aria-label="Row density"><option value="compact">Compact</option><option value="normal" selected>Normal</option><option value="comfortable">Comfortable</option></select><div id="folder-actions" class="folder-actions"></div></div>
       </section>
-      <div class="sr-only"><span id="scope">Company</span><span id="counts"></span></div>
+      <div class="sr-only"><span id="scope">Structure</span><span id="counts"></span></div>
       <div id="organization-canvas-controls" class="canvas-controls" aria-label="Canvas controls"><button id="zoom-out" data-action="out" class="icon-button quiet" aria-label="Zoom out">−</button><output id="zoom">100%</output><button id="zoom-in" data-action="in" class="icon-button quiet" aria-label="Zoom in">+</button><span class="toolbar-separator" aria-hidden="true"></span><button id="fit" data-action="fit" class="icon-button quiet" aria-label="Fit canvas" title="Fit canvas"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
       <div id="relationship-legend" class="relationship-legend" hidden><span aria-hidden="true"></span> Collaboration</div>
       </section>
@@ -55,7 +55,7 @@
         <canvas id="project-canvas" tabindex="0" aria-label="Project map. Pan or zoom; select a project or ticket. Use navigation panel for accessible selection."></canvas>
         <p id="project-scope" class="atlas-context-label"></p>
         <div class="canvas-controls" aria-label="Project map controls"><button class="icon-button quiet" data-map="projects" data-action="out" aria-label="Zoom out projects">−</button><output id="project-zoom">100%</output><button class="icon-button quiet" data-map="projects" data-action="in" aria-label="Zoom in projects">+</button><button class="icon-button quiet" data-map="projects" data-action="fit" aria-label="Fit projects" title="Fit projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
-        <p id="project-empty" class="atlas-empty" hidden>No projects in this context. Select all projects or return to Companies to create one.</p>
+        <p id="project-empty" class="atlas-empty" hidden>No projects in this context. Select all projects or return to Structure to create one.</p>
       </section>
       <section class="atlas-surface" data-surface="notes" data-position="future" inert aria-label="History map">
         <canvas id="history-canvas" tabindex="0" aria-label="Example chronological history. Pan or zoom to inspect days and meetings."></canvas>
@@ -63,11 +63,11 @@
         <div class="canvas-controls" aria-label="History map controls"><button class="icon-button quiet" data-map="notes" data-action="out" aria-label="Zoom out history">−</button><output id="history-zoom">100%</output><button class="icon-button quiet" data-map="notes" data-action="in" aria-label="Zoom in history">+</button><button class="icon-button quiet" data-map="notes" data-action="fit" aria-label="Fit history" title="Fit history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
       </section>
       <div class="atlas-landmarks" aria-label="Previous layers">
-        <button data-landmark="companies" hidden><span class="landmark-symbol companies-symbol" aria-hidden="true">●</span><strong>Companies</strong><span id="company-landmark" class="landmark-context"></span><span aria-hidden="true">⌃</span></button>
+        <button data-landmark="companies" hidden><span class="landmark-symbol companies-symbol" aria-hidden="true">●</span><strong>Structure</strong><span id="company-landmark" class="landmark-context"></span><span aria-hidden="true">⌃</span></button>
         <button data-landmark="projects" hidden><span class="landmark-symbol projects-symbol" aria-hidden="true">◆</span><strong>Projects</strong><span id="project-landmark" class="landmark-context"></span><span aria-hidden="true">⌃</span></button>
       </div>
       <nav class="atlas-rail" aria-label="Workspace layers">
-        <button data-layer-target="companies" aria-current="step"><span class="rail-dot companies-symbol" aria-hidden="true"></span><span class="rail-label">Companies</span></button>
+        <button data-layer-target="companies" aria-current="step"><span class="rail-dot companies-symbol" aria-hidden="true"></span><span class="rail-label">Structure</span></button>
         <button data-layer-target="projects"><span class="rail-dot projects-symbol" aria-hidden="true"></span><span class="rail-label">Projects</span></button>
         <button data-layer-target="notes"><span class="rail-dot notes-symbol" aria-hidden="true"></span><span class="rail-label">History</span></button>
       </nav>
