@@ -10,7 +10,7 @@ export function contextActions(model,writable){
     actions.push('edit');
     if(model.actions.length||model.canAddExternal)actions.push('add');
   }
-  if(model.node.kind!=='person')actions.push('focus');
+  actions.push('focus');
   actions.push('more');
   return actions;
 }
