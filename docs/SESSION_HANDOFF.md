@@ -21,3 +21,7 @@ Read the latest user request. If continuing product development, validate curren
 ## Updating this file
 
 Keep this concise and current. Record latest relevant PR/commit, changed behavior, evidence, remaining blockers and next action. Use durable product docs for long-lived decisions. Never include sensitive client content, raw session transcripts, credentials or private personal information.
+
+## Canvas-first refinement
+
+The user approved contextual node actions and requested semantic zoom refinement and implementation. See [Canvas-first inspection roadmap](design/CANVAS_FIRST_ROADMAP.md). First slice on `ui/canvas-first-toolbar-foundation` implements pure toolbar positioning with isolated Node tests (5/5 passing). It is not yet wired to the UI. Next: single selected-entity DOM toolbar and company camera integration, followed by explicit editor migration and browser regressions. Local full checkout blocked by DNS; full CI/rendered review remain required. Do not mark the visual feature complete.
