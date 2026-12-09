@@ -55,3 +55,43 @@ test('a retarget starts from the displayed frame even if the next frame timestam
  for(const n of displayed)assert.deepEqual(same.get(n[0]),n);
  t.advance(621);assert.equal(viewport.scene,a);
 });
+
+function motionScene(dx=0){
+ const nodes=[{id:'p',x:0,y:0,radius:20,pinned:true},{id:'a',x:64+dx,y:0,radius:12},{id:'b',x:110+dx,y:0,radius:8}];
+ const byId=new Map(nodes.map(n=>[n.id,n]));
+ return {nodes,byId,edges:[{from:nodes[0],to:nodes[1]},{from:nodes[1],to:nodes[2]}],bounds:{minX:-20,minY:-20,maxX:118+dx,maxY:20}};
+}
+test('PD projection renders bounded rigid movement and resumes from the actual frame',()=>{
+ const a=motionScene(),b=motionScene(400);let now=0,paints=0,report;
+ const viewport={camera:{x:0,y:0,scale:1},scene:a,setScene(scene){this.scene=scene;}};
+ const t=new ProjectionTransition(viewport,{now:()=>now,draw(){paints++;},onComplete:r=>{report=r;}});
+ t.start(b,{...viewport.camera},{strategy:'endpoint-pd'});
+ let last=64;
+ for(now of [0,16.7,33.4,2033.4,2050.1]){
+  t.advance(now);const s=viewport.scene,x=s.byId.get('a').x;
+  assert.ok(x>=last&&x-last<=12+1e-8);
+  assert.ok(Math.abs(s.byId.get('b').x-x-46)<1e-8);
+  assert.equal(s.byId.get('p').x,0);last=x;
+ }
+ t.resetMotionClock();now+=30000;t.advance(now);assert.equal(viewport.scene.byId.get('a').x,last);
+ for(let i=0;i<200&&t.active;i++){now+=16.7;t.advance(now);const x=viewport.scene.byId.get('a').x;assert.ok(x-last<=12+1e-8);last=x;}
+ assert.equal(viewport.scene,b);assert.equal(t.active,false);assert.ok(report.discardedMs>1900);assert.ok(report.maxSteps<=2);
+ const count=paints;t.advance(now+30000);assert.equal(paints,count);
+});
+test('PD retarget preserves displayed coordinates and last intent, reduced motion settles immediately',()=>{
+ const a=motionScene(),b=motionScene(400);let now=0;
+ const viewport={camera:{x:0,y:0,scale:1},scene:a,setScene(scene){this.scene=scene;}};
+ const t=new ProjectionTransition(viewport,{now:()=>now,draw(){}});
+ const start=target=>t.start(target,{...viewport.camera},{strategy:'endpoint-pd'});
+ start(b);t.advance(now);
+ for(let i=0;i<5;i++){
+  for(let j=0;j<12;j++){now+=16.7;t.advance(now);}
+  const x=viewport.scene.byId.get('a').x;start(t.target===b?a:b);
+  t.advance(now);assert.equal(viewport.scene.byId.get('a').x,x);
+ }
+ start(a);t.advance(now);
+ for(let i=0;i<200&&t.active;i++){now+=16.7;t.advance(now);}
+ assert.equal(viewport.scene,a);
+ t.start(b,{...viewport.camera},{strategy:'endpoint-pd',duration:0});t.advance(now);
+ assert.equal(viewport.scene,b);assert.equal(t.active,false);
+});
