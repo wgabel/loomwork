@@ -71,3 +71,7 @@ All three atlas layers share viewport runtime, frame coalescing, controls, point
 
 ### Bounded collaboration target selection
 The collaboration inspector uses the existing native parent-search interaction: a labeled search field and native select with at most 30 options, including the current eligible selection even if it is outside the search. Full hierarchy labels disambiguate names; the explicit Link to node button remains the only commit action. Keep read-only and pending controls disabled. Do not materialize all eligible nodes in the DOM.
+
+
+### Cluster spatial projection
+Optional Cluster (workspace settings → Structure display → Layout) groups nearby siblings and separates independent subtree territories by negative space rather than global depth rings. Preserve the current visual language and shared semantic labels. Keep unaffected valid territories stationary on expansion; animate geometry using the existing SceneMorph. Pins are scoped to the current spatial projection; switching views keeps the other view's preferences. Folder remains a native scrolling treegrid. No permanent cluster outlines, settings panel or continuous force simulation. See [Cluster projection](CLUSTER_PROJECTION.md).

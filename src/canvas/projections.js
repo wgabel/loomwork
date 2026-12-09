@@ -1,4 +1,5 @@
 import {buildScene} from './layout.js';
+import {buildClusterScene} from './cluster-layout.js';
 import {applyManualLayout} from './manual-layout.js';
 import {organizationColors} from '../presentation/entity-colors.js';
 import {projectRelationships} from './relationships.js';
@@ -20,11 +21,12 @@ export function folderProjection(workspace,{rowHeight=36}={}) {
   return {nodes,edges,byId,relationships:projectRelationships(org,byId),bounds:{minX:0,minY:0,maxX:570,maxY:nodes.length*rowHeight+12},table:1};
 }
 function edge(from,to) {return {from,to,minX:Math.min(from.x,to.x),minY:Math.min(from.y,to.y),maxX:Math.max(from.x,to.x),maxY:Math.max(from.y,to.y)};}
-const registry=Object.freeze({radial:buildScene,folder:folderProjection});
+const registry=Object.freeze({radial:buildScene,cluster:buildClusterScene,folder:folderProjection});
+export const isSpatialProjection=view=>view==='radial'||view==='cluster';
 export function project(workspace,view,options={}) {
   if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
   const scene=registry[view](workspace,options);
-  if(view==='radial')applyManualLayout(scene,workspace);
+  if(isSpatialProjection(view))applyManualLayout(scene,workspace,workspace.layoutFor(view));
   const org=workspace.organization;
   for(const node of scene.nodes){
     const related=nodeContextCounts(org,node.id);

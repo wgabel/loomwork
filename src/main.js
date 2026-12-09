@@ -1,6 +1,6 @@
 import {createDemo,createPartnerDemo} from './infrastructure/demo.js';
 import {WorkspaceSession} from './application/workspace.js';
-import {project} from './canvas/projections.js';
+import {project,isSpatialProjection} from './canvas/projections.js';
 import {ProjectionTransition} from './canvas/morph.js';
 import {OrganizationClient} from './application/organization-client.js';
 import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
@@ -49,7 +49,7 @@ const view=()=>byId('view').value;
 const session=new WorkspaceSession(client,{
   initialMode:byId('dataset').value,
   createDemo:mode=>mode==='large'?createDemo(16,16,40):mode==='partners'?createPartnerDemo():createDemo(),
-  loadLayout:mode=>loadLayout(localStorage,mode)
+  loadLayout:(mode,projection)=>loadLayout(localStorage,mode,projection)
 });
 const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
 const companySurface=canvas.closest('.atlas-surface');
@@ -57,16 +57,24 @@ const folder=new FolderTable(byId('folder-table'),{
   select,toggle,openEditor:()=>contextAction('more',session.workspace.selectedId),
   densityChanged:()=>{if(session.workspace&&view()==='folder')rebuild({refit:false});}
 });
-let radialPose=null,contextFocus=false;
+let activeProjection=view(),lastSpatial='radial',clusterPacking=null,contextFocus=false;
+const spatialPoses=new Map();
 const pose=()=>({center:camera.screenToWorld(width/2,height/2),scale:camera.scale});
-function restoreRadialPose(target){
-  if(radialPose){target.scale=radialPose.scale;target.center(radialPose.center.x,radialPose.center.y,width,height);}
+function restorePose(target,saved){
+  target.scale=saved.scale;target.center(saved.center.x,saved.center.y,width,height);
 }
-const makeScene=()=>project(session.workspace,view(),{rowHeight:folder.rowHeight});
+const spatial=()=>isSpatialProjection(view());
+const placementView=()=>spatial()?view():lastSpatial;
+const layoutPrefs=()=>session.workspace.layoutFor(placementView());
+function makeScene(){
+  const scene=project(session.workspace,view(),{rowHeight:folder.rowHeight,previousCluster:clusterPacking});
+  if(view()==='cluster')clusterPacking=scene.packing;
+  return scene;
+}
 function setFolderMode(enabled){
   const controls=byId('organization-canvas-controls');
   controls.hidden=enabled;
-  byId('atlas-stage').dataset.organizationView=enabled?'folder':'radial';
+  byId('atlas-stage').dataset.organizationView=enabled?'folder':view();
   canvas.inert=enabled;canvas.tabIndex=enabled?-1:0;
   if(enabled)canvas.setAttribute('aria-hidden','true');else canvas.removeAttribute('aria-hidden');
   if(byId('atlas-stage').dataset.layer==='companies')document.querySelector('.skip-link').href=enabled?'#folder-grid':'#canvas';
@@ -179,20 +187,23 @@ function animateProjection(reason,anchorId=null){
   if(reason!=='focus'&&reason!=='view')contextFocus=false;
   // Native table expansion is immediate: scroll and row focus are preserved.
   if(folder.visible&&view()==='folder'&&reason!=='view'){
-    if(reason==='overview')radialPose=null;
+    if(reason==='overview')spatialPoses.clear();
     viewport.setScene(makeScene());updatePanels();showFolder({reveal:reason==='focus'});return;
   }
-  if(reason==='view'&&view()==='folder'&&(viewport.scene.table??0)===0)radialPose=pose();
+  if(reason==='view'&&isSpatialProjection(activeProjection))spatialPoses.set(activeProjection,pose());
+  activeProjection=view();if(spatial())lastSpatial=view();
   if(folder.visible){
     Object.assign(camera,folderCamera(folder.rowHeight,folder.scroll.scrollTop));
     setFolderMode(false);hideFolder();
   }
   setFolderMode(view()==='folder');
   const to=makeScene();
-  let target=reason==='focus'&&view()==='radial'?contextCamera(to,anchorId):null;
+  let target=reason==='focus'&&spatial()?contextCamera(to,anchorId):null;
+  if(reason==='branch'&&view()==='cluster'){target=new Camera();restorePose(target,pose());}
   if(!target)target=fitCamera(to,view());
-  if(reason==='view'&&view()==='radial'){
-    if(radialPose)restoreRadialPose(target);
+  if(reason==='view'&&spatial()){
+    const saved=spatialPoses.get(view());
+    if(saved)restorePose(target,saved);
     else if(contextFocus)target=contextCamera(to,session.workspace.selectedId)??target;
   }
   transition.start(to,target,{duration:reducedMotion.matches?0:450,onComplete:metrics=>{
@@ -223,25 +234,25 @@ function canChangeLayer(){
   return true;
 }
 function layoutEnabled(id){
-  return Boolean(session.workspace&&view()==='radial'&&!transition.active&&viewport.scene?.byId.has(id));
+  return Boolean(session.workspace&&spatial()&&!transition.active&&viewport.scene?.byId.has(id));
 }
 function persistLayout(){
-  const ok=saveLayout(localStorage,session.activeDataset,session.workspace.layout);
+  const ok=saveLayout(localStorage,session.activeDataset,layoutPrefs(),placementView());
   if(!ok)inspector.announce('Layout could not be saved in this browser.','error');
   return ok;
 }
 function layoutAction(action,id,dx=0,dy=0,single=false){
   if(!session.workspace)return;
   cancelLayoutDrag();
-  if(action==='reset-all'){session.workspace.layout.clear();}
-  else if(action==='reset-branch'){session.workspace.layout.resetBranch(session.workspace.organization,id);}
-  else if(action==='unpin'){session.workspace.layout.remove(id);}
+  if(action==='reset-all'){layoutPrefs().clear();if(placementView()==='cluster')clusterPacking=null;}
+  else if(action==='reset-branch'){layoutPrefs().resetBranch(session.workspace.organization,id);if(placementView()==='cluster')clusterPacking=null;}
+  else if(action==='unpin'){layoutPrefs().remove(id);if(placementView()==='cluster')clusterPacking=null;}
   else{
     if(!layoutEnabled(id))return;
-    if(action==='pin')session.workspace.layout.set(placementFor(viewport.scene,session.workspace.organization,viewport.scene.byId.get(id)));
+    if(action==='pin')layoutPrefs().set(placementFor(viewport.scene,session.workspace.organization,viewport.scene.byId.get(id)));
     else if(action==='nudge'){
       const drag=new BranchDrag(viewport.scene,session.workspace.organization,id,single);
-      drag.preview(dx/camera.scale,dy/camera.scale);session.workspace.layout.set(drag.finish());
+      drag.preview(dx/camera.scale,dy/camera.scale);layoutPrefs().set(drag.finish());
     }
   }
   rebuild({refit:false});persistLayout();
@@ -256,7 +267,7 @@ function beginLayoutDrag(candidate){
     cancel:restore,
     finish:()=>{
       if(Math.hypot(drag.dx,drag.dy)*camera.scale<4){restore();return;}
-      const placement=drag.finish();activeDrag=null;session.workspace.layout.set(placement);
+      const placement=drag.finish();activeDrag=null;layoutPrefs().set(placement);
       rebuild({refit:false});persistLayout();
     }
   };
@@ -264,7 +275,7 @@ function beginLayoutDrag(candidate){
 function canChangeSelection(id){return !session.workspace||id===session.workspace.selectedId||inspector.canLeave();}
 function navigateOrganization(id){
   if(!session.workspace)return false;
-  if(id===null){if(!canChangeSelection(session.workspace.organization.rootId))return false;if(view()==='folder')radialPose=null;contextFocus=false;session.workspace.overview();contextSelected=false;contextToolbar.hide();panels.revealSelection();animateProjection('overview');return true;}
+  if(id===null){if(!canChangeSelection(session.workspace.organization.rootId))return false;if(view()==='folder')spatialPoses.clear();contextFocus=false;session.workspace.overview();contextSelected=false;contextToolbar.hide();panels.revealSelection();animateProjection('overview');return true;}
   return focus(id);
 }
 function isWritable(){return session.writable;}
@@ -280,7 +291,7 @@ function executeCommand(command,expectedRevision){
 function invalidate(){if(!transition.active&&!folder.visible)viewport.invalidate();}
 function fit(){if(!session.workspace||view()==='folder')return;contextFocus=false;cancelTransition();viewport.setScene(makeScene());viewport.fit(viewport.scene.bounds);invalidate();}
 function rebuild({refit=true}={}) {
-  cancelTransition();viewport.setScene(makeScene());
+  cancelTransition();activeProjection=view();if(spatial())lastSpatial=view();viewport.setScene(makeScene());
   if(view()==='folder'){updatePanels();showFolder({reveal:refit});return;}
   setFolderMode(false);if(folder.visible)hideFolder();
   if(refit)Object.assign(camera,fitCamera(viewport.scene,view()));
@@ -290,7 +301,7 @@ function select(id) { if(!canChangeSelection(id))return false;if(session.workspa
 function focus(id) {
   if(!canChangeSelection(id))return false;
   const result=session.workspace?.focus(id);if(!result)return false;
-  contextSelected=true;contextFocus=true;if(view()==='folder')radialPose=null;panels.revealSelection();
+  contextSelected=true;contextFocus=true;if(view()==='folder')spatialPoses.clear();panels.revealSelection();
   if(result.projectionChanged)animateProjection('focus',id);
   else {updatePanels(transition.target??viewport.scene);zoomToSelection(id,true);invalidate();}
   return true;
@@ -307,7 +318,7 @@ function updatePanels(targetScene=viewport.scene) {
   const model=describeEntity(org,node.id),writable=isWritable();
   if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.setEntity(model,writable);
   if(folder.visible&&view()==='folder'&&!transition.target)showFolder();
-  inspector.render(model,{writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(session.workspace.layout.get(node.id,node.parentId)),radial:view()==='radial'}});
+  inspector.render(model,{writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(layoutPrefs().get(node.id,node.parentId)),spatial:spatial()}});
   atlas.update();
 }
 function updateSearch() {
@@ -322,7 +333,7 @@ function updateSearch() {
 }
 function loadDemo(){
   renderer.resetLabels();
-  folder.reset();radialPose=null;contextFocus=false;
+  folder.reset();spatialPoses.clear();clusterPacking=null;activeProjection=view();lastSpatial=spatial()?view():'radial';contextFocus=false;
   cancelLayoutDrag();
   const mode=byId('dataset').value;
   contextSelected=false;contextToolbar.hide();panels.close('inspector');inspector.reset();
@@ -348,11 +359,11 @@ window.addEventListener('focus',refreshShared);
 function hit(point,options={}){
   return viewport.pick(point,{...options,target:transition.target,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
-dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>byId('atlas-stage').dataset.layer==='companies'&&view()==='radial'&&!folder.visible,
+dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>byId('atlas-stage').dataset.layer==='companies'&&spatial()&&!folder.visible,
   dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,
   pick:(p,options)=>{const n=hit(p,options);return n&&select(n.id)?n.id:null;},focus});
-byId('reset-layout').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for every node in this workspace?'))layoutAction('reset-all');});
+byId('reset-layout').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for the current spatial layout?'))layoutAction('reset-all');});
 byId('dataset').addEventListener('change',()=>{
   if(!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=session.activeDataset;return;}
   byId('workspace-menu').open=false;loadDemo();
@@ -373,9 +384,9 @@ bindViewportControls(byId('organization-canvas-controls'),{fit,zoom:factor=>{
 const resize=()=>{
   const rect={width:canvas.clientWidth,height:canvas.clientHeight};
   const first=width===1&&height===1;
-  const changed=rect.width!==width||rect.height!==height,retarget=changed&&(cameraMotion.active||(contextFocus&&transition.active&&view()==='radial'));
+  const changed=rect.width!==width||rect.height!==height,retarget=changed&&(cameraMotion.active||(contextFocus&&transition.active&&spatial()));
   if(changed){cancelLayoutDrag();transition.releaseCamera();}
-  viewport.resize(rect.width,rect.height,{preserve:view()==='radial'});
+  viewport.resize(rect.width,rect.height,{preserve:spatial()});
   width=viewport.width;height=viewport.height;
   renderer.resize(width,height,window.devicePixelRatio);
   if(viewport.scene){

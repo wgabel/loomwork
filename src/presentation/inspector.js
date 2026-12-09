@@ -14,10 +14,10 @@ export class Inspector {
   syncLayout(layout){
     if(!this.#layoutControls)return;
     const {section,pin,reset,arrows,mode}=this.#layoutControls;
-    section.hidden=!layout?.radial;
+    section.hidden=!layout?.spatial;
     pin.textContent=layout?.pinned?'Unpin position':'Pin position';
     pin.disabled=!layout?.enabled&&!layout?.pinned;
-    reset.disabled=!layout?.radial;
+    reset.disabled=!layout?.spatial;
     for(const control of [...arrows,mode])control.disabled=!layout?.enabled;
   }
   render(model,{writable,revision,color,layout}){

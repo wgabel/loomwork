@@ -6,13 +6,13 @@ const boundsOf=nodes=>{
 };
 function updateEdge(e){e.minX=Math.min(e.from.x,e.to.x);e.maxX=Math.max(e.from.x,e.to.x);e.minY=Math.min(e.from.y,e.to.y);e.maxY=Math.max(e.from.y,e.to.y);}
 const anchor=n=>({x:n.anchorX??n.x,y:n.anchorY??n.y});
-/** Apply deterministic parent-relative pins after automatic radial placement. */
-export function applyManualLayout(scene,workspace){
-  if(!workspace.layout.size)return scene;
+/** Apply deterministic parent-relative pins after automatic spatial placement. */
+export function applyManualLayout(scene,workspace,preferences=workspace.layout){
+  if(!preferences.size)return scene;
   const org=workspace.organization,base=new Map(scene.nodes.map(n=>[n.id,{x:n.x,y:n.y}]));
   // Projection traversal is parent-before-child, including each external root.
   for(const n of scene.nodes){
-    const record=org.get(n.id),parent=scene.byId.get(record.parentId),p=workspace.layout.get(n.id,record.parentId);
+    const record=org.get(n.id),parent=scene.byId.get(record.parentId),p=preferences.get(n.id,record.parentId);
     const original=base.get(n.id),parentBase=parent&&base.get(parent.id),pa=parent&&anchor(parent);
     const canAnchor=parent||record.parentId===null;
     const automatic=parent?{x:pa.x+original.x-parentBase.x,y:pa.y+original.y-parentBase.y}:original;

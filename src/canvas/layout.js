@@ -2,8 +2,12 @@ import {projectRelationships} from './relationships.js';
 const TAU = Math.PI * 2;
 import {organizationColors} from '../presentation/entity-colors.js';
 const radii=Object.freeze([32,22,13,6]);
-const radiusOf=(org,node)=>node.parentId===null&&org.rootOf(node.id)!==org.rootId?24:radii[Math.min(3,org.depthOf(node.id))];
+export const radiusOf=(org,node)=>node.parentId===null&&org.rootOf(node.id)!==org.rootId?24:radii[Math.min(3,org.depthOf(node.id))];
 const ringGap = 130;
+export function structureMarker(workspace,node,color,x,y){
+  const org=workspace.organization;
+  return {id:node.id,kind:'node',name:node.name,x,y,radius:radiusOf(org,node),depth:org.depthOf(node.id),root:node.parentId===null,secondaryRoot:node.parentId===null&&node.id!==org.rootId,color,childCount:org.childrenOf(node.id).length,collapsed:workspace.isCollapsed(node.id)};
+}
 
 /** Deterministic scene from a visible containment tree. Scene geometry is independent of the camera. */
 function buildCluster(workspace,rootId) {
@@ -52,7 +56,7 @@ function buildCluster(workspace,rootId) {
     }
     for (const {entry,angle,parentId} of level) {
       const {node,color} = entry;
-      const item = {id:node.id,kind:'node',name:node.name,x:Math.cos(angle)*radius,y:Math.sin(angle)*radius,radius:radiusOf(org,node),depth:org.depthOf(node.id),root:node.parentId===null,secondaryRoot:node.parentId===null&&node.id!==org.rootId,color,childCount:org.childrenOf(node.id).length,collapsed:workspace.isCollapsed(node.id)};
+      const item = structureMarker(workspace,node,color,Math.cos(angle)*radius,Math.sin(angle)*radius);
       nodes.push(item); byId.set(item.id,item);
       if (parentId!==null) {
         const parent=byId.get(parentId);
