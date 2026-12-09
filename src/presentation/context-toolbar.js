@@ -1,5 +1,5 @@
 import {element,button} from './dom.js';
-import {placeContextToolbar} from './context-toolbar-position.js';
+import {placeContextToolbar,fixedContextToolbar} from './context-toolbar-position.js';
 
 /** Action availability comes from the same entity query consumed by Inspector.
  * These are presentation affordances, not authorization or domain commands.
@@ -29,6 +29,7 @@ const definitions={
   'edit-color':['Color','Edit selected color','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   edit:['Edit','Edit selected entity','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   add:['Add','Add to selected entity','M12 5v14M5 12h14'],
+  explore:['Explore','Explore selected entity','M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
   focus:['Focus','Focus selected hierarchy','M8 4H4v4M16 4h4v4M4 16v4h4M20 16v4h-4'],
   projects:['Projects','Show related projects','M3 7H9L11 9H21V20H3Z M3 7V4H9L11 6H21V9'],
   history:['History','Show related history','M12 8V12L15 14 M3 12a9 9 0 1 0 3-7 M3 3V8H8'],
@@ -52,7 +53,7 @@ function actionButton(action,activate){
  * existing editor/navigation ports. No domain mutation or camera motion here.
  */
 export class ContextToolbar {
-  #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;
+  #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#focused=false;#fixed=false;
   constructor(surface,{activate,fallback,invalidate}){
     this.#surface=surface;this.#activate=activate;this.#fallback=fallback;
     this.#root=element('div',undefined,'context-toolbar');
@@ -64,7 +65,9 @@ export class ContextToolbar {
   }
   #measure(){this.#size={width:this.#root.offsetWidth,height:this.#root.offsetHeight};}
   setEntity(model,writable){
-    this.setActions(model.node,contextActions(model,writable));
+    const actions=contextActions(model,writable);
+    if(this.#surface.dataset.surface==='companies')actions.splice(actions.length-1,0,'explore');
+    this.setActions(model.node,actions);
   }
   setActions(node,actions){
     const {id,name}=node;
@@ -74,13 +77,26 @@ export class ContextToolbar {
     this.#key=key;this.#root.dataset.entityId=id;this.#root.dataset.extended=String(actions.length>4);
     this.#root.setAttribute('aria-label','Actions for '+name);
     this.#root.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
+    this.#summary=element('div',undefined,'context-focus-summary');
+    this.#summary.hidden=!this.#focused;this.#root.append(this.#summary);
+    this.#syncExplore();
     this.#measure();
   }
-  mount(surface){this.#surface=surface;this.dock();}
+  mount(surface){this.#surface=surface;this.#focused=false;this.dock();this.#syncExplore();}
   dock(container=null){
     const parent=container??this.#surface;
     if(this.#root.parentElement!==parent)parent.append(this.#root);
     this.#root.dataset.docked=String(Boolean(container));
+    this.#fixed=!container&&this.#surface.dataset.surface==='companies';
+    this.#root.dataset.fixed=String(this.#fixed);
+    this.#measure();
+  }
+  get size(){return this.#size;}
+  get fixed(){return this.#fixed;}
+  #syncExplore(){const b=this.#root.querySelector('[data-action=explore]');if(b){b.querySelector('span').textContent=this.#focused?'Exit':'Explore';b.setAttribute('aria-label',this.#focused?'Exit entity focus':'Explore selected entity');}}
+  setFocus(focused,summary=[]){
+    this.#focused=focused;this.#root.dataset.focused=String(focused);this.#syncExplore();
+    if(this.#summary){this.#summary.hidden=!focused;this.#summary.replaceChildren(...summary.map((line,i)=>element(i===0?'strong':'p',line)));}
     this.#measure();
   }
   presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
@@ -92,7 +108,7 @@ export class ContextToolbar {
   /** Resolve the rectangle before label drawing, then present it once per frame. */
   position(anchor,viewport,reserved=[],preferred=[]){
     if(!anchor||!this.#key||!this.#size)return null;
-    const point=placeContextToolbar(anchor,this.#size,viewport,reserved,preferred);
+    const point=this.#fixed?fixedContextToolbar(anchor,this.#size,viewport):placeContextToolbar(anchor,this.#size,viewport,reserved,preferred);
     return point?{...point,right:point.left+this.#size.width,bottom:point.top+this.#size.height}:null;
   }
   layout(anchor,viewport,reserved=[]){
@@ -100,6 +116,7 @@ export class ContextToolbar {
   }
   present(position){
     if(!position){this.hide();return;}
+    if(position.side)this.#root.dataset.side=position.side;
     this.#root.style.transform='translate('+position.left+'px,'+position.top+'px)';
     this.#root.dataset.visible='true';this.#root.inert=false;
   }
