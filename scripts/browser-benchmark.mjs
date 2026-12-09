@@ -378,8 +378,37 @@ try{
  await layer('projects').click();await settle('projects');
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
- await page.locator('#atlas-details input[name="entity-color"]').fill('#8459dd');
- await page.locator('#atlas-details').getByRole('button',{name:'Save color',exact:true}).click();
+ // R0 characterization: project editor retains a draft when navigation is cancelled,
+ // surfaces a rejected save, and prevents layer changes while a save is pending.
+ const projectColorInput=page.locator('#atlas-details input[name="entity-color"]');
+ const projectColorSave=page.locator('#atlas-details').getByRole('button',{name:'Save color',exact:true});
+ await projectColorInput.fill('#8459dd');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await layer('notes').click();
+ assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'projects');
+ assert.equal(await projectColorInput.inputValue(),'#8459dd');
+ await page.route(url+'/api/organization/commands',route=>route.fulfill({
+  status:409,contentType:'application/json',body:JSON.stringify({error:'Revision conflict; reload and retry'})
+ }),{times:1});
+ await projectColorSave.click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details [role="status"]').textContent.includes('Revision conflict'));
+ assert.equal(await projectColorInput.inputValue(),'#8459dd');
+ assert.equal(await projectColorSave.isEnabled(),true);
+ let releaseProjectSave,projectSaveStarted;
+ const projectSaveGate=new Promise(resolve=>{releaseProjectSave=resolve;});
+ const projectSaveRequest=new Promise(resolve=>{projectSaveStarted=resolve;});
+ await page.route(url+'/api/organization/commands',async route=>{
+  projectSaveStarted();
+  await projectSaveGate;
+  await route.continue();
+ },{times:1});
+ try{
+  await projectColorSave.click();
+  await projectSaveRequest;
+  assert.equal(await projectColorSave.isEnabled(),false);
+  await layer('notes').click();
+  assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'projects');
+ }finally{releaseProjectSave();}
  await page.waitForFunction(()=>document.querySelector('#breadcrumbs [aria-current=location]').style.getPropertyValue('--crumb-color')==='#8459dd');
  await page.click('#root');await settle('companies');
  const snapshot=await (await page.request.get(url+'/api/organization')).json();
@@ -392,6 +421,36 @@ try{
  assert.ok(snapshot.relationships.some(l=>l.externalId===vendor.id&&l.internalId==='d-0-t-0'));
  assert.ok(snapshot.records.some(n=>n.id==='browser-sync'&&n.name==='Renamed in browser'));
  assert.ok(snapshot.records.some(n=>n.name==='Browser department'));
+ // R0 characterization: an in-flight shared snapshot must not overwrite
+ // a newer dataset selection. Hold the real HTTP response, not a sleep.
+ const racePage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+ racePage.on('pageerror',e=>{errors.push(e.message);console.error('Snapshot race error:',e.message);});
+ let releaseSnapshot;
+ const snapshotGate=new Promise(resolve=>{releaseSnapshot=resolve;});
+ try{
+  await racePage.goto(url);
+  await racePage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')&&document.querySelector('#counts').textContent.includes('total nodes'));
+  let snapshotStarted;
+  const snapshotRequest=new Promise(resolve=>{snapshotStarted=resolve;});
+  await racePage.route(url+'/api/organization',async route=>{
+   const response=await route.fetch();
+   snapshotStarted();
+   await snapshotGate;
+   await route.fulfill({response});
+  },{times:1});
+  await racePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  await snapshotRequest;
+  await racePage.locator('#workspace-menu summary').click();
+  await racePage.selectOption('#dataset','small');
+  await racePage.waitForFunction(()=>document.querySelector('#connection').textContent==='Read-only synthetic demo'&&document.querySelector('#counts').textContent.includes('1,097 total nodes'));
+  const delivered=racePage.waitForResponse(response=>response.url()===url+'/api/organization'&&response.request().method()==='GET');
+  releaseSnapshot();
+  const response=await delivered;await response.finished();
+  await racePage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  assert.equal(await racePage.locator('#dataset').inputValue(),'small');
+  assert.match(await racePage.locator('#counts').textContent(),/1,097 total nodes/);
+  assert.equal(await racePage.locator('#connection').textContent(),'Read-only synthetic demo');
+ }finally{releaseSnapshot();await racePage.close();}
  const staticPage=await browser.newPage({viewport:{width:1440,height:900}});
  staticPage.on('pageerror',e=>{errors.push(e.message);console.error('Static browser error:',e.message);});
  await staticPage.route(url+'/',async route=>{
