@@ -33,9 +33,17 @@ export function buildProjectMap(org,projects){
   }
   return result(nodes,edges,{minX:0,maxX:Math.max(300,left-80),minY:-45,maxY});
 }
+const pad=n=>String(n).padStart(2,'0');
+function calendarEntry(entry){
+  if(!entry.timestamp)return entry;
+  const d=new Date(entry.timestamp);
+  const day=d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+  const time=pad(d.getHours())+':'+pad(d.getMinutes());
+  return {...entry,day,time,body:entry.content};
+}
 export function buildHistoryMap(entries){
-  const sorted=[...entries].sort((a,b)=>a.day.localeCompare(b.day)||a.time.localeCompare(b.time)||a.id.localeCompare(b.id));
-  const first=sorted.length?dayNumber(sorted[0].day):dayNumber('2026-12-08');
+  const sorted=entries.map(calendarEntry).sort((a,b)=>a.day.localeCompare(b.day)||a.time.localeCompare(b.time)||(a.timestamp&&b.timestamp?Date.parse(a.timestamp)-Date.parse(b.timestamp):0)||a.id.localeCompare(b.id));
+  const first=sorted.length?dayNumber(sorted[0].day):dayNumber('1970-01-01');
   const last=sorted.length?dayNumber(sorted.at(-1).day):first;
   const nodes=[],counts=new Map();
   let maxY=100;
