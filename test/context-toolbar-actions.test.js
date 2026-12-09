@@ -19,8 +19,8 @@ test('external creation capability is supplied by the query',()=>{
 });
 
 test('projects and tickets expose only implemented work actions',()=>{
- assert.deepEqual(atlasContextActions({kind:'project'},true),['edit-color','more']);
- assert.deepEqual(atlasContextActions({kind:'ticket'},true),['edit-color','more']);
+ assert.deepEqual(atlasContextActions({kind:'project'},true),['edit-work','add-task','history','more']);
+ assert.deepEqual(atlasContextActions({kind:'ticket'},true),['edit-work','history','more']);
  assert.deepEqual(atlasContextActions({kind:'ticket'},false),['more']);
 });
 test('fictional history remains read-only even in a writable workspace',()=>{
