@@ -1,4 +1,4 @@
-import {Camera} from './camera.js';
+import {Camera,MAX_SCALE} from './camera.js';
 import {CameraMotion,FOCUS_DURATION} from './camera-motion.js';
 
 /** One coalescing frame clock; the supplied draw returns whether work remains. */
@@ -37,7 +37,7 @@ export class ViewportRuntime {
 }
 export function centeredDetailCamera(node,width,height,current,minScale){
   const target=new Camera();
-  target.scale=Math.min(6,Math.max(current.scale,minScale));
+  target.scale=Math.min(MAX_SCALE,Math.max(current.scale,minScale));
   target.center(node.x,node.y,Math.max(1,width-60),height);
   return target;
 }
