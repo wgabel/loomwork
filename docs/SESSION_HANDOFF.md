@@ -90,3 +90,7 @@ PR #24 merged at 97cbc4b; PR CI 48276550345 green, 108/108 tests and Chromium ch
 
 ## Maintainability R1 prerequisite — obsolete refresh failure
 PR #25 merged, CI 48279322709 green (108/108 and browser). Reviewed 17 actual desktop/mobile screenshots from artifact 16271600729; visual baseline recorded in R0 document. PR #26 test-only RED e9e218f failed exactly as expected in CI 48280486498: stale rejected refresh sets demo connection status to 'Workspace storage unavailable'. Minimal GREEN candidate 5513523 adds dataset-generation guard to refreshShared catch, keeping active error reporting unchanged. Final CI required. Next verify green, then narrow snapshot acceptance refactoring (R1); full AST-aware reachability remains outstanding, do not delete code based on inventory alone.
+
+
+## Maintainability R1a — shared workspace snapshot acceptance
+PR #26 merged at dcc04b0; CI 48280800673 verified red-to-green (108/108 + Chromium). PR #27 branch `refactor/r1-workspace-snapshot` follows [R1a plan](superpowers/plans/2026-12-09-r1a-workspace-snapshot.md). RED 75beb28, CI 48281522376 job 148225073107: 108 original tests passed, five new contract tests failed on absent API. Implementation 0ddaea0 adds hydrateWorkspace/WorkspaceSync in existing workspace-state.js; a7493d3 integrates main load/save/refresh, keeping UI and transport policies unchanged. Full green CI required; no fresh local run. Next verify all checks, then R1b command/snapshot JSDoc contracts. AST-aware reachability analysis remains outstanding; no dead-code removals.
