@@ -1,15 +1,16 @@
 import {element,button,field} from './dom.js';
 import {renderWorkSection} from './work-section.js';
 import {colorEditor} from './color-editor.js';
+import {EditorSession} from './editor-session.js';
 
 /** One inspector for every entity type. Receives data and commands through ports. */
 export class Inspector {
-  #root;#callbacks;#key=null;#dirty=false;#pending=false;#toggleButton=null;#status=null;#layoutControls=null;
-  constructor(root,callbacks){this.#root=root;this.#callbacks=callbacks;}
-  get busy(){return this.#dirty||this.#pending;}
+  #root;#callbacks;#session;#key=null;#toggleButton=null;#status=null;#layoutControls=null;
+  constructor(root,callbacks){this.#root=root;this.#callbacks=callbacks;this.#session=new EditorSession((command,revision)=>callbacks.execute(command,revision));}
+  get busy(){return this.#session.busy;}
   announce(message,state=''){if(this.#status){this.#status.textContent=message;this.#status.dataset.state=state;}}
-  canLeave(){if(this.#pending){this.announce('Wait for the current save to finish.','error');return false;}return !this.#dirty||window.confirm('Discard unsaved changes to this entity?');}
-  reset(){this.#status=null;this.#toggleButton=null;this.#layoutControls=null;this.#key=null;this.#dirty=false;this.#pending=false;this.#root.replaceChildren();}
+  canLeave(){return this.#session.canLeave({onPending:()=>this.announce('Wait for the current save to finish.','error'),confirmDiscard:()=>window.confirm('Discard unsaved changes to this entity?')});}
+  reset(){this.#status=null;this.#toggleButton=null;this.#layoutControls=null;this.#key=null;this.#session.reset();this.#root.replaceChildren();}
   syncLayout(layout){
     if(!this.#layoutControls)return;
     const {section,pin,reset,arrows,mode}=this.#layoutControls;
@@ -25,13 +26,13 @@ export class Inspector {
     if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';this.syncLayout(layout);return;}
     const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open),layoutWasOpen=Boolean(this.#layoutControls?.section.open);
     this.#toggleButton=null;
-    this.#key=key;this.#dirty=false;this.#pending=false;
+    this.#key=key;
     const heading=element('h2',node.name);
     const subtitle=element('p',children.length+' direct '+(children.length===1?'child':'children'));
     const status=element('p','','inspector-status');status.setAttribute('role','status');this.#status=status;
     const header=element('div',undefined,'entity-heading');header.append(heading,subtitle);
-    const controls=[],draftChecks=[];
-    const updateDirty=()=>{this.#dirty=draftChecks.some(check=>check());};
+    const view=this.#session.beginView({writable,revision,announce:(message,state)=>this.announce(message,state),confirmOtherDraft:()=>window.confirm('Saving this action will discard other unsaved changes. Continue?')});
+    const {controls,draftChecks,updateDirty}=view;
     const form=element('form',undefined,'inspector-form');
     const name=element('input');name.name='entity-name';name.value=node.name;name.required=true;name.maxLength=200;name.disabled=!writable;
     const save=button('Save name',null,'primary');save.type='submit';save.disabled=!writable;controls.push(name,save);
@@ -41,21 +42,7 @@ export class Inspector {
     const props=element('div',undefined,'inspector-properties');
     props.append(element('h3','Properties'),form);
     const advanced=element('details',undefined,'entity-advanced');advanced.append(element('summary','Entity details'),field('ID',id));
-    const run=async(command,ownDraft)=>{
-      if(this.#pending||!writable)return;
-      if(draftChecks.some(check=>check!==ownDraft&&check())&&!window.confirm('Saving this action will discard other unsaved changes. Continue?'))return;
-      this.#pending=true;
-      for(const control of controls)control.disabled=true;
-      this.announce('Saving…');
-      try{
-        await this.#callbacks.execute(command,revision);
-        if(this.#key===key){this.#dirty=false;this.#pending=false;this.announce('Changes saved','success');}
-      }catch(error){
-        if(this.#key===key){this.announce(error.message,'error');this.#pending=false;}
-      }finally{
-        if(this.#key===key)for(const control of controls)control.disabled=false;
-      }
-    };
+    const run=(command,ownDraft)=>this.#session.run(view,command,ownDraft);
     form.addEventListener('submit',e=>{e.preventDefault();if(name.value.trim()!==node.name)run({type:'rename',id:node.id,name:name.value.trim()},nameDirty);});
     const editor=colorEditor({id:node.id,color,custom:node.color,writable,onSave:command=>run(command,colorDirty)});
     const colorDirty=()=>editor.input.value!==color;draftChecks.push(colorDirty);editor.input.addEventListener('input',updateDirty);
@@ -119,7 +106,7 @@ export class Inspector {
     const nav=element('div',undefined,'actions');
     nav.append(button('Focus',()=>this.#callbacks.focus(node.id)));
     if(children.length){this.#toggleButton=button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>this.#callbacks.toggle(node.id));nav.append(this.#toggleButton);}
-    const reset=button('Discard draft / refresh',()=>{if(!this.canLeave())return;this.#dirty=false;this.#key=null;this.#callbacks.refresh();});
+    const reset=button('Discard draft / refresh',()=>{if(!this.canLeave())return;this.#session.clearView();this.#key=null;this.#callbacks.refresh();});
     actionBlock.append(nav);
     const layoutSection=element('details',undefined,'layout-settings');
     layoutSection.append(element('summary','Canvas placement'));
