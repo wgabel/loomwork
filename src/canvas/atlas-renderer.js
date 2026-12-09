@@ -13,7 +13,7 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
   c.font=theme.font;c.textAlign='center';c.textBaseline='top';c.lineWidth=1;
   let selectedAnchor=null;
   const include=box=>{if(selectedAnchor)selectedAnchor={left:Math.min(selectedAnchor.left,box.left),top:Math.min(selectedAnchor.top,box.top),right:Math.max(selectedAnchor.right,box.right),bottom:Math.max(selectedAnchor.bottom,box.bottom)};};
-  const anchor=(p,r)=>{if(p.x>=0&&p.x<=width&&p.y>=0&&p.y<=height)selectedAnchor={left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r};};
+  const setSelectedAnchor=(p,r)=>{if(p.x>=0&&p.x<=width&&p.y>=0&&p.y<=height)selectedAnchor={left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r};};
   if(kind==='notes'){
     motion?.reset();
     const a=world(bounds.minX,0),b=world(bounds.maxX,0);
@@ -28,12 +28,12 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
     }
     const notes=index.query(bounds,150/scale),labelBoxes=[];
     for(const node of notes){
-      const p=world(node.x,node.y),anchor=world(node.x,0),chosen=node.id===selectedId;
-      c.strokeStyle=theme.edge;line(c,anchor,p);
+      const p=world(node.x,node.y),timelinePoint=world(node.x,0),chosen=node.id===selectedId;
+      c.strokeStyle=theme.edge;line(c,timelinePoint,p);
       c.fillStyle=node.kind==='decision'?'#f3c879':'#8eafff';
       const r=chosen?7:Math.max(3,Math.min(6,scale*8));
       if(node.kind==='decision')diamond(c,p.x,p.y,r);else dot(c,p.x,p.y,r);
-      if(chosen){anchor(p,r+7);c.strokeStyle=theme.selection;c.beginPath();c.arc(p.x,p.y,r+5,0,Math.PI*2);c.stroke();}
+      if(chosen){setSelectedAnchor(p,r+7);c.strokeStyle=theme.selection;c.beginPath();c.arc(p.x,p.y,r+5,0,Math.PI*2);c.stroke();}
       if(spacing>=105||chosen){
         c.textAlign='left';
         const text=(value,y,max=Infinity)=>{
@@ -81,7 +81,7 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
       }
       if(node.blocked&&node.record.status!=='done'&&r>=5){c.strokeStyle='#f3c879';c.strokeRect(p.x-r-3,p.y-r-3,2*r+6,2*r+6);}
     }
-    if(chosen){anchor(p,r+8);c.strokeStyle=theme.selection;c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,r+6,0,Math.PI*2);c.stroke();c.lineWidth=1;}
+    if(chosen){setSelectedAnchor(p,r+8);c.strokeStyle=theme.selection;c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,r+6,0,Math.PI*2);c.stroke();c.lineWidth=1;}
   }
   motion?.beginFrame(now,{reducedMotion});
   const candidates=labelCandidates(visible,camera,selectedId,width,height,false,motion);
