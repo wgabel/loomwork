@@ -24,7 +24,7 @@
 1. Interrupt during movement, including before next RAF; preserve painted frame and last intent (Task 3).
 2. Infeasible pins, zero separation vectors and opposite directional constraints; finite output, explicit conflict, bounded termination (Task 2).
 3. Returning to sleeping state while spring targets remain unsatisfied or a neighboring group wakes; do not mistake stationary overlap for convergence (Task 2).
-4. High refresh rate, skipped frames, background tab and reduced motion; fixed steps, bounded catch-up and no ghost travel (Task 3).
+4. High refresh rate, CPU stalls, skipped frames, background tab and reduced motion; fixed steps, discard backlog, bound actual painted displacement and no ghost travel (Task 3).
 5. Existing layout registry and storage aliases would mix future view preferences; preserve per-view context and test in separate integration (Task 5).
 
 ## Task 1 — Prove layout policy boundary with two actual policy families
@@ -49,23 +49,23 @@
 - [ ] Implement bounded local contacts and target attraction/constraint projection, fixed steps, explicit hard constraints, deterministic pair handling, group translation, dwell plus budget termination. Keep endpoint baseline callable.
 - [ ] Run focused suite; compare measured residual, displacement and CPU against existing incremental solver, report any dense/ordering failures; do not weaken thresholds to hide defects. Commit.
 
-## Task 3 — Shared motion and lab comparison
+## Task 3 — Shared motion and lab comparison (including stall resilience)
 
 **Files:** modify `src/canvas/morph.js`, `src/layout-lab/lab.js`, `src/layout-lab/index.html`, `src/layout-lab/lab.css`; tests `test/morph.test.js`, `test/camera-motion.test.js`, `scripts/browser-benchmark.mjs`.
 
 **Interfaces:** retain ProjectionTransition.start/advance/cancel/releaseCamera; add only an optional internal motion strategy for the two real modes, default unchanged. Endpoint PD strategy uses the same scene morph/identity buffers and retargeted state; if live mode supplies positions, bypass positional interpolation for those coordinates, preserve radius/opacity transitions, and do not install a second animation loop. The one viewport frame clock owns continuation. Existing camera behavior unaffected.
 
-- [ ] RED: analytic PD response from rest converges without overshoot at zeta=1, initial pose exact, zero-distance, finite dt, terminal last frame difference subpixel; retarget at 30% and 70% retains last rendered coordinates, coherent velocity if used, five toggles final intent; no tick after sleep; reduced motion uses bounded final geometry, no travel; variable frame sequences produce same fixed-step state, cap catch-up after pause; direct pan/pinch neither advances layout independently nor wakes it. Keep current morph reference tests green.
+- [ ] RED: analytic PD response from rest converges without overshoot at zeta=1, initial pose exact, zero-distance, finite dt, terminal last frame difference subpixel; retarget at 30% and 70% retains last rendered coordinates, coherent velocity if used, five toggles final intent; no tick after sleep; reduced motion uses bounded final geometry, no travel; equivalent executed fixed-step sequences produce same logical state; fake-clock sequences 120/60/30/10 Hz, 100/250/500 ms, 2s/30s stalls, repeated stalls, invalid/backward/duplicate timestamps, hidden/resume and retarget after stall; assert h=1/60 s, max 2 steps per paint, fractional remainder only, excess time discarded, no delayed catch-up, bounded finite velocity/acceleration and correction, exact pins and rigid offsets, maximum automatic marker travel <=12 CSS px/paint at fixed camera and final snap <=0.25 CSS px (provisional test defaults); direct pan/pinch neither advances layout independently nor wakes it. Keep current morph reference tests green.
 - [ ] Run tests and observe RED.
-- [ ] Implement only necessary strategy seam; use existing transition/viewport owner. Add lab Layout (Radial/Horizontal/Vertical) and Solver (existing endpoint + smoothstep, endpoint + PD, live local PD) controls; reset identical seed geometry across solver comparisons; change control via existing transitions. Display active count, state, settle time, displacement, conflicts, CPU and frames. No debug controls in production.
-- [ ] Browser tests in normal and reduced motion, desktop and touch: capture actual intermediate positions, rapid reversal, direction switches, camera state and idle frame/tick count. Run focused tests, existing browser suite; capture first/middle/settled frames and record actual evidence. Commit.
+- [ ] Implement only necessary strategy seam; use existing transition/viewport owner. Add lab Layout (Radial/Horizontal/Vertical) and Solver (existing endpoint + smoothstep, endpoint + PD, live local PD) controls; reset identical seed geometry across solver comparisons; change control via existing transitions. Use one shared bounded visual/simulation clock and CPU budget; distinguish logical and visual settling; never repay discarded time or catch up via wall-clock interpolation; cap coherent group movement rather than clipping nodes independently. Display active count, state, settle time, displacement, conflicts, CPU, frames, discarded time and max steps/paint. No debug controls in production.
+- [ ] Browser tests in normal and reduced motion, desktop and touch: capture actual intermediate positions, rapid reversal, direction switches, camera state and idle frame/tick count. Inject controlled 100/500/2000 ms main-thread stalls during normal-motion expansion and reversal in all three modes; record pre-stall and first resumed paint as well as final paint; verify bounded continuation, no teleport, unchanged unrelated nodes and no catch-up spike. Run focused tests, existing browser suite; capture first/middle/settled frames and record actual evidence. Commit.
 
 ## Task 4 — Comparative evidence and release decision
 
 **Files:** create `docs/design/PD_LAYOUT_EXPERIMENT_RESULTS.md`; add dedicated headless comparison script only if existing benchmark cannot express comparison.
 
 - [ ] Run `npm test`, `npm run check:architecture`, `npm run benchmark`, `npm run build:pages`, `npm run benchmark:browser`; use CI actual results and artifacts, distinguish visual inspection from tests.
-- [ ] Compare all three variants on identical fixtures incl. actual production-shaped demo, 1k/10k and dense contact neighborhoods. Report median/p95 solve/frame time, active nodes, displacement, overlaps, order violations, transient path and idle ticks; record device and DPR. Log timeouts/conflicts. Evaluate against baseline and R01/R02, not just endpoint accuracy.
+- [ ] Compare all three variants on identical fixtures incl. actual production-shaped demo, 1k/10k and dense contact neighborhoods. Report median/p95 solve/frame time, active nodes, displacement, overlaps, order violations, transient path, idle ticks, admitted/discarded time, maximum steps/paint, maximum frame displacement and visual-settle duration; record device and DPR. Log timeouts/conflicts. Evaluate against baseline and R01/R02, not just endpoint accuracy.
 - [ ] Review filmstrips at normal and reduced motion, first/last boundary, interruptions; request physical Android test before production rollout. If no evidence, state unverified. If endpoint PD yields the same visual quality for lower complexity, prefer it over live simulation. Record decision and stop. Commit docs.
 
 ## Task 5 — Follow-up, separate PR after experiment acceptance (not part of lab implementation)
