@@ -1,0 +1,10 @@
+# Incremental disclosure laboratory
+
+Goal: preserve the mental map during expand/collapse, independent of the initial Radial or Cluster layout. Production is unchanged until the prototype is verified and reviewed.
+
+1. Add headless tests with explicit geometry: no movement in free space, only actual colliding branch moves, rigid translations, fixed parent/ancestors/pins, equal sibling radius/angles, collapse preserves survivors, repeat no drift, dense and wide/deep and 1k/10k cases.
+2. Implement pure incrementalDisclosure(previous, target) using the existing SpatialIndex. Copy surviving coordinates; reveal rings parent-first; use actual marker circles rather than enclosing subtree disks. Partition existing graph into maximal off-path branches; keep the incoming ancestor path and groups containing pins fixed. Fit ring against fixed obstacles; only colliding branches seek a rigid translation along sampled directions with exact ray-circle forbidden intervals. Reject candidates that create another collision; report bounded search failure rather than silently global reflow. No per-frame solver.
+3. Build isolated interactive lab reusing Camera, CanvasRenderer, SceneMorph and SpatialIndex. Use synthetic fixtures; show moved nodes, displacement, unresolved collisions and solver time. Verify free-space, obstructed, pinned, dense, nested, 1k/10k. Include desktop/touch browser smoke test and screenshots; Pages may expose the lab at /src/layout-lab/index.html.
+4. Production integration is a separate reviewed change: stable scene history per spatial view, camera preserved for disclosure, explicit focus separate from disclosure, handle resets and edits, interrupt safely. Never infer that lab success proves deployed behavior.
+
+Tradeoffs: sampled directions approximate minimum translation; large rigid branches may need more space than individual moves; fixed obstacles can increase ring radius; no claim to solve arbitrary pinned conflicts or minimize edge crossings. Preserve explicit pin semantics; no new dependencies.
