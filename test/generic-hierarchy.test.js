@@ -46,7 +46,9 @@ test('both projections use structure, not predefined kinds',()=>{
  assert.equal(folder.byId.get('washer').depth,4);
  assert.ok(radial.nodes.every(n=>Number.isFinite(n.radius)&&Number.isFinite(n.x)&&Number.isFinite(n.y)));
  const c=new Camera(),node=radial.byId.get('rubber');c.scale=3;c.center(node.x,node.y,800,600);
- assert.deepEqual(labelCandidates([node],c,null,800,600)[0].details,['2 children','Wheel 1']);
+ assert.equal(node.parentId,'wheel1');
+ assert.equal(node.childCount,2);
+ assert.deepEqual(labelCandidates([node],c,null,800,600)[0].details,[]);
 });
 test('cycle and disconnected parent chains are rejected before traversal',()=>{
  assert.throws(()=>new Organization([root,{id:'a',name:'A',parentId:'b'},{id:'b',name:'B',parentId:'a'}]),/cycle/i);

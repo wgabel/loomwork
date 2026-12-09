@@ -33,7 +33,7 @@ export function structureDisclosure(scene,selectedId,active,hoveredId=null){
   const selected=scene.byId.get(selectedId),anchor=active&&selected&&!selected.root?(selected.childCount?selected:scene.byId.get(selected.parentId)):null;
   const path=new Set();
   for(let n=anchor;n&&!path.has(n.id);n=scene.byId.get(n.parentId))path.add(n.id);
-  const local=n=>path.has(n.id)||(anchor!==null&&n.parentId===anchor?.id);
+  const local=n=>path.has(n.id)||Boolean(anchor&&n.parentId===anchor.id);
   const landmark=n=>n.root||n.depth===1;
   return {
     hoveredId,

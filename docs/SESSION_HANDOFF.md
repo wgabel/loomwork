@@ -187,3 +187,5 @@ PR #48 CI 48312110333 green and merged. User observed lower-left growth. Red reg
 
 ## Quiet Structure canvas
 Centered Cluster PR #49 CI 48314954249 passed test and browser jobs; not merged at the time of this note. Visual refinement requested against user screenshot: remove duplicate parent/child-count labels, zoom + active context disclosure, selected/hover pin, quieter unrelated nodes, capped marker sizes and compact shared toolbar. Implemented on stacked branch ui/quiet-structure-canvas; verify full CI, screenshots and physical device. No domain/persistence changes.
+
+PR #50 initial run 48316110674: 161/165 tests passed. Four stale expectations remained: generic hierarchy expected redundant canvas metadata, projection test expected parentName rather than parentId, and two shared label motion fixtures relied on now-removed Structure metadata. Preserve those contracts by asserting actual parent ID/child count and using project fixtures with real progress rows for the motion tests. No weakening of fade/reveal assertions. Corrected missing-anchor guard. Browser verification still required.

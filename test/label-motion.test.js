@@ -72,14 +72,14 @@ test('hard occlusion removes metadata immediately and reappearance restarts reve
  assert.equal(c.rows[1].alpha,a.rows[1].alpha);
 });
 test('reduced motion is immediate even during an existing reveal',()=>{
- const m=new LabelMotion(),n=entity('Engineering','department',22);
+ const m=new LabelMotion(),n=entity('Engineering','project',22,{done:1,total:2});
  assert.equal(frame(m,n,1,0).active,true);
  const reduced=frame(m,n,1,10,{reducedMotion:true});
  assert.equal(reduced.rows[1].alpha,1);assert.equal(reduced.active,false);
  assert.equal(frame(m,n,1,20).active,false);
 });
 test('reset and disappearance discard previous frame state',()=>{
- const m=new LabelMotion(),n=entity('Engineering','department',22);
+ const m=new LabelMotion(),n=entity('Engineering','project',22,{done:1,total:2});
  frame(m,n,1,0);
  frame(m,n,1,200);
  m.reset();
