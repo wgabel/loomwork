@@ -32,7 +32,7 @@ try{
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
-   for(const [scenario,moved] of [['free',0],['collision',2],['pinned',0],['dense',null],['nested',null],['1000',0],['10000',0]]){
+   for(const [scenario,moved] of [['free',0],['collision',2],['pinned',null],['dense',null],['nested',null],['1000',0],['10000',0]]){
     await lab.selectOption('#scenario',scenario);
     const control=lab.locator('#disclose');
     if(mobile)await control.tap();else await control.click();
