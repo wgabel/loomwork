@@ -25,10 +25,13 @@ export class CanvasRenderer {
     const size=resizeCanvasBackingStore(this.#canvas,width,height,dpr);
     this.#width=size.width;this.#height=size.height;this.#dpr=size.dpr;
   }
-  draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null,now=performance.now(),reducedMotion=false,contextActive=false,hoveredId=null,resolvePortals=null}={}) {
+  draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null,now=performance.now(),reducedMotion=false,contextActive=false,hoveredId=null,resolvePortals=null,entityFocus=null}={}) {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
     const disclosure=structureDisclosure(scene,selectedId,contextActive,hoveredId);
-    const emphasis=n=>table+(1-table)*disclosure.emphasis(n);
+    const focus=table<.5?Math.max(0,Math.min(1,entityFocus?.progress??0)):0;
+    const focusAlpha=n=>n.id===selectedId?1:1-.72*focus;
+    const emphasis=n=>(table+(1-table)*disclosure.emphasis(n))*focusAlpha(n);
+    let focusRing=null;
     c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
     c.fillStyle=theme.background; c.fillRect(0,0,this.#width,this.#height);
     let selectedAnchor=null;
@@ -59,7 +62,7 @@ export class CanvasRenderer {
     if(table<.95&&scene.relationships?.length){
       c.strokeStyle='#e5b763';c.lineWidth=1.5/scale;c.setLineDash([6/scale,5/scale]);
       for(const link of scene.relationships){
-        c.globalAlpha=(1-table)*Math.min(opacity(link.from),opacity(link.to))*.85;
+        c.globalAlpha=(1-table)*Math.min(opacity(link.from)*focusAlpha(link.from),opacity(link.to)*focusAlpha(link.to))*.85;
         c.beginPath();c.moveTo(link.from.x,link.from.y);c.lineTo(link.to.x,link.to.y);c.stroke();
       }
       c.setLineDash([]);c.globalAlpha=1;
@@ -84,11 +87,23 @@ export class CanvasRenderer {
     c.font=theme.font; c.textAlign='center'; c.textBaseline='top';
     for (const n of nodes) {
       const p=camera.worldToScreen(n.x,n.y),r=structureMarkerRadius(n,scale,table);
-      c.globalAlpha=opacity(n);
+      c.globalAlpha=opacity(n)*focusAlpha(n);
       if (n.id===selectedId) {
         if(p.x>=0&&p.x<=this.#width&&p.y>=0&&p.y<=this.#height)
           selectedAnchor={left:p.x-r-7,top:p.y-r-7,right:p.x+r+7,bottom:p.y+r+7};
         c.beginPath(); c.strokeStyle=theme.selection; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
+        if(focus>0&&entityFocus.total>0){
+          // Real hierarchy counts, not a fictional work-completion metric.
+          const outer=r+10+12*focus,ratio=Math.min(1,entityFocus.direct/entityFocus.total);
+          c.globalAlpha=focus*opacity(n);c.lineWidth=3;
+          c.strokeStyle=theme.edge;c.beginPath();c.arc(p.x,p.y,outer,0,Math.PI*2);c.stroke();
+          c.strokeStyle='#64d8b0';c.beginPath();c.arc(p.x,p.y,outer,-Math.PI/2,-Math.PI/2+Math.PI*2*ratio);c.stroke();
+          const count=Math.min(12,entityFocus.direct),inner=r+6+4*focus;
+          c.fillStyle=theme.selection;c.beginPath();
+          for(let i=0;i<count;i++){const a=i*2*Math.PI/count-Math.PI/2,x=p.x+Math.cos(a)*inner,y=p.y+Math.sin(a)*inner;c.moveTo(x+2,y);c.arc(x,y,2,0,Math.PI*2);}
+          c.fill();c.globalAlpha=opacity(n);
+          focusRing={left:p.x-outer-3,top:p.y-outer-3,right:p.x+outer+3,bottom:p.y+outer+3,radius:outer+3};include(focusRing);
+        }
       }
       const pin=disclosure.pin(n)&&pinMarkerBounds(n,p,r,table);
       if(pin){
@@ -129,6 +144,11 @@ export class CanvasRenderer {
       this.#labelMotion.beginFrame(now,{reducedMotion});
       const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height,showWork,this.#labelMotion,disclosure);
       const obstacles=labelObstacles(nodes,camera,selectedId,disclosure);
+      if(focusRing){
+        obstacles.push(focusRing);
+        const candidate=candidates.find(label=>label.selected);
+        if(candidate){const d=Math.max(0,focusRing.radius-candidate.marker);candidate.marker+=d;candidate.y+=d;candidate.aboveY-=d;}
+      }
       const labels=packCanvasLabels(c,candidates,this.#width,this.#height,theme,{reserved,obstacles});
       for(const label of labels)if(label.selected)include(label.box);
       // A caller may reserve a screen-space overlay after label packing. It
@@ -149,7 +169,7 @@ export class CanvasRenderer {
         c.setLineDash([]);c.globalAlpha=1;
       }
       resolvePortals?.(portals,selected);
-      paintCanvasLabels(c,labels,theme,{overlay,motion:this.#labelMotion});
+      paintCanvasLabels(c,labels,theme,{overlay,motion:this.#labelMotion,alphaFor:focusAlpha});
       this.#labelMotion.endFrame();
       c.globalAlpha=1;
     }else{
