@@ -1,5 +1,23 @@
+/** @typedef {import('../domain/work.js').WorkStatus} WorkStatus */
+/**
+ * Valid work commands. Update fields are optional; null color clears a custom color.
+ * @typedef {(
+ *   {type:'project-add',id:string,title:string,ownerId:string} |
+ *   {type:'project-update',id:string,title?:string,ownerId?:string,color?:string|null} |
+ *   {type:'work-add',id:string,title:string,projectId:string,assigneeId:string,status?:WorkStatus} |
+ *   {type:'work-update',id:string,title?:string,status?:WorkStatus,assigneeId?:string,color?:string|null} |
+ *   {type:'dependency-add',id:string,dependencyId:string} |
+ *   {type:'dependency-remove',id:string,dependencyId:string}
+ * )} WorkCommand
+ */
+
 /** Work commands operate on snapshots; Organization revalidates the aggregate before persistence. */
 export const workCommandTypes=Object.freeze(['project-add','project-update','work-add','work-update','dependency-add','dependency-remove']);
+/**
+ * @param {import('../domain/organization.js').Organization} organization
+ * @param {WorkCommand} command
+ * @returns {import('../domain/work.js').WorkSnapshot}
+ */
 export function applyWorkCommand(organization,command){
   const {projects,items}=organization.work.snapshot(),id=command.id;
   const project=organization.work.project(id),item=organization.work.item(id);
