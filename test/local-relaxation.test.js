@@ -94,7 +94,7 @@ test('generated disclosure sessions terminate with finite geometry, stable IDs a
 });
 
 test('contact checks have an explicit bounded failure status',()=>{
- const {session}=setup('free',{config:{maxChecks:1}});
+ const {session}=setup('dense',{config:{maxChecks:1}});
  assert.equal(session.status,'budget-exhausted');
  assert.ok(session.metrics.conflicts.some(c=>c.kind==='contact-budget'));
 });
@@ -108,4 +108,13 @@ test('dense and nested sessions report actual residuals, not unconditional conve
   if(session.status==='settled')clear(after);
   else assert.ok(session.metrics.conflicts.length||session.status==='budget-exhausted',name);
  }
+});
+
+test('contact response is reproducible and fixed-step configuration is validated',()=>{
+ const first=setup('collision').session,second=setup('collision').session;
+ assert.deepEqual(run(first).nodes,run(second).nodes);
+ assert.deepEqual(first.metrics,second.metrics);
+ assert.throws(()=>setup('free',{config:{omega:1000}}),/stability/i);
+ assert.throws(()=>setup('free',{config:{maxSteps:0}}),/maxSteps/i);
+ assert.throws(()=>setup('free',{gap:-1}),/gap/i);
 });
