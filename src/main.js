@@ -1,9 +1,9 @@
 import {createDemo,createPartnerDemo} from './infrastructure/demo.js';
-import {WorkspaceSession} from './application/session.workspace.js';
+import {WorkspaceSession} from './application/workspace.js';
 import {project} from './canvas/projections.js';
 import {ProjectionTransition} from './canvas/morph.js';
 import {OrganizationClient} from './application/organization-client.js';
-import {BrowserWorkspace} from './infrastructure/browser-session.workspace.js';
+import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
 import {Camera} from './canvas/camera.js';
 import {CanvasRenderer,visibleNode} from './canvas/renderer.js';
 import {bindCanvas} from './canvas/interaction.js';
@@ -320,7 +320,7 @@ dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>b
   dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,
   pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
-byId('reset-layout').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for every node in this session.workspace?'))layoutAction('reset-all');});
+byId('reset-layout').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for every node in this workspace?'))layoutAction('reset-all');});
 byId('dataset').addEventListener('change',()=>{
   if(!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=session.activeDataset;return;}
   byId('workspace-menu').open=false;loadDemo();
