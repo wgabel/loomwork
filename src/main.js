@@ -257,7 +257,7 @@ function executeCommand(command,expectedRevision){
     updateSearch();
     if(organizationAdded)animateProjection('organization-added');
     else rebuild({refit:false});
-    if(byId('atlas-stage').dataset.layer==='projects')atlas.announce('Changes saved');
+    if(byId('atlas-stage').dataset.layer!=='companies')atlas.announce('Changes saved');
     else inspector.announce('Changes saved','success');
   });
 }

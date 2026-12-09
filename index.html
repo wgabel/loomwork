@@ -58,8 +58,9 @@
         <p id="project-empty" class="atlas-empty" hidden>No projects in this context. Select all projects or return to Structure to create one.</p>
       </section>
       <section class="atlas-surface" data-surface="notes" data-position="future" inert aria-label="History map">
-        <canvas id="history-canvas" tabindex="0" aria-label="Example chronological history. Pan or zoom to inspect days and meetings."></canvas>
-        <p id="history-scope" class="atlas-context-label">Example only · not saved</p>
+        <canvas id="history-canvas" tabindex="0" aria-label="Chronological history. Pan or zoom to inspect days and entries."></canvas>
+        <div class="atlas-context-label history-context"><span id="history-scope"></span><button id="history-new" class="quiet" hidden>New entry</button></div>
+        <p id="history-empty" class="atlas-empty" hidden>No history in this context.</p>
         <div class="canvas-controls" aria-label="History map controls"><button class="icon-button quiet" data-map="notes" data-action="out" aria-label="Zoom out history">−</button><output id="history-zoom">100%</output><button class="icon-button quiet" data-map="notes" data-action="in" aria-label="Zoom in history">+</button><button class="icon-button quiet" data-map="notes" data-action="fit" aria-label="Fit history" title="Fit history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
       </section>
       <div class="atlas-landmarks" aria-label="Previous layers">

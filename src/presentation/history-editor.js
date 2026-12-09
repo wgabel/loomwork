@@ -35,7 +35,7 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
     list.replaceChildren(...references.map((ref,i)=>{
       const row=element('div',undefined,'history-reference');
       const label=contextReferenceLabel(organization,ref);
-      const remove=button('Remove',()=>{references.splice(i,1);renderReferences();renderChoices();view.updateDirty();},'quiet');
+      const remove=button('Remove',()=>{if(save.disabled)return;references.splice(i,1);renderReferences();renderChoices();view.updateDirty();},'quiet');
       remove.setAttribute('aria-label','Remove reference '+label);
       row.append(element('span',label),remove);return row;
     }));
