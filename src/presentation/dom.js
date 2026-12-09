@@ -14,6 +14,23 @@ export function field(label,control){
   wrapper.append(element('span',label),control);return wrapper;
 }
 
+/** Shared native search and select, preserving a still-eligible selection.
+ * The application supplies bounded choices; this helper does not decide eligibility. */
+export function searchableNodeSelect({name,choices,selected,find,writable,onSearch=()=>{}}){
+  const search=element('input');search.type='search';search.placeholder='Search nodes';search.disabled=!writable;
+  const select=element('select');select.name=name;select.disabled=!writable;
+  const options=items=>items.map(candidate=>{const option=element('option',candidate.name);option.value=candidate.id;return option;});
+  select.append(...options(choices));
+  if(selected!==undefined)select.value=selected;
+  search.addEventListener('input',()=>{
+    const current=select.value;
+    select.replaceChildren(...options(find(search.value,current)));
+    if([...select.options].some(option=>option.value===current))select.value=current;
+    onSearch();
+  });
+  return {search,select};
+}
+
 /** Convert actual DOM exclusions to canvas-local CSS coordinates.
  * During a scaled layer transition the coordinate spaces are not equivalent.
  */
