@@ -46,3 +46,9 @@ Structure records have only `id`, `name`, `parentId` and optional `color`. Root,
 
 ## Automated architectural guardrails
 Run `npm run check:architecture` before submitting substantive changes. CI enforces static import/re-export resolution, absence of circular module dependencies, inward dependencies from domain/application/infrastructure, and browser isolation from Node-only modules. Keep the existing canvas/presentation collaboration; do not introduce new outward dependencies from domain or application. Reuse an existing implementation first: identify the current owner, extend its narrow contract, and justify new modules or abstractions in the PR. Verify imports and user-facing strings in the actual diff; never rely on broad textual replacements. The static graph is not proof of dead code: inspect dynamic imports, entrypoints, exported symbols, event bindings and tests before removal. Do not waive a check to make CI pass.
+
+## Specialist graph layout and simulation guidance
+
+For graph positioning, layout policies, collision resolution or edge routing, read `.agents/skills/node-link-and-diagram-layout/SKILL.md` and the relevant references. For PD motion, numerical integration, sleep/wake, frame stalls or collision handling, read `.agents/skills/physics-tuning/SKILL.md` and its timestep reference. Apply only relevant engine-neutral guidance, preserve REQUIREMENTS.md R01/R02 and existing architecture; do not install runtime dependencies or execute upstream examples automatically. Combine with Superpowers and Loomwork Motion.
+
+For numerical solvers, geometry, state-machine invariants and serialization, read `.agents/skills/property-based-testing/SKILL.md` and appropriate references. Define meaningful properties and reproducible generated cases, complement with example and rendered interaction tests, and obtain approval before adding any test-library dependency.

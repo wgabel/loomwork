@@ -40,6 +40,114 @@
       "observedSourceVersion": "17.3.1",
       "license": "Apache-2.0",
       "status": "host setup required; not installed or verified"
+    },
+    {
+      "name": "physics-tuning",
+      "repository": "https://github.com/gamedev-skills/awesome-gamedev-agent-skills",
+      "commit": "38c4a0267b7fc7e454a53186992ba30d209f04ac",
+      "upstreamPath": "skills/disciplines/physics-tuning/",
+      "destination": ".agents/skills/physics-tuning",
+      "fileCount": 2,
+      "license": "Apache-2.0",
+      "status": "vendored text-only skill and reference; upstream LICENSE and NOTICE preserved",
+      "files": [
+        {
+          "path": ".agents/skills/physics-tuning/SKILL.md",
+          "sha": "eda06d1db68a3bc2e381080118505cf712cfacb1"
+        },
+        {
+          "path": ".agents/skills/physics-tuning/references/timestep-and-ccd.md",
+          "sha": "80878ffd8074aef1f1288ba200c5c5e5549f8907"
+        }
+      ]
+    },
+    {
+      "name": "node-link-and-diagram-layout",
+      "repository": "https://github.com/openai/plugins",
+      "commit": "535d6314a63d393be38c2c2f5d7dc1e642486cfd",
+      "upstreamPath": "plugins/build-web-data-visualization/skills/node-link-and-diagram-layout/",
+      "destination": ".agents/skills/node-link-and-diagram-layout",
+      "fileCount": 7,
+      "license": "MIT (declared by upstream plugin manifest)",
+      "status": "vendored text-only skill and required shared foundation references; adjacent optional skills not installed; manifest and attribution retained",
+      "files": [
+        {
+          "path": ".agents/skills/node-link-and-diagram-layout/SKILL.md",
+          "sha": "d608506627659ad71286b992937aff39623775db"
+        },
+        {
+          "path": ".agents/skills/node-link-and-diagram-layout/agents/openai.yaml",
+          "sha": "4c4a895adabc309a07de899fdb25f02a823411dc"
+        },
+        {
+          "path": ".agents/skills/node-link-and-diagram-layout/references/algorithm-selection.md",
+          "sha": "bbf61534d8837e0ab658845833f636f60b2ba64e"
+        },
+        {
+          "path": ".agents/skills/node-link-and-diagram-layout/references/layered-tree-force-and-radial-layouts.md",
+          "sha": "ce4bba38243c85134360c5f48800c8801b433086"
+        },
+        {
+          "path": ".agents/skills/node-link-and-diagram-layout/references/routing-overlap-and-quality.md",
+          "sha": "377d96b76a0e01284be777802a8f994527967f7f"
+        },
+        {
+          "path": ".agents/references/foundations/mobile-first-responsive-visualization.md",
+          "sha": "ba56c76ebefb7f8ccee950d0d4dda1a3d0d816a3"
+        },
+        {
+          "path": ".agents/references/foundations/operational-visualization-workspaces.md",
+          "sha": "280e2ed558e810cde2995f7dd2fc97204f03903b"
+        }
+      ]
+    },
+    {
+      "name": "property-based-testing",
+      "repository": "https://github.com/trailofbits/skills",
+      "commit": "149d7b21f4067765b82e67029730b42d228ef4b4",
+      "upstreamPath": "plugins/property-based-testing/skills/property-based-testing/",
+      "destination": ".agents/skills/property-based-testing",
+      "fileCount": 9,
+      "license": "CC-BY-SA-4.0",
+      "status": "vendored unmodified skill, references and assets; upstream license retained; no test library installed",
+      "files": [
+        {
+          "path": ".agents/skills/property-based-testing/README.md",
+          "sha": "2c49678009a0e3e796a31dda185935497dec450a"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/SKILL.md",
+          "sha": "1cc39d8d8cba5955bf9c8d7c9a2aef348722a55e"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/agents/openai.yaml",
+          "sha": "fdde0c37ebd8f31ea34fd945a0c3b784d51defe7"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/assets/trail-of-bits-mark.svg",
+          "sha": "7cd6e7ca7348897984f2498f301a888bb2f3ca71"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/generating.md",
+          "sha": "0133ccd27580a6f68d662807832de67cb1d91514"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/interpreting-failures.md",
+          "sha": "10aeac48d239da352206b8c49f72ee776e5ca5be"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/libraries.md",
+          "sha": "6b9964a46c014f5ecee78cd356fb0bdc4cbcd830"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/refactoring.md",
+          "sha": "d4be7fb1fd4f00e53fde109254dd6dc937248011"
+        },
+        {
+          "path": ".agents/skills/property-based-testing/references/reviewing.md",
+          "sha": "a2ca783a7dabaece9e383f0ace972bb4fe2f7881"
+        }
+      ]
     }
   ]
 }
