@@ -4,7 +4,7 @@ import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 import {LabelMotion} from './label-motion.js';
 
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
-export function visibleNode(node,scale) { return node.kind!=='person'||node.radius*scale>=0.65; }
+export function visibleNode(node,scale) { return node.radius>6||node.radius*scale>=0.65; }
 const opacity=n=>n.opacity??1;
 const bucket=n=>Math.ceil(opacity(n)*8);
 function intersects(a,b) { return a.minX<=b.maxX&&a.maxX>=b.minX&&a.minY<=b.maxY&&a.maxY>=b.minY; }
@@ -104,7 +104,7 @@ export class CanvasRenderer {
         const left=camera.worldToScreen(0,0).x,right=camera.worldToScreen(570,0).x;
         c.strokeStyle=theme.row;c.lineWidth=1;c.beginPath();c.moveTo(left,p.y+18*scale);c.lineTo(right,p.y+18*scale);c.stroke();
         c.textBaseline='middle';c.textAlign='left';c.font=theme.font;c.fillStyle=theme.muted;
-        if(table>0.85&&scale>=0.35)c.fillText(n.organizationType??n.kind,camera.worldToScreen(465,0).x,p.y,100);
+        if(table>0.85&&scale>=0.35)c.fillText(n.root?'Root':n.childCount+' children',camera.worldToScreen(465,0).x,p.y,100);
         c.globalAlpha=opacity(n);c.textBaseline='top';
       }
       if (table>0.5&&p.y>=-20&&p.y<=this.#height+20&&(scale>=0.35||n.id===selectedId)) {
