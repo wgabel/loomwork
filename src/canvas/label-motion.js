@@ -6,10 +6,10 @@ export const DETAIL_REVEAL_MS=120;
 const exitRatio=.875;
 
 export function semanticLevel(radius,identityThreshold,previous=0){
-  const meets=(threshold,level)=>radius>=(previous>=level?threshold*exitRatio:threshold);
+  const meets=(threshold,level,exit=threshold*exitRatio)=>radius>=(previous>=level?exit:threshold);
   if(!meets(identityThreshold,1))return 0;
   if(!meets(16,2))return 1;
-  return meets(28,3)?3:2;
+  return meets(28,3,25)?3:2;
 }
 
 export class LabelMotion {
