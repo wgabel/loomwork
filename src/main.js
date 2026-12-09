@@ -60,7 +60,7 @@ const folder=new FolderTable(byId('folder-table'),{
   select,toggle,deselect:deselectStructure,openEditor:()=>{if(session.workspace.selectedId!==null)contextAction('more',session.workspace.selectedId);},
   densityChanged:()=>{if(session.workspace&&view()==='folder')rebuild({refit:false});}
 });
-let activeProjection=view(),lastSpatial='radial',clusterPacking=null,contextFocus=false;
+let activeProjection=view(),lastSpatial='radial',contextFocus=false;
 const spatialPoses=new Map();
 const pose=()=>({center:camera.screenToWorld(width/2,height/2),scale:camera.scale});
 function restorePose(target,saved){
@@ -70,8 +70,7 @@ const spatial=()=>isSpatialProjection(view());
 const placementView=()=>spatial()?view():lastSpatial;
 const layoutPrefs=()=>session.workspace.layoutFor(placementView());
 function makeScene(){
-  const scene=project(session.workspace,view(),{rowHeight:folder.rowHeight,previousCluster:clusterPacking});
-  if(view()==='cluster')clusterPacking=scene.packing;
+  const scene=project(session.workspace,view(),{rowHeight:folder.rowHeight});
   return scene;
 }
 function setFolderMode(enabled){
@@ -251,9 +250,9 @@ function persistLayout(){
 function layoutAction(action,id,dx=0,dy=0,single=false){
   if(!session.workspace)return;
   cancelLayoutDrag();
-  if(action==='reset-all'){layoutPrefs().clear();if(placementView()==='cluster')clusterPacking=null;}
-  else if(action==='reset-branch'){layoutPrefs().resetBranch(session.workspace.organization,id);if(placementView()==='cluster')clusterPacking=null;}
-  else if(action==='unpin'){layoutPrefs().remove(id);if(placementView()==='cluster')clusterPacking=null;}
+  if(action==='reset-all'){layoutPrefs().clear();}
+  else if(action==='reset-branch'){layoutPrefs().resetBranch(session.workspace.organization,id);}
+  else if(action==='unpin'){layoutPrefs().remove(id);}
   else{
     if(!layoutEnabled(id))return;
     if(action==='pin')layoutPrefs().set(placementFor(viewport.scene,session.workspace.organization,viewport.scene.byId.get(id)));
@@ -327,6 +326,9 @@ function updatePanels(targetScene=viewport.scene) {
   const node=org.get(session.workspace.selectedId);
   byId('scope').textContent=org.rootIds.length>1?'Workspace overview':org.get(org.rootId).name;
   byId('relationship-legend').hidden=view()==='folder'||!org.relationships.length;
+  const conflict=byId('layout-conflict'),conflicts=targetScene.layoutConflicts??[];
+  conflict.hidden=!conflicts.length;
+  conflict.textContent=conflicts.length?'Pinned branches overlap. Unpin or reset their layout.':'';
   const companies=org.rootIds.map(id=>button(org.get(id).name,()=>{if(viewport.scene.byId.has(id))select(id);else focus(id);},'nav-item'));
   byId('companies').replaceChildren(...companies);
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
@@ -350,7 +352,7 @@ function updateSearch() {
 }
 function loadDemo(){
   renderer.resetLabels();hoveredId=null;
-  folder.reset();spatialPoses.clear();clusterPacking=null;activeProjection=view();lastSpatial=spatial()?view():'radial';contextFocus=false;
+  folder.reset();spatialPoses.clear();activeProjection=view();lastSpatial=spatial()?view():'radial';contextFocus=false;
   cancelLayoutDrag();
   const mode=byId('dataset').value;
   contextSelected=false;contextToolbar.hide();layerPortals.hide();panels.close('inspector');inspector.reset();
