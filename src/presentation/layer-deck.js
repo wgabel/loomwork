@@ -9,8 +9,8 @@ export function layerPosition(layer,active){
 /** Three stable surfaces. Navigation never alters a camera or a domain entity. */
 export class LayerDeck {
   #active='companies';
-  constructor(root,onChange,canChange=()=>true){
-    this.root=root;this.onChange=onChange;this.canChange=canChange;
+  constructor(root,onChange,canChange=()=>true,beforeChange=()=>{}){
+    this.root=root;this.onChange=onChange;this.canChange=canChange;this.beforeChange=beforeChange;
     this.buttons=[...root.querySelectorAll('[data-layer-target]')];
     this.surfaces=[...root.querySelectorAll('[data-surface]')];
     this.landmarks=[...root.querySelectorAll('[data-landmark]')];
@@ -26,6 +26,7 @@ export class LayerDeck {
   go(layer){
     if(!layers.includes(layer)||layer===this.#active||!this.canChange(layer))return false;
     const previous=this.#active;
+    this.beforeChange(layer,previous);
     this.#active=layer;this.sync();this.onChange(layer,previous);return true;
   }
   sync(){

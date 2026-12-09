@@ -297,3 +297,29 @@ canvas.dragging { cursor:grabbing; }
   .folder-disclosure {width:16px;flex-basis:16px;position:relative;}
   .folder-disclosure::before {content:"";position:absolute;inset:0 -6px;}
 }
+
+.inspector-field textarea {min-width:0;width:100%;font:inherit;color:var(--text-primary);background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:6px;padding:8px;resize:vertical;}
+.history-references {display:grid;gap:6px;min-width:0;}
+.history-reference {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
+.history-reference span {overflow-wrap:anywhere;}
+
+.history-context {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.history-context button {pointer-events:auto;}
+
+/* Single cross-layer identity overlay; uses the existing landmark and scope band. */
+.atlas-context-anchor {position:absolute;z-index:3;left:8px;top:calc(var(--anchor-offset,0px) + 6px);display:flex;align-items:center;gap:8px;max-width:min(230px,calc(100% - 64px));min-height:44px;padding:4px 10px 4px 6px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-panel);color:var(--text-primary);transform-origin:20px 50%;text-align:left;overflow:visible;}
+.atlas-context-anchor[hidden]{display:none;}
+.anchor-marker {width:23px;height:23px;flex:0 0 23px;border-radius:50%;background:var(--anchor-color);border:2px solid var(--anchor-color);}
+.atlas-context-anchor[data-entity-type=project] .anchor-marker {background:color-mix(in srgb,var(--anchor-color) 22%,transparent);}
+.atlas-context-anchor[data-entity-type=ticket] .anchor-marker {border-radius:2px;}
+.atlas-context-anchor[data-entity-type=ticket][data-status=todo] .anchor-marker {background:transparent;}
+.anchor-name {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;}
+.atlas-stage[data-anchor-visible=true] .atlas-surface[data-position=active] .atlas-context-label {left:8px;top:56px;}
+.atlas-stage[data-anchor-visible=true] .atlas-surface[data-position=active] #project-scope {position:absolute;}
+@media(max-width:600px){.atlas-context-anchor{max-width:calc(100% - 64px);}}
+
+/* Context actions must retain their 44px targets even when new links are
+ * present. Wrap only the extended floating toolbar on narrow screens. */
+@media(max-width:600px){
+  .context-toolbar[data-extended=true][data-docked=false]{display:grid;grid-template-columns:repeat(3,minmax(44px,max-content));}
+}

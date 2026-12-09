@@ -1,5 +1,5 @@
 import {pinMarkerBounds,drawPinMarker} from './pin-marker.js';
-import {labelCandidates,labelObstacles} from './labels.js';
+import {labelCandidates,labelObstacles,contextMarkerBounds} from './labels.js';
 import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 import {LabelMotion} from './label-motion.js';
 import {resizeCanvasBackingStore} from './viewport-runtime.js';
@@ -91,6 +91,12 @@ export class CanvasRenderer {
       if(pin){
         drawPinMarker(c,pin,theme.muted);
         if(n.id===selectedId)include(pin);
+      }
+      if(table<.5)for(const mark of contextMarkerBounds(n,p,r)){
+        c.strokeStyle=mark.kind==='projects'?'#64d8b0':'#f3c879';c.lineWidth=1.5;
+        if(mark.kind==='projects')c.strokeRect(mark.left,mark.top,8,8);
+        else{c.beginPath();c.arc(mark.left+4,mark.top+4,4,0,Math.PI*2);c.stroke();}
+        if(n.id===selectedId)include(mark);
       }
       if(n.secondaryRoot&&table<.5){
         c.strokeStyle='#e5b763';c.lineWidth=1.5;c.setLineDash([3,3]);

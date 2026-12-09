@@ -2,6 +2,7 @@ import {buildScene} from './layout.js';
 import {applyManualLayout} from './manual-layout.js';
 import {organizationColors} from '../presentation/entity-colors.js';
 import {projectRelationships} from './relationships.js';
+import {nodeContextCounts} from '../application/atlas-query.js';
 
 /** A projection maps shared entity IDs to geometry. No domain mutation. */
 export function folderProjection(workspace,{rowHeight=36}={}) {
@@ -26,6 +27,8 @@ export function project(workspace,view,options={}) {
   if(view==='radial')applyManualLayout(scene,workspace);
   const org=workspace.organization;
   for(const node of scene.nodes){
+    const related=nodeContextCounts(org,node.id);
+    if(related.projects||related.history)node.contextCounts=related;
     const count=org.work.openCount(node.id);if(count)node.openWork=count;
     const parent=org.get(org.get(node.id)?.parentId);if(parent)node.parentName=parent.name;
   }

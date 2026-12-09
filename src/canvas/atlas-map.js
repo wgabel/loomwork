@@ -5,6 +5,7 @@ import {focusCamera} from './atlas-focus.js';
 import {ViewportRuntime,resizeCanvasBackingStore} from './viewport-runtime.js';
 import {bindViewportControls} from '../presentation/viewport-controls.js';
 import {LabelMotion} from './label-motion.js';
+import {projectMarkerRadius} from './labels.js';
 import {readCanvasExclusions,observeViewport} from '../presentation/dom.js';
 
 /** Reuses the camera, pointer adapter and spatial index, with a different projection/drawing adapter. */
@@ -15,13 +16,14 @@ export class AtlasMap {
     this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.surface=canvas.closest('.atlas-surface');
-    this.exclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark]'),...this.surface.querySelectorAll('.canvas-controls, .atlas-context-label')];
+    this.exclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark]'),...this.surface.querySelectorAll('.canvas-controls, .atlas-context-label'),document.getElementById('atlas-context-anchor')];
     bindViewportControls(this.surface.querySelector('.canvas-controls'),{fit:()=>this.fit(),zoom:factor=>this.zoom(factor)});
     bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active,pick:(point,options)=>this.pick(point,options)?.id??null,focus:id=>this.select(id,{center:true})});
     observeViewport({canvas,surface:this.surface,panels:[...document.querySelectorAll('#navigation-panel, #inspector-panel')],
       reducedMotion:this.reducedMotion,resize:()=>this.resize(),invalidate:()=>this.invalidate(),
       onPositionChange:()=>{if(!this.active)this.labelMotion.reset();},shouldInvalidatePanels:()=>this.active});
   }
+  anchorPoint(id){const node=this.scene?.byId.get(id);return node?{...this.camera.worldToScreen(node.x,node.y),radius:projectMarkerRadius(node,this.camera.scale)}:null;}
   get scene(){return this.viewport.scene;}
   get index(){return this.viewport.index;}
   get active(){return this.surface.dataset.position==='active';}
