@@ -14,8 +14,8 @@ const statusNames={'todo':'To do','in-progress':'In progress','done':'Done'};
 
 /** Composition adapter for the atlas prototype. No new mutations or synthetic persisted data. */
 export class AtlasController {
-  constructor({root,getWorkspace,openInspector,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState}){
-    this.onLayerChange=onLayerChange;this.getWorkspace=getWorkspace;this.openInspector=openInspector;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
+  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState}){
+    this.onLayerChange=onLayerChange;this.getWorkspace=getWorkspace;this.onSelection=onSelection;this.canChangeLayer=canChangeLayer;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
     this.breadcrumbs=new Breadcrumbs(byId('breadcrumbs'));this.detailKey=null;this.colorDraft=null;this.pending=false;
     this.sample=createPartnerDemo();this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;
     this.projectOrg=null;this.sampleProjects=false;this.projectContext=null;
@@ -24,7 +24,7 @@ export class AtlasController {
       projects:new AtlasMap(byId('project-canvas'),byId('project-zoom'),'projects',theme,node=>this.selected('projects',node),id=>id===this.maps.projects.selectedId||this.canLeave()),
       notes:new AtlasMap(byId('history-canvas'),byId('history-zoom'),'notes',theme,node=>this.selected('notes',node))
     };
-    this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous),()=>this.canLeave());
+    this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous),()=>this.canLeave()&&this.canChangeLayer());
     for(const b of this.deck.buttons)b.setAttribute('aria-label',layerNames[b.dataset.layerTarget]);
     for(const b of root.querySelectorAll('[data-map]'))b.addEventListener('click',()=>{
       const map=this.maps[b.dataset.map],action=b.dataset.action;if(action==='fit')map.fit();else map.zoom(action==='in'?1.3:1/1.3);
@@ -83,7 +83,7 @@ export class AtlasController {
       this.projectContext=node.kind==='project'?node.id:node.record.projectId;
     }
     if(this.deck.active!==layer)return;
-    this.renderDetails();this.updateLandmarks();this.openInspector();
+    this.renderDetails();this.updateLandmarks();this.onSelection();
   }
   updateLandmarks(){
     const org=this.getWorkspace()?.organization;if(!org)return;

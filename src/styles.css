@@ -66,7 +66,7 @@ h1,h2,h3,p { margin:0; }
 .nav-item.current { background:var(--surface-control);color:var(--accent-selection);font-weight:600; }
 .workspace-status { margin-top:auto;padding-top:12px;display:flex;gap:8px;align-items:baseline;border-top:1px solid var(--border-subtle); }
 .status-dot { width:7px;height:7px;flex:none;background:var(--text-secondary);border-radius:50%; }
-.canvas-shell { position:relative;flex:1;min-width:0;overflow:hidden;background:var(--surface-canvas); }
+.canvas-shell { position:relative;flex:1;min-width:0;min-height:0;overflow:hidden;background:var(--surface-canvas); }
 canvas { display:block;width:100%;height:100%;touch-action:none;cursor:grab; }
 canvas.dragging { cursor:grabbing; }
 .canvas-heading,.canvas-controls,.branch-controls,.canvas-hint { position:absolute;background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:var(--radius-popover); }
@@ -98,7 +98,10 @@ canvas.dragging { cursor:grabbing; }
 @media(max-width:1150px) { .brand-context,.canvas-hint { display:none; } .branch-controls { top:76px;right:12px; } .sidebar { flex-basis:224px;width:224px; } .inspector-panel { flex-basis:300px;width:300px; } }
 @media(max-width:900px) {
   .sidebar,.inspector-panel { position:absolute;top:0;bottom:0;z-index:3;box-shadow:0 8px 24px #0006;width:min(320px,100%); }
-  .sidebar { left:0; }.inspector-panel { right:0; }
+  .sidebar { left:0; }
+  /* The explicitly opened editor shares space with the map; only search
+     remains an overlay. Camera resize preserves the existing world center. */
+  .inspector-panel { position:relative;inset:auto;flex:0 0 min(320px,45%);width:min(320px,45%);box-shadow:none; }
   .branch-controls { top:12px; }
 }
 @media(max-width:600px) {
@@ -111,7 +114,8 @@ canvas.dragging { cursor:grabbing; }
   .branch-controls { top:78px;right:8px; }
   .canvas-controls { bottom:8px;right:8px; }
   .sidebar { width:100%; }
-  .inspector-panel { top:auto;bottom:0;width:100%;max-height:min(76%,620px);border-left:0;border-top:1px solid var(--border-control);border-radius:14px 14px 0 0; }
+  .workspace { flex-direction:column; }
+  .inspector-panel { flex:0 1 auto;width:100%;min-height:0;max-height:min(55%,620px);border-left:0;border-top:1px solid var(--border-control);border-radius:14px 14px 0 0; }
   .search-wrap input,.inspector-field input,.inspector-field select { font-size:16px; }
   .mark svg { width:22px;height:22px; }
 }
