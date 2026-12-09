@@ -11,7 +11,7 @@ import {validateEntityColor} from './entity-color.js';
  */
 export class Organization {
   #nodes=new Map();#children=new Map();#rootId;#rootIds=[];#relationships=[];#work;
-  #depths=new Map();#roots=new Map();
+  #depths=new Map();#roots=new Map();#intervals=new Map();
   constructor(records,relationships=[],work={}){
     for(const record of records){
       if(typeof record.id!=='string'||!record.id.trim()||typeof record.name!=='string'||!record.name.trim()||
@@ -32,17 +32,27 @@ export class Organization {
     }
     if(!this.#rootIds.length)throw new Error('Missing root');
     this.#rootId=this.#rootIds[0];this.#rootIds=Object.freeze(this.#rootIds);
-    // Linear traversal proves every parent chain reaches a root. Cache depth
-    // and root membership so arbitrary nesting never requires repeated walks.
-    const queue=[...this.#rootIds];
-    for(const root of queue){this.#depths.set(root,0);this.#roots.set(root,root);}
-    for(let i=0;i<queue.length;i++){
-      const id=queue[i];
-      for(const child of this.#children.get(id)){
-        this.#depths.set(child,this.#depths.get(id)+1);this.#roots.set(child,this.#roots.get(id));queue.push(child);
+    // Iterative depth-first traversal validates root reachability and indexes
+    // each subtree as a half-open interval in traversal order. The indexes
+    // are private: input, sibling and root order remain unchanged.
+    let visited=0;
+    for(const root of this.#rootIds){
+      this.#depths.set(root,0);this.#roots.set(root,root);
+      const stack=[{id:root,exit:false}];
+      while(stack.length){
+        const {id,exit}=stack.pop();
+        if(exit){this.#intervals.get(id).end=visited;continue;}
+        this.#intervals.set(id,{start:visited++,end:0});
+        stack.push({id,exit:true});
+        const children=this.#children.get(id);
+        for(let i=children.length-1;i>=0;i--){
+          const child=children[i];
+          this.#depths.set(child,this.#depths.get(id)+1);this.#roots.set(child,root);
+          stack.push({id:child,exit:false});
+        }
       }
     }
-    if(queue.length!==this.#nodes.size)throw new Error('Hierarchy cycle: parent chain does not reach a root');
+    if(visited!==this.#nodes.size)throw new Error('Hierarchy cycle: parent chain does not reach a root');
     for(const children of this.#children.values())Object.freeze(children);
     const ids=new Set(),pairs=new Set();
     for(const link of relationships){
@@ -74,7 +84,8 @@ export class Organization {
    * intact; moving into one's own subtree would introduce a cycle. */
   canMoveTo(id,parentId){
     const node=this.get(id),parent=this.get(parentId);
-    return Boolean(node&&node.parentId!==null&&parent&&this.rootOf(id)===this.rootOf(parentId)&&
-      !this.pathTo(parentId).some(n=>n.id===id));
+    if(!node||node.parentId===null||!parent||this.rootOf(id)!==this.rootOf(parentId))return false;
+    const source=this.#intervals.get(id),candidate=this.#intervals.get(parentId);
+    return candidate.start<source.start||candidate.start>=source.end;
   }
 }
