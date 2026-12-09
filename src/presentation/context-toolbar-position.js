@@ -33,3 +33,24 @@ export function placeContextToolbar(anchor,size,viewport,reserved=[],preferred=[
   }
   return fallback;
 }
+
+/** Fixed side is a property of the viewport, not local graph density.
+ * Allow clipping at the edge during camera motion, rather than flip sides. */
+export function fixedContextToolbar(anchor,size,viewport){
+  const gap=8,w=viewport.right-viewport.left,h=viewport.bottom-viewport.top;
+  if(!anchor||!size.width||!size.height||w<16||h<16)return null;
+  const side=w>=600?'right':'bottom';
+  const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
+  return {side,left:side==='right'?anchor.right+gap:clamp((anchor.left+anchor.right-size.width)/2,viewport.left+gap,viewport.right-gap-size.width),
+    top:side==='bottom'?anchor.bottom+gap:clamp((anchor.top+anchor.bottom-size.height)/2,viewport.top+gap,viewport.bottom-gap-size.height)};
+}
+/** Translate a target camera only; caller owns timing and reserves chrome. */
+export function accommodateContextCamera(camera,node,viewport,size,extent,{focus=false}={}){
+  const {left,top,right,bottom}=viewport,w=right-left,h=bottom-top,gap=8;
+  const side=w>=600?'right':'bottom';
+  const x=node.x*camera.scale+camera.x,y=node.y*camera.scale+camera.y;
+  const minX=left+gap+extent.halfWidth,maxX=right-gap-extent.halfWidth-(side==='right'?size.width+gap:0);
+  const minY=top+gap+extent.halfHeight,maxY=bottom-gap-extent.halfHeight-(side==='bottom'?size.height+gap:0);
+  const choose=(v,min,max)=>max<min?(min+max)/2:focus?(min+max)/2:Math.max(min,Math.min(max,v));
+  return {x:camera.x+choose(x,minX,maxX)-x,y:camera.y+choose(y,minY,maxY)-y,scale:camera.scale};
+}
