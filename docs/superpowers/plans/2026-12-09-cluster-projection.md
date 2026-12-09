@@ -10,4 +10,5 @@
 - [x] RED: add projection tests for geometry, deterministic cold layout, asymmetric expansion, pins, deep/high-fanout and separate persisted preferences.
 - [x] GREEN: share scene marker creation; add bounded subtree packing and register Cluster.
 - [x] Integrate camera memory and active view layout preferences; add native option; share focus, drag and transitions.
-- [ ] Extend Node benchmarks and browser smoke/regression tests; verify final CI and note unmeasured mobile/visual evidence.
+- [x] Extend Node benchmarks and browser smoke/regression tests.
+- [ ] Verify final CI and note unmeasured mobile/visual evidence.

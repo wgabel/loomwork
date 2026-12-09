@@ -373,3 +373,7 @@ Keep Structure containment, project ownership/participation and history referenc
 
 ### Contextual atlas implementation — PR #46
 Real Projects and History use Direct/Branch/All filtering. Entering History directly from Structure uses that node, not an old project selection. Entering from a selected project/ticket uses its identity; new entries suggest that reference, and support additional explicit references. The writable workspace has no fictional fallback. Read-only synthetic demos keep separately marked examples. A single screen-space anchor borrows the selected node's actual marker position and animates to the upper-left context dock under the existing landmarks; the return path restores the earlier camera without refocusing the same entity. Structure displays related project/history presence shapes and semantic counts, and the selected node's shared toolbar opens the corresponding contextual layer. Counts match default scope and deduplicate references; folder rows expose the same counts. No new containment or duplicate records.
+
+
+### Cluster layout
+User approved hybrid hierarchical packing as an alternative to Radial. Add Cluster alongside Radial and Folder, favor compact siblings and separated branches, preserve unaffected positions when space permits, reuse shared renderer, manual placement, camera, label and motion contracts. Cluster and Radial use independent local placement preferences. Default remains Radial. Details: [Cluster projection](design/CLUSTER_PROJECTION.md).
