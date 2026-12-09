@@ -10,8 +10,8 @@ test('editable department exposes discovered creation and navigation actions',()
 test('read-only organization exposes only navigation and details',()=>{
   assert.deepEqual(contextActions(department,false),['focus','more']);
 });
-test('person has no invented child creation or subtree focus action',()=>{
-  assert.deepEqual(contextActions(model('person'),true),['edit','more']);
+test('all nodes may expose the same actions, including legacy leaf kinds',()=>{
+  assert.deepEqual(contextActions(model('person',[{type:'add',kind:'node',parentId:'selected'}]),true),['edit','add','focus','more']);
 });
 test('external creation capability is supplied by the query',()=>{
   assert.deepEqual(contextActions(model('company',[],true),true),['edit','add','focus','more']);
