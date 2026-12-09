@@ -2,6 +2,7 @@ import {pinMarkerBounds,drawPinMarker} from './pin-marker.js';
 import {labelCandidates,labelObstacles} from './labels.js';
 import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 import {LabelMotion} from './label-motion.js';
+import {resizeCanvasBackingStore} from './viewport-runtime.js';
 
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
 export function visibleNode(node,scale) { return node.radius>6||node.radius*scale>=0.65; }
@@ -20,9 +21,8 @@ export class CanvasRenderer {
     if (!this.#ctx) throw new Error('Canvas2D unavailable');
   }
   resize(width,height,dpr=1) {
-    this.#width=Math.max(1,width); this.#height=Math.max(1,height); this.#dpr=Math.max(1,Math.min(2,dpr));
-    this.#canvas.width=Math.max(1,Math.round(this.#width*this.#dpr));
-    this.#canvas.height=Math.max(1,Math.round(this.#height*this.#dpr));
+    const size=resizeCanvasBackingStore(this.#canvas,width,height,dpr);
+    this.#width=size.width;this.#height=size.height;this.#dpr=size.dpr;
   }
   draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null,now=performance.now(),reducedMotion=false}={}) {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
