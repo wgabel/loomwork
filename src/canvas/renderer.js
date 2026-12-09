@@ -92,7 +92,7 @@ export class CanvasRenderer {
         drawPinMarker(c,pin,theme.muted);
         if(n.id===selectedId)include(pin);
       }
-      if(n.organizationType&&n.organizationType!=='internal'&&table<.5){
+      if(n.secondaryRoot&&table<.5){
         c.strokeStyle='#e5b763';c.lineWidth=1.5;c.setLineDash([3,3]);
         c.beginPath();c.arc(p.x,p.y,r+3,0,Math.PI*2);c.stroke();c.setLineDash([]);
       }
