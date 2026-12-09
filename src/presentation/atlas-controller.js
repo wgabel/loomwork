@@ -207,7 +207,7 @@ export class AtlasController {
     const layer=kind==='history'?'notes':'projects',map=this.maps[layer];
     if(!this.getEditState().writable||this.deck.active!==layer||!this.canLeave())return;
     if(kind==='task'&&!this.getWorkspace().organization.work.project(projectId))return;
-    this.creation={kind,projectId,returnId:map.selectedId};map.selectedId=null;map.invalidate();this.detailKey=null;
+    this.creation={kind,projectId,returnId:this.creation?.returnId??map.selectedId};map.selectedId=null;map.invalidate();this.detailKey=null;
     this.renderDetails();this.updateLandmarks();this.syncToolbar();this.openInspector?.();
     byId('atlas-details').querySelector('input:not([type=search])')?.focus();
   }
@@ -219,7 +219,7 @@ export class AtlasController {
     const map=this.maps[this.deck.active],id=this.creation.returnId;
     this.creation=null;this.detailKey=null;this.editorSession.clearView();
     if(id&&map.scene?.byId.has(id))map.select(id,{center:false});
-    else {this.renderDetails();this.updateLandmarks();this.syncToolbar();}
+    else {if(this.deck.active==='projects')this.projectContext=null;this.renderDetails();this.updateLandmarks();this.syncToolbar();}
   }
   creationSaved(layer,id){
     if(this.deck.active!==layer)return;

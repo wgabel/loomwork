@@ -6,7 +6,7 @@ const select=(name,choices)=>{const el=element('select');el.name=name;el.require
 function nodeChoice(name,label,find,id,writable,updateDirty){
   const searcher=(query,include)=>find(query,include).map(n=>({id:n.id,name:n.title}));
   const {search,select}=searchableNodeSelect({name,choices:searcher('',id),selected:id,find:searcher,writable,onSearch:updateDirty});
-  search.setAttribute('aria-label','Find '+label.toLowerCase());select.required=true;
+  search.name=name+'-search';search.setAttribute('aria-label','Find '+label.toLowerCase());select.required=true;
   return {controls:[search,select],fields:[search,field(label,select)],value:()=>select.value};
 }
 /** A bounded, explicit participant list; ownership and task assignment remain
