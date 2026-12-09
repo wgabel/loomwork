@@ -11,6 +11,7 @@ export const workspaceTables=Object.freeze(Object.keys(tableFields));
 const ordered=rows=>[...rows].sort((a,b)=>a.position-b.position);
 const withColor=(row,color)=>color==null?row:{...row,color};
 
+/** @param {import('../application/workspace-state.js').WorkspaceSnapshot} snapshot */
 export function workspaceRows(snapshot){
   return {
     nodes:snapshot.records.map((n,position)=>({id:n.id,name:n.name,parentId:n.parentId,color:n.color??null,position})),
@@ -20,6 +21,10 @@ export function workspaceRows(snapshot){
     dependencies:snapshot.work.items.flatMap(w=>w.dependsOn.map((dependencyId,position)=>({id:JSON.stringify([w.id,dependencyId]),itemId:w.id,dependencyId,position})))
   };
 }
+/**
+ * @param {number} revision
+ * @returns {import('../application/workspace-state.js').WorkspaceSnapshot}
+ */
 export function workspaceSnapshot(revision,rows){
   const deps=new Map();
   for(const d of ordered(rows.dependencies)){

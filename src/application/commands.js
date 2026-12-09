@@ -1,10 +1,24 @@
 import {Organization} from '../domain/organization.js';
 import {applyWorkCommand,workCommandTypes} from './work-commands.js';
 
+/**
+ * @typedef {(
+ *   {type:'add',id:string,name:string,parentId:string|null} |
+ *   {type:'rename',id:string,name:string} |
+ *   {type:'move',id:string,parentId:string} |
+ *   {type:'set-color',id:string,color:string|null} |
+ *   {type:'link',id:string,externalId:string,internalId:string} |
+ *   {type:'unlink',id:string}
+ * )} StructureCommand
+ * @typedef {StructureCommand|import('./work-commands.js').WorkCommand} Command
+ */
+
 /** The application command boundary. No UI, HTTP, filesystem or Node dependencies.
  * Commands are data; adapters may supply identity, authorization and persistence.
  * @param {Organization} organization
- * @param {{type:string,id:string,name?:string,parentId?:string|null}} command
+ * The type describes valid input; runtime validation remains authoritative.
+ * @param {Command} command
+ * @returns {Organization}
  */
 export function applyCommand(organization,command) {
   if(!command || typeof command.id!=='string' || !command.id.trim()) throw new Error('Command requires a stable entity ID');
