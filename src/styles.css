@@ -305,3 +305,15 @@ canvas.dragging { cursor:grabbing; }
 
 .history-context {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .history-context button {pointer-events:auto;}
+
+/* Single cross-layer identity overlay; uses the existing landmark and scope band. */
+.atlas-context-anchor {position:absolute;z-index:3;left:8px;top:calc(var(--anchor-offset,0px) + 6px);display:flex;align-items:center;gap:8px;max-width:min(230px,calc(100% - 64px));min-height:44px;padding:4px 10px 4px 6px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-panel);color:var(--text-primary);transform-origin:20px 50%;text-align:left;overflow:visible;}
+.atlas-context-anchor[hidden]{display:none;}
+.anchor-marker {width:23px;height:23px;flex:0 0 23px;border-radius:50%;background:var(--anchor-color);border:2px solid var(--anchor-color);}
+.atlas-context-anchor[data-entity-type=project] .anchor-marker {background:color-mix(in srgb,var(--anchor-color) 22%,transparent);}
+.atlas-context-anchor[data-entity-type=ticket] .anchor-marker {border-radius:2px;}
+.atlas-context-anchor[data-entity-type=ticket][data-status=todo] .anchor-marker {background:transparent;}
+.anchor-name {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;}
+.atlas-stage[data-anchor-visible=true] .atlas-surface[data-position=active] .atlas-context-label {left:8px;top:56px;}
+.atlas-stage[data-anchor-visible=true] .atlas-surface[data-position=active] #project-scope {position:absolute;}
+@media(max-width:600px){.atlas-context-anchor{max-width:calc(100% - 64px);}}

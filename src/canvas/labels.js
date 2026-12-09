@@ -23,7 +23,9 @@ function semanticDetails(node,level,showWork){
   const count=Number.isInteger(node.childCount)?node.childCount:null;
   const context=count===null?'':count+' '+(count===1?'child':'children');
   const deep=level>=3?[node.parentName,showWork&&node.openWork?`${node.openWork} open`:null].filter(Boolean).join(' · '):'';
-  return [context,deep].filter(Boolean);
+  const related=node.contextCounts;
+  const links=related?[related.projects?related.projects+' project'+(related.projects===1?'':'s'):null,related.history?related.history+' history':null].filter(Boolean).join(' · '):'';
+  return [context,links,deep].filter(Boolean);
 }
 
 // Include the actually drawn selection/external outline, with a small safety margin.

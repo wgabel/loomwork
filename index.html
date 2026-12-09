@@ -39,7 +39,7 @@
     </aside>
     <section id="atlas-stage" class="canvas-shell atlas-stage" aria-label="Workspace atlas" data-layer="companies">
       <section class="atlas-surface" data-surface="companies" data-position="active" aria-label="Structure map">
-      <canvas id="canvas" tabindex="0" aria-label="Structure canvas. Drag empty space to pan, drag a node to move its branch, Shift-drag to move one node, touch and hold to move a branch, wheel or pinch to zoom, click to focus, double click to isolate its hierarchy. Use search and selection controls for keyboard navigation."></canvas>
+      <canvas id="canvas" tabindex="0" aria-label="Structure canvas. Drag empty space to pan, drag a node to move its branch, Shift-drag to move one node, touch and hold to move a branch, wheel or pinch to zoom, click to focus, double click to reveal its hierarchy in context. Use search and selection controls for keyboard navigation."></canvas>
       <section id="folder-table" class="folder-table" hidden aria-label="Structure table">
         <div id="folder-grid" class="folder-grid" role="treegrid" aria-label="Node hierarchy" aria-colcount="3" tabindex="0">
           <div class="folder-header" role="row"><span role="columnheader">Node</span><span class="folder-kind" role="columnheader">Position</span><span class="folder-context" role="columnheader">Context</span></div>
@@ -67,6 +67,7 @@
         <button data-landmark="companies" hidden><span class="landmark-symbol companies-symbol" aria-hidden="true">●</span><strong>Structure</strong><span id="company-landmark" class="landmark-context"></span><span aria-hidden="true">⌃</span></button>
         <button data-landmark="projects" hidden><span class="landmark-symbol projects-symbol" aria-hidden="true">◆</span><strong>Projects</strong><span id="project-landmark" class="landmark-context"></span><span aria-hidden="true">⌃</span></button>
       </div>
+      <button id="atlas-context-anchor" class="atlas-context-anchor" hidden data-motion="idle"><span class="anchor-marker" aria-hidden="true"></span><span class="anchor-name"></span></button>
       <nav class="atlas-rail" aria-label="Workspace layers">
         <button data-layer-target="companies" aria-current="step"><span class="rail-dot companies-symbol" aria-hidden="true"></span><span class="rail-label">Structure</span></button>
         <button data-layer-target="projects"><span class="rail-dot projects-symbol" aria-hidden="true"></span><span class="rail-label">Projects</span></button>

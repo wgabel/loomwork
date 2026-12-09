@@ -10,6 +10,8 @@ export function contextActions(model,writable){
     actions.push('edit');
     if(model.actions.length||model.canAddExternal)actions.push('add');
   }
+  if(model.contextCounts?.projects)actions.push('projects');
+  if(model.contextCounts?.history)actions.push('history');
   actions.push('focus');
   actions.push('more');
   return actions;
@@ -26,6 +28,8 @@ const definitions={
   edit:['Edit','Edit selected entity','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   add:['Add','Add to selected entity','M12 5v14M5 12h14'],
   focus:['Focus','Focus selected hierarchy','M8 4H4v4M16 4h4v4M4 16v4h4M20 16v4h-4'],
+  projects:['Projects','Show related projects','M3 7H9L11 9H21V20H3Z M3 7V4H9L11 6H21V9'],
+  history:['History','Show related history','M12 8V12L15 14 M3 12a9 9 0 1 0 3-7 M3 3V8H8'],
   more:['More','More selected entity actions','M5 12h.01M12 12h.01M19 12h.01']
 };
 const ns='http://www.w3.org/2000/svg';

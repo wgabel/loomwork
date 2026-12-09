@@ -99,6 +99,7 @@ function contextAction(action,id){
   if(byId('atlas-stage').dataset.layer!=='companies'){atlas.contextAction(action,id);return;}
   if(session.workspace?.selectedId!==id)return;
   if(action==='focus'){focus(id);return;}
+  if(action==='projects'||action==='history'){atlas.openNodeContext(id,action==='projects'?'projects':'notes');return;}
   panels.open('inspector',{focus:true});
   const details=byId('details');
   const target=action==='edit'?details.querySelector('input[name="entity-name"]:not(:disabled)'):
@@ -118,11 +119,26 @@ function resolveContextToolbar(anchor,labels,reserved){
   if(reserved.some(r=>r.left<=anchor.left&&r.right>=anchor.right&&r.top<=anchor.top&&r.bottom>=anchor.bottom))return null;
   return contextToolbar.position(anchor,{left:0,top:0,right:width,bottom:height},reserved,labels);
 }
-const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>session.workspace,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{
+const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>session.workspace,structureAnchorPoint,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{
   contextToolbar.mount(companySurface);
   if(session.workspace){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model,isWritable());}
   if(folder.visible&&folder.scene)showFolder();else invalidate();
 },onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:session.revision,writable:isWritable()})});
+/** Return a marker in surface-local coordinates; the anchor adapter converts
+ * to stage geometry before/after layer transforms. */
+function structureAnchorPoint(id){
+  if(folder.visible){
+    const row=[...folder.content.querySelectorAll('.folder-row')].find(row=>row.dataset.entityId===id);
+    const marker=row?.querySelector('.folder-marker');
+    if(!marker)return null;
+    const r=marker.getBoundingClientRect(),s=companySurface.getBoundingClientRect();
+    if(!s.width||!s.height)return null;
+    return {x:(r.left+r.width/2-s.left)*companySurface.clientWidth/s.width,y:(r.top+r.height/2-s.top)*companySurface.clientHeight/s.height,radius:8};
+  }
+  const node=viewport.scene?.byId.get(id);if(!node)return null;
+  const point=camera.worldToScreen(node.x,node.y);
+  return {...point,radius:Math.max(2,node.radius*camera.scale)};
+}
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition.active){transition.cancel();viewport.cancelFrame();}canvas.dataset.transition='idle';}
 function beginManipulation(){contextFocus=false;cameraMotion.cancel();transition.releaseCamera();}
 function contextCamera(scene,id){
