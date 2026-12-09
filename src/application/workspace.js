@@ -6,20 +6,21 @@ export class Workspace {
   #collapsed = new Set();
   #selectedId;
   #searchIndex;
-  constructor(organization,layout=new LayoutPreferences()) {
-    this.layout=layout;layout.prune(organization);
+  constructor(organization,layout=new LayoutPreferences(),clusterLayout=new LayoutPreferences()) {
+    this.layout=layout;this.clusterLayout=clusterLayout;layout.prune(organization);clusterLayout.prune(organization);
     this.#organization = organization;
     this.#selectedId = organization.rootId;
     this.#searchIndex = Array.from(organization.values(), node => ({node, key: node.name.toLowerCase()}));
     this.collapseDeepBranches();
   }
   replaceOrganization(organization) {
-    this.#organization=organization;this.layout.prune(organization);
+    this.#organization=organization;this.layout.prune(organization);this.clusterLayout.prune(organization);
     this.#searchIndex=Array.from(organization.values(),node=>({node,key:node.name.toLowerCase()}));
     for(const id of this.#collapsed) if(!organization.get(id)) this.#collapsed.delete(id);
     if(!organization.get(this.#selectedId)) this.#selectedId=organization.rootId;
   }
   get organization() { return this.#organization; }
+  layoutFor(view){return view==='cluster'?this.clusterLayout:this.layout;}
   get visibleRoots(){return this.#organization.rootIds;}
   overview(){return this.select(this.#organization.rootId);}
   get selectedId() { return this.#selectedId; }
@@ -95,7 +96,7 @@ export class WorkspaceSession {
     }else organization=this.createDemo(mode);
     if(!this.#sync.isCurrent(token))return;
     this.#activeDataset=mode;
-    this.#workspace=new Workspace(organization,this.loadLayout(mode));
+    this.#workspace=new Workspace(organization,this.loadLayout(mode),this.loadLayout(mode,'cluster'));
     onLoaded({mode,error});
   }
   async execute(command,revision,onAccepted){
