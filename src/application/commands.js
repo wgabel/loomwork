@@ -1,10 +1,10 @@
-import {Organization,externalTypes} from '../domain/organization.js';
+import {Organization} from '../domain/organization.js';
 import {applyWorkCommand,workCommandTypes} from './work-commands.js';
 
 /** The application command boundary. No UI, HTTP, filesystem or Node dependencies.
  * Commands are data; adapters may supply identity, authorization and persistence.
  * @param {Organization} organization
- * @param {{type:string,id:string,name?:string,kind?:string,parentId?:string}} command
+ * @param {{type:string,id:string,name?:string,parentId?:string|null}} command
  */
 export function applyCommand(organization,command) {
   if(!command || typeof command.id!=='string' || !command.id.trim()) throw new Error('Command requires a stable entity ID');
@@ -20,12 +20,8 @@ export function applyCommand(organization,command) {
   switch(command.type) {
     case 'add':
       if(current||links.some(l=>l.id===command.id))throw new Error('Cannot add duplicate ID');
-      if(command.parentId===null){
-        // Legacy typed company creation remains accepted for clients.
-        if(command.organizationType!==undefined&&!externalTypes.includes(command.organizationType))throw new Error('Invalid optional relationship type');
-        if(command.kind==='company'&&!command.organizationType)throw new Error('External company requires a type');
-        records.push({id:command.id,kind:command.kind??'node',name:command.name,parentId:null,rootRole:'secondary',...(command.organizationType?{organizationType:command.organizationType}:{})});
-      }else records.push({id:command.id,kind:command.kind??'node',name:command.name,parentId:command.parentId});
+      if('kind' in command||'organizationType' in command||'rootRole' in command)throw new Error('Nodes have no predefined type');
+      records.push({id:command.id,name:command.name,parentId:command.parentId});
       break;
     case 'set-color':
     case 'rename':
