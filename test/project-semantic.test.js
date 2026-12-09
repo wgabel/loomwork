@@ -49,7 +49,7 @@ test('project marker exclusions match the capped rendered geometry and ticket bl
   assert.equal(selected.right-selected.left,110);
 });
 test('shared packing preserves full geometry and yields to reserved controls',()=>{
-  const n=scene.byId.get('demo-work-3'),c=new Camera();c.scale=3;c.center(n.x,n.y,320,500);
+  const n=scene.byId.get('demo-work-3'),c=new Camera();c.scale=3;c.center(n.x,n.y,420,500);
   const reserved=[{left:220,top:0,right:320,bottom:500}];
   const result=packLabels(labelCandidates([n],c,n.id,320,500),320,500,s=>s.length*7,{reserved,obstacles:labelObstacles([n],c,n.id)});
   assert.equal(result.length,1);
