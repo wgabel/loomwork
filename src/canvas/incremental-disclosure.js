@@ -1,4 +1,5 @@
 import {SpatialIndex} from './spatial.js';
+import {childSlotPlan} from './child-slots.js';
 
 const TAU=2*Math.PI,EPS=1e-6;
 const anchor=n=>({x:n.anchorX??n.x,y:n.anchorY??n.y});
@@ -50,22 +51,19 @@ function groupsFor(current,ordered,parents,parent){
  return {groups,fixed};
 }
 function ring(parent,ancestor,templates,targetParent,fixed,gap){
- const axis=ancestor?Math.atan2(parent.y-ancestor.y,parent.x-ancestor.x):0;
- const count=templates.length,slots=count+(ancestor?1:0),maxRadius=Math.max(...templates.map(n=>n.radius));
+ const plan=childSlotPlan({parent,ancestor,children:templates,gap});
  const automatic=[],pinned=[];
- for(let i=0;i<count;i++){
+ for(let i=0;i<templates.length;i++){
   const template=templates[i],n={...template};
   if(n.pinned){
    // A pin is a parent-relative world-axis anchor plus a self-only offset.
    const old=anchor(targetParent),actual=anchor(parent);
    translate(n,actual.x-old.x,actual.y-old.y);pinned.push(n);
   }else{
-   const angle=axis+(ancestor?-Math.PI+(i+1)*TAU/slots:i*TAU/slots);
-   automatic.push({n,u:direction(angle)});
+   automatic.push({n,u:plan.rays[i].direction});
   }
  }
- let distance=Math.max(64,parent.radius+maxRadius+gap);
- if(slots>1&&count>1)distance=Math.max(distance,(2*maxRadius+gap)/(2*Math.sin(Math.PI/slots)));
+ let distance=plan.distance;
  const intervals=[];
  for(const {n,u} of automatic)for(const obstacle of [...fixed,...pinned]){
   const interval=blocked(parent,u,n.radius,obstacle,gap);
