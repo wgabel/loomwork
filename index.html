@@ -53,9 +53,9 @@
       </section>
       <section class="atlas-surface" data-surface="projects" data-position="future" inert aria-label="Project map">
         <canvas id="project-canvas" tabindex="0" aria-label="Project map. Pan or zoom; select a project or ticket. Use navigation panel for accessible selection."></canvas>
-        <p id="project-scope" class="atlas-context-label"></p>
+        <div class="atlas-context-label history-context"><span id="project-scope"></span><button id="project-new" class="quiet" hidden>+ Project</button></div>
         <div class="canvas-controls" aria-label="Project map controls"><button class="icon-button quiet" data-map="projects" data-action="out" aria-label="Zoom out projects">−</button><output id="project-zoom">100%</output><button class="icon-button quiet" data-map="projects" data-action="in" aria-label="Zoom in projects">+</button><button class="icon-button quiet" data-map="projects" data-action="fit" aria-label="Fit projects" title="Fit projects"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
-        <p id="project-empty" class="atlas-empty" hidden>No projects in this context. Select all projects or return to Structure to create one.</p>
+        <p id="project-empty" class="atlas-empty" hidden>No projects in this context.</p>
       </section>
       <section class="atlas-surface" data-surface="notes" data-position="future" inert aria-label="History map">
         <canvas id="history-canvas" tabindex="0" aria-label="Chronological history. Pan or zoom to inspect days and entries."></canvas>

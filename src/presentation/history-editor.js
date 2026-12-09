@@ -10,7 +10,7 @@ export function localHistoryTime(timestamp){
 
 /** One form for capture and editing; reference identity never depends on display
  * name. Only a bounded search result and selected references are mounted. */
-export function historyEditor({organization,entry,initialReferences=[],view,session,onSaved}){
+export function historyEditor({organization,entry,initialReferences=[],view,session,onSaved,onCancel}){
   const original=entry??{title:'',content:'',kind:'note',timestamp:new Date().toISOString(),references:initialReferences};
   const form=element('form',undefined,'inspector-form');
   const title=element('input');title.name='history-title';title.required=true;title.maxLength=200;title.value=original.title;
@@ -24,6 +24,7 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
   for(const value of ['node','project','ticket']){const option=element('option',value==='node'?'Structure':value==='project'?'Project':'Ticket');option.value=value;type.append(option);}
   const options=element('select');options.setAttribute('aria-label','Matching reference');
   const references=original.references.map(ref=>({...ref})),list=element('div',undefined,'history-references');
+  let removals=[];
   const key=ref=>JSON.stringify([ref.type,ref.id]);
   let candidates=[];
   function renderChoices(){
@@ -32,13 +33,16 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
     add.disabled=!candidates.length;
   }
   function renderReferences(){
+    for(const control of removals){const index=view.controls.indexOf(control);if(index>=0)view.controls.splice(index,1);}
+    removals=[];
     list.replaceChildren(...references.map((ref,i)=>{
       const row=element('div',undefined,'history-reference');
       const label=contextReferenceLabel(organization,ref);
       const remove=button('Remove',()=>{if(save.disabled)return;references.splice(i,1);renderReferences();renderChoices();view.updateDirty();},'quiet');
       remove.setAttribute('aria-label','Remove reference '+label);
-      row.append(element('span',label),remove);return row;
+      removals.push(remove);row.append(element('span',label),remove);return row;
     }));
+    view.controls.push(...removals);
     if(!references.length)list.append(element('p','General entry · no references','muted'));
   }
   const add=button('Add reference',()=>{
@@ -59,7 +63,9 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
     const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,content:content.value,references};
     if(await session.run(view,command,dirty))onSaved?.(id);
   });
-  form.append(field('Title',title),field('Date and time',time),field('Type',kind),field('Notes',content),element('h3','References'),list,field('Reference type',type),search,options,add,save);
+  const actions=element('div',undefined,'editor-actions');actions.append(save);
+  if(onCancel){const cancel=button('Cancel',onCancel,'quiet');view.controls.push(cancel);actions.append(cancel);}
+  form.append(field('Title',title),field('Date and time',time),field('Type',kind),field('Notes',content),element('h3','References'),list,field('Reference type',type),search,options,add,actions);
   renderReferences();renderChoices();
   return form;
 }

@@ -17,6 +17,17 @@ export function describeWorkItem(org,item){
     })};
 }
 
+/** Shared bounded node choices. Preserve an eligible current selection. */
+export function findWorkNodes(org,query='',include){
+  const key=query.trim().toLowerCase(),matches=[],choice=n=>({id:n.id,title:entityPathLabel(org,n.id)});
+  const current=org.get(include);if(current)matches.push(choice(current));
+  for(const node of org.values()){
+    if(matches.length>=30)break;
+    if(node.id!==include&&canReceiveWork(node)&&node.name.toLowerCase().includes(key))matches.push(choice(node));
+  }
+  return matches;
+}
+
 /** Contextual work is a query, not a second containment model. */
 export function describeWork(org,id){
   const node=org.get(id),work=org.work;
@@ -29,7 +40,7 @@ export function describeWork(org,id){
     projects:projects.map(p=>({...p,ownerName:label(p.ownerId),...projectProgress(work.inProject(p.id))})),
     projectChoices:work.projects.map(p=>({id:p.id,title:p.title})),
     items:[...items.values()].map(item=>describeWorkItem(org,item)),statuses:workStatuses,
-    findAssignees:(query,include)=>{const matches=[];const key=query.trim().toLowerCase();for(const n of org.values())if(canReceiveWork(n)&&(n.id===include||n.name.toLowerCase().includes(key))){matches.push({id:n.id,title:label(n.id)});if(matches.length===30)break;}if(include&&!matches.some(n=>n.id===include))matches.unshift({id:include,title:label(include)});return matches;},
+    findAssignees:(query,include)=>findWorkNodes(org,query,include),
     findDependencies:(query,itemId)=>{const item=work.item(itemId),key=query.trim().toLowerCase(),matches=[];for(const candidate of work.items)if(candidate.id!==itemId&&!item.dependsOn.includes(candidate.id)&&candidate.title.toLowerCase().includes(key)){matches.push({id:candidate.id,title:candidate.title+' · '+work.project(candidate.projectId).title});if(matches.length===30)break;}return matches;},
     openCount:work.openCount(id)
   };

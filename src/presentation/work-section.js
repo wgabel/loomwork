@@ -1,5 +1,6 @@
 import {element,button,field} from './dom.js';
 import {workStatusNames as statusLabel,workStatusText} from './work-status.js';
+import {projectEditor,taskEditor} from './work-editor.js';
 const option=(id,title)=>{const n=element('option',title);n.value=id;return n;};
 const input=(name,value='')=>{const n=element('input');n.name=name;n.value=value;n.maxLength=200;return n;};
 
@@ -7,12 +8,12 @@ const input=(name,value='')=>{const n=element('input');n.name=name;n.value=value
  * Only expanded rows materialize editors; lists render in batches.
  */
 export function renderWorkSection(model,{writable,controls,draftChecks,updateDirty,run}){
+  const view={writable,controls,draftChecks,updateDirty};
   const root=element('details',undefined,'work-section');
   root.append(element('summary','Work'+(model.openCount?' · '+model.openCount+' open in branch':'')));
   const body=element('div',undefined,'work-body');
   root.append(body);
   const register=(...nodes)=>{for(const n of nodes){n.disabled=!writable;controls.push(n);}};
-  const draft=(check,...nodes)=>{draftChecks.push(check);for(const n of nodes){n.addEventListener('input',updateDirty);n.addEventListener('change',updateDirty);}return check;};
   const form=(...children)=>{const n=element('form',undefined,'inspector-form');n.append(...children);return n;};
   const submit=title=>{const n=button(title);n.type='submit';return n;};
   const select=(name,choices)=>{const n=element('select');n.name=name;for(const c of choices)n.append(option(c.id,c.title));return n;};
@@ -22,11 +23,7 @@ export function renderWorkSection(model,{writable,controls,draftChecks,updateDir
     append();
   }
   if(model.canCreateProject){
-    const title=input('project-title');title.required=true;
-    const add=submit('Create project');register(title,add);
-    const dirty=draft(()=>Boolean(title.value),title),create=form(field('Project name',title),add);
-    create.addEventListener('submit',e=>{e.preventDefault();if(title.value.trim())run({type:'project-add',id:crypto.randomUUID(),title:title.value.trim(),ownerId:model.id},dirty);});
-    body.append(create);
+    body.append(projectEditor({ownerId:model.id,view,run}));
   }
   if(model.projects.length){
     body.append(element('h3','Projects'));
@@ -35,20 +32,12 @@ export function renderWorkSection(model,{writable,controls,draftChecks,updateDir
       const row=element('details',undefined,'work-row');
       row.append(element('summary',p.title+' · '+p.done+'/'+p.total+' done'));
       row.append(element('p',p.ownerName));
-      const title=input('project-edit-title',p.title),save=submit('Save project');title.required=true;
-      register(title,save);const dirty=draft(()=>title.value!==p.title,title),edit=form(field('Project name',title),save);
-      edit.addEventListener('submit',e=>{e.preventDefault();if(title.value.trim())run({type:'project-update',id:p.id,title:title.value.trim()},dirty);});
-      row.append(edit);return row;
+      row.append(projectEditor({record:p,view,run}));return row;
     });
   }
   if(model.canCreateItem){
     if(model.projectChoices.length){
-      const title=input('work-title');title.required=true;
-      const project=select('work-project',model.projectChoices),add=submit('Create work item');
-      register(title,project,add);const dirty=draft(()=>Boolean(title.value),title);
-      const create=form(field('Project',project),field('Work item title',title),add);
-      create.addEventListener('submit',e=>{e.preventDefault();if(title.value.trim())run({type:'work-add',id:crypto.randomUUID(),title:title.value.trim(),projectId:project.value,assigneeId:model.id},dirty);});
-      body.append(create);
+      body.append(taskEditor({projectChoices:model.projectChoices,assigneeId:model.id,view,run,createLabel:'Create work item'}));
     }else body.append(element('p','Create a project on any node first.'));
   }
   if(model.items.length){
@@ -62,18 +51,7 @@ export function renderWorkSection(model,{writable,controls,draftChecks,updateDir
         if(!row.open||built)return;built=true;
         const editor=element('div',undefined,'work-editor');
         editor.append(element('p',item.projectTitle+' / '+item.assigneeName));
-        const title=input('work-edit-title',item.title),status=select('work-status',model.statuses.map(id=>({id,title:statusLabel[id]})));
-        title.required=true;status.value=item.status;
-        const assigneeSearch=input('assignee-search'),assignee=select('work-assignee',[{id:item.assigneeId,title:item.assigneeName}]);
-        assigneeSearch.placeholder='Search nodes';
-        assigneeSearch.addEventListener('input',()=>{
-          const current=assignee.value;assignee.replaceChildren(...model.findAssignees(assigneeSearch.value,current).map(c=>option(c.id,c.title)));
-          assignee.value=current;
-        });
-        const save=submit('Save work item');register(title,status,assigneeSearch,assignee,save);
-        const dirty=draft(()=>title.value!==item.title||status.value!==item.status||assignee.value!==item.assigneeId,title,status,assignee);
-        const edit=form(field('Title',title),field('Status',status),field('Find assignee',assigneeSearch),field('Assignee',assignee),save);
-        edit.addEventListener('submit',e=>{e.preventDefault();if(title.value.trim())run({type:'work-update',id:item.id,title:title.value.trim(),status:status.value,assigneeId:assignee.value},dirty);});
+        const edit=taskEditor({record:item,projectTitle:item.projectTitle,statuses:model.statuses,findNodes:model.findAssignees,allowAssignee:true,view,run});
         editor.append(edit,element('h3','Depends on'));
         for(const dependency of item.dependencies){
           const line=element('div',undefined,'work-dependency');

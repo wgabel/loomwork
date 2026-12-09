@@ -20,10 +20,12 @@ export function contextActions(model,writable){
 /** Work and example history expose only actions already supported by their adapters. */
 export function atlasContextActions(node,writable){
   if(!node)return [];
-  return writable&&(node.kind==='project'||node.kind==='ticket')?['edit-color','more']:['more'];
+  return writable&&node.kind==='project'?['edit-work','add-task','history','more']:writable&&node.kind==='ticket'?['edit-work','history','more']:['more'];
 }
 
 const definitions={
+  'edit-work':['Edit','Edit selected work','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
+  'add-task':['Task','Add task','M12 5v14M5 12h14'],
   'edit-color':['Color','Edit selected color','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   edit:['Edit','Edit selected entity','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   add:['Add','Add to selected entity','M12 5v14M5 12h14'],
