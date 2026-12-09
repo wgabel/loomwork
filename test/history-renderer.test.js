@@ -13,7 +13,7 @@ function draw(id,centerId=id){
   const rows=[],ctx={font:'',measureText:s=>({width:s.length*6}),fillText(...args){rows.push(args);}};
   for(const name of ['setTransform','fillRect','beginPath','moveTo','lineTo','stroke','fill','arc','closePath'])ctx[name]=()=>{};
   const overlays=[];
-  drawAtlas(ctx,scene,index,c,id,800,600,1,theme,'notes',{resolveOverlay:(anchor,labels)=>{overlays.push({anchor,labels});return null;}});
+  drawAtlas(ctx,scene,index,c,id,800,600,1,theme,'notes',{now:0,resolveOverlay:(anchor,labels)=>{overlays.push({anchor,labels});return null;}});
   assert.equal(overlays.length,1);
   return {...overlays[0],rows};
 }
