@@ -4,7 +4,7 @@ import {project,ease} from './canvas/projections.js';
 import {SceneMorph} from './canvas/morph.js';
 import {Organization} from './domain/organization.js';
 import {OrganizationClient} from './application/organization-client.js';
-import {BrowserWorkspace,WORKSPACE_STORAGE_KEY} from './infrastructure/browser-workspace.js';
+import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
 import {SpatialIndex} from './canvas/spatial.js';
 import {Camera} from './canvas/camera.js';
 import {CanvasRenderer,visibleNode} from './canvas/renderer.js';
@@ -43,8 +43,8 @@ const frameClock=new FrameClock(fn=>requestAnimationFrame(fn),id=>cancelAnimatio
   return cameraMotion.active||labelsAnimating();
 });
 const staticHosting=document.documentElement.dataset.hosting==='static';
-const client=staticHosting?new BrowserWorkspace(localStorage):new OrganizationClient();
-const connectionLabel=staticHosting?'Browser-local demo · not shared with CLI':'Local workspace · synced with CLI';
+const client=staticHosting?new BrowserWorkspace():new OrganizationClient();
+const connectionLabel=staticHosting?'Browser-local demo · IndexedDB':'Local workspace · SQLite · synced with CLI';
 if(staticHosting)byId('dataset').querySelector('[value="shared"]').textContent='Editable browser demo';
 const view=()=>byId('view').value;
 let activeDataset=byId('dataset').value;
@@ -350,10 +350,10 @@ async function refreshShared(){
     workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{}));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent=connectionLabel;
-  }catch{byId('connection').textContent='Local API disconnected';}
+  }catch{byId('connection').textContent='Workspace storage unavailable';}
 }
-if(!staticHosting)setInterval(refreshShared,2500);
-else window.addEventListener('storage',e=>{if(e.key===WORKSPACE_STORAGE_KEY)refreshShared();});
+setInterval(refreshShared,2500);
+window.addEventListener('focus',refreshShared);
 function hit(point,options={}){
   return pickScene(scene,index,camera,point,{...options,target:transitionTarget,eligible:n=>(scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
