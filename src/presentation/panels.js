@@ -7,14 +7,16 @@ export class WorkspacePanels {
       entry.toggle.addEventListener('click',()=>entry.panel.hidden?this.open(name,{focus:true}):this.close(name,{restore:true}));
       entry.close.addEventListener('click',()=>this.close(name,{restore:true}));
     }
+    // The editor is opt-in at every viewport size. Breakpoint changes may
+    // change the default navigation, but must never open an editor.
+    this.set('inspector',false);
     const reset=()=>{
       this.#compact=media.matches;
-      for(const name of Object.keys(this.#panels)){
-        const entry=this.#panels[name];
-        const focused=entry.panel.contains(document.activeElement);
-        this.set(name,!this.#compact);
-        if(this.#compact&&focused)entry.toggle.focus();
-      }
+      const nav=this.#panels.navigation;
+      const focused=nav.panel.contains(document.activeElement);
+      this.set('navigation',!this.#compact);
+      if(this.#compact&&focused)nav.toggle.focus();
+      if(this.#compact)this.#last=this.#panels.inspector.panel.hidden?null:'inspector';
     };
     media.addEventListener('change',reset);reset();
     document.addEventListener('keydown',e=>{
@@ -27,6 +29,12 @@ export class WorkspacePanels {
     });
   }
   get compact(){return this.#compact;}
+  /** A selection reveals the map, never opens a panel. An explicitly opened
+   * editor remains open so its existing navigation and editing flows work.
+   */
+  revealSelection(){
+    if(this.#compact&&!this.#panels.navigation.panel.hidden)this.close('navigation');
+  }
   set(name,open){
     const entry=this.#panels[name];entry.panel.hidden=!open;entry.toggle.setAttribute('aria-expanded',String(open));
   }
@@ -40,8 +48,9 @@ export class WorkspacePanels {
   }
   close(name,{restore=false}={}){
     const entry=this.#panels[name];
+    const focused=entry.panel.contains(document.activeElement);
     this.set(name,false);
-    if(restore||entry.panel.contains(document.activeElement))entry.toggle.focus();
+    if(restore||focused)entry.toggle.focus();
     if(this.#last===name)this.#last=null;
   }
 }
