@@ -1,5 +1,5 @@
 export const layers=Object.freeze(['companies','projects','notes']);
-export const layerNames=Object.freeze({companies:'Companies',projects:'Projects',notes:'History'});
+export const layerNames=Object.freeze({companies:'Structure',projects:'Projects',notes:'History'});
 export function layerPosition(layer,active){
   const i=layers.indexOf(layer),j=layers.indexOf(active);
   if(i<0||j<0)throw new Error('Unknown atlas layer');
