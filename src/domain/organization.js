@@ -2,6 +2,11 @@ import {WorkPortfolio} from './work.js';
 import {validateEntityColor} from './entity-color.js';
 
 
+/**
+ * @typedef {Readonly<{id:string,name:string,parentId:string|null,color?:string}>} StructureRecord
+ * @typedef {Readonly<{id:string,externalId:string,internalId:string}>} CollaborationLink
+ */
+
 /** Validated normalized forest. The first root is the default navigation landmark; every node has the same schema.
  */
 export class Organization {
