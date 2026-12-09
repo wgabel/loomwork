@@ -10,7 +10,7 @@ export function folderProjection(workspace,{rowHeight=36}={}) {
   const stack=workspace.visibleRoots.map(id=>({id,depth:0,parentId:null})).reverse();
   while(stack.length){
     const {id,depth,parentId}=stack.pop(),node=org.get(id);
-    const item={id,kind:node.kind,name:node.name,depth,root:node.parentId===null,secondaryRoot:node.parentId===null&&id!==org.rootId,x:24+Math.min(depth,12)*28,y:24+nodes.length*rowHeight,radius:8,color:colors.get(id),...(node.organizationType?{organizationType:node.organizationType}:{}),childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
+    const item={id,kind:'node',name:node.name,depth,root:node.parentId===null,secondaryRoot:node.parentId===null&&id!==org.rootId,x:24+Math.min(depth,12)*28,y:24+nodes.length*rowHeight,radius:8,color:colors.get(id),childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
     nodes.push(item);byId.set(id,item);
     if(parentId!==null)edges.push(edge(byId.get(parentId),item));
     const children=workspace.visibleChildren(id);
