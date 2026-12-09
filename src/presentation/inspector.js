@@ -20,7 +20,7 @@ export class Inspector {
     for(const control of [...arrows,mode])control.disabled=!layout?.enabled;
   }
   render(model,{writable,revision,color,layout}){
-    const {node,parent,candidates,findParents,actions,children,canAddExternal,externalTypes,linkCandidates,links}=model;
+    const {node,parent,candidates,findParents,actions,children,canAddExternal,linkCandidates,links}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length,color]);
     if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';this.syncLayout(layout);return;}
     const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open),layoutWasOpen=Boolean(this.#layoutControls?.section.open);
@@ -81,9 +81,9 @@ export class Inspector {
     actionBlock.append(element('h3','Actions'));
     for(const action of actions){
       const addForm=element('form',undefined,'inspector-form');
-      const input=element('input');input.name='child-name';input.required=true;input.maxLength=200;input.placeholder='New '+action.kind+' name';input.disabled=!writable;
-      const add=button('Add '+action.kind);add.type='submit';add.disabled=!writable;controls.push(input,add);
-      addForm.append(field('New '+action.kind,input),add);
+      const input=element('input');input.name='child-name';input.required=true;input.maxLength=200;input.placeholder='New node name';input.disabled=!writable;
+      const add=button('Add node');add.type='submit';add.disabled=!writable;controls.push(input,add);
+      addForm.append(field('New node',input),add);
       const childDirty=()=>Boolean(input.value);draftChecks.push(childDirty);input.addEventListener('input',updateDirty);
       addForm.addEventListener('submit',e=>{e.preventDefault();if(input.value.trim())run({...action,id:crypto.randomUUID(),name:input.value.trim()},childDirty);});
       actionBlock.append(addForm);
@@ -91,14 +91,11 @@ export class Inspector {
     if(canAddExternal){
       const externalForm=element('form',undefined,'inspector-form');
       const externalName=element('input');externalName.name='external-name';externalName.required=true;externalName.maxLength=200;externalName.disabled=!writable;
-      const type=element('select');type.name='organization-type';type.disabled=!writable;
-      const none=element('option','None');none.value='';type.append(none);
-      for(const value of externalTypes){const option=element('option',value);option.value=value;type.append(option);}
       const add=button('Add root node');add.type='submit';add.disabled=!writable;
-      controls.push(externalName,type,add);
-      externalForm.append(field('Root node name',externalName),field('Optional relationship',type),add);
+      controls.push(externalName,add);
+      externalForm.append(field('Root node name',externalName),add);
       const dirty=()=>Boolean(externalName.value);draftChecks.push(dirty);externalName.addEventListener('input',updateDirty);
-      externalForm.addEventListener('submit',e=>{e.preventDefault();if(externalName.value.trim())run({type:'add',kind:'node',id:crypto.randomUUID(),parentId:null,...(type.value?{organizationType:type.value}:{}),name:externalName.value.trim()},dirty);});
+      externalForm.addEventListener('submit',e=>{e.preventDefault();if(externalName.value.trim())run({type:'add',id:crypto.randomUUID(),parentId:null,name:externalName.value.trim()},dirty);});
       actionBlock.append(externalForm);
     }
     const collaboration=element('div',undefined,'children');
