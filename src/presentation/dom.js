@@ -46,3 +46,28 @@ export function readCanvasExclusions(canvas,width,height,controls){
   }
   return reserved;
 }
+
+/** Browser observation shared by viewport adapters. The caller retains
+ * resize, layer visibility and rendering policies. */
+export function observeViewport({canvas,surface,panels,reducedMotion,resize,invalidate,onPositionChange,shouldInvalidatePanels=()=>true}){
+  const sizes=new ResizeObserver(()=>resize());
+  sizes.observe(canvas);
+  const changes=new MutationObserver(records=>{
+    const positionChanged=onPositionChange&&records.some(record=>record.target===surface);
+    const panelsChanged=records.some(record=>panels.includes(record.target));
+    if(positionChanged)onPositionChange();
+    if(positionChanged||(panelsChanged&&shouldInvalidatePanels()))invalidate();
+  });
+  for(const panel of panels)changes.observe(panel,{attributes:true,attributeFilter:['hidden']});
+  if(onPositionChange)changes.observe(surface,{attributes:true,attributeFilter:['data-position']});
+  const transitionEnded=event=>{if(event.target===surface)invalidate();};
+  const motionChanged=()=>invalidate();
+  surface.addEventListener('transitionend',transitionEnded);
+  reducedMotion.addEventListener('change',motionChanged);
+  resize();
+  return ()=>{
+    sizes.disconnect();changes.disconnect();
+    surface.removeEventListener('transitionend',transitionEnded);
+    reducedMotion.removeEventListener('change',motionChanged);
+  };
+}
