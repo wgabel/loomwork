@@ -323,3 +323,7 @@ canvas.dragging { cursor:grabbing; }
 @media(max-width:600px){
   .context-toolbar[data-extended=true][data-docked=false]{display:grid;grid-template-columns:repeat(3,minmax(44px,max-content));}
 }
+
+.editor-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.editor-actions button {min-height:36px;}
+@media (pointer:coarse){.editor-actions button,.history-context button{min-height:44px;}}

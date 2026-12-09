@@ -262,7 +262,7 @@ try{
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   }finally{ctx.fillText=fillText;ctx.fillRect=fillRect;}
   const map=canvas.getBoundingClientRect();
-  const reserved=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark], [data-surface=projects] .canvas-controls, #project-scope')].filter(el=>!el.hidden).map(el=>{
+  const reserved=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark], [data-surface=projects] .canvas-controls, [data-surface=projects] .atlas-context-label')].filter(el=>!el.hidden).map(el=>{
    const r=el.getBoundingClientRect();
    return {left:r.left-map.left,top:r.top-map.top,right:r.right-map.left,bottom:r.bottom-map.top};
   }).filter(r=>r.right>r.left&&r.bottom>r.top);
@@ -464,6 +464,39 @@ try{
  await taskRow.getByRole('button',{name:'Save work item',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details .work-section').textContent.includes('Browser task · In progress'));
  await page.click('#root');
+ await layer('projects').click();await settle('projects');
+ await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
+ // Create directly within Projects without returning to Structure.
+ await page.click('#project-new');
+ await page.locator('#atlas-details [name="project-title"]').fill('Direct project');
+ assert.equal(await page.locator('#atlas-details [name="project-owner"]').inputValue(),'company');
+ await page.locator('#atlas-details [name="project-owner"]').selectOption('d-0');
+ await page.locator('#atlas-details summary').filter({hasText:'Participants'}).click();
+  await page.locator('#atlas-details [name="participant-search"]').fill('Engineering 1');
+ await page.getByRole('button',{name:'Add participant',exact:true}).click();
+ await page.locator('#atlas-details').getByRole('button',{name:'Create project',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Direct project');
+ let directSnapshot=await (await page.request.get(url+'/api/organization')).json();
+ const directProject=directSnapshot.work.projects.find(p=>p.title==='Direct project');
+ assert.equal(directProject.ownerId,'d-0');assert.deepEqual(directProject.participantIds,['d-0-t-0']);
+ await page.click('#close-inspector');
+  await page.locator('[data-surface=projects] #context-toolbar').getByRole('button',{name:'Add task',exact:true}).click();
+ assert.equal(await page.locator('#atlas-details [name="work-assignee"]').inputValue(),'d-0');
+ await page.locator('#atlas-details [name="work-title"]').fill('Direct task');
+ await page.locator('#atlas-details [name="work-assignee"]').selectOption('d-0-t-0');
+ await page.locator('#atlas-details').getByRole('button',{name:'Create task',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Direct task');
+ directSnapshot=await (await page.request.get(url+'/api/organization')).json();
+ const directTask=directSnapshot.work.items.find(i=>i.title==='Direct task');
+ assert.equal(directTask.projectId,directProject.id);assert.equal(directTask.assigneeId,'d-0-t-0');
+ await page.click('#close-inspector');
+  await page.locator('[data-surface=projects] #context-toolbar').getByRole('button',{name:'Show related history',exact:true}).click();
+ await settle('notes');await page.click('#history-new');
+ assert.match(await page.locator('.history-references').textContent(),/Direct task/);
+ await page.locator('[name=history-title]').fill('Cancelled note');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#atlas-details').getByRole('button',{name:'Cancel',exact:true}).click();
  await layer('projects').click();await settle('projects');
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
