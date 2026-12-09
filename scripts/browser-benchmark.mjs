@@ -50,6 +50,33 @@ try{
    assert.deepEqual(labErrors,[]);
   }finally{await lab.close();}
  }
+ // Normal motion must actually paint intermediate marker positions on desktop and touch.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   await lab.selectOption('#scenario','collision');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   await lab.evaluate(()=>{
+    const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc;
+    window.neighborSamples=[];
+    ctx.arc=function(x,y,r,...rest){
+     if(Math.abs(r-12)<1e-5&&x>=0&&x<200&&Math.abs(y)<200)window.neighborSamples.push([x,y]);
+     return arc.call(this,x,y,r,...rest);
+    };
+   });
+   const control=lab.locator('#disclose');
+   if(mobile)await control.tap();else await control.click();
+   await lab.waitForFunction(()=>window.neighborSamples.some(([x,y])=>Math.hypot(x-64,y)>1));
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   const points=await lab.evaluate(()=>window.neighborSamples);
+   const end=points.at(-1),distance=Math.hypot(end[0]-64,end[1]);
+   assert.ok(distance>1,'obstructing marker must move');
+   assert.ok(points.some(([x,y])=>Math.hypot(x-64,y)>1&&Math.hypot(x-end[0],y-end[1])>1),'normal motion must paint intermediate positions');
+   if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-motion-'+(mobile?'mobile':'desktop')+'.png')});
+  }finally{await lab.close();}
+ }
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'no-preference'});
  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Browser error:',e.message);});
  page.on('console',message=>{if(message.type()==='error')console.error('Browser console:',message.text());});
@@ -97,7 +124,7 @@ try{
     await focusPage.evaluate(()=>{const select=document.querySelector('#view');select.value='cluster';select.dispatchEvent(new Event('change'));});
     await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#atlas-stage').dataset.organizationView==='cluster');
    }
-   await focusPage.click('#fit');
+   await focusPage.click('#fit');await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle');
    const fixture=new Workspace(createDemo(2,2,3)),before=project(fixture,projection),rect=await focusPage.locator('#canvas').boundingBox();
    const fitted=new Camera();fitted.fit(before.bounds,rect.width,rect.height);
    const node=before.byId.get('d-0-t-0'),point=fitted.worldToScreen(node.x,node.y);
@@ -161,7 +188,7 @@ try{
  // Drag a real department, verify persistent layout and unchanged organization data.
  await verifyIdleCanvases('Structure');
  const layoutKey=layoutStorageKey('shared'),beforeLayout=await (await page.request.get(url+'/api/organization')).json();
- await page.click('#fit');
+ await page.click('#fit');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
  const dragRect=await page.locator('#canvas').boundingBox();
  const dragScene=project(new Workspace(createDemo(2,2,3)),'radial'),dragCamera=new Camera();
  dragCamera.fit(dragScene.bounds,dragRect.width,dragRect.height);
@@ -186,11 +213,13 @@ try{
  assert.equal(await page.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manual-branch-layout.png')});
  await page.getByRole('button',{name:'Reset branch layout',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='running');
  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').length===0,layoutKey);
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  await page.click('#close-inspector');
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  // A real organization node click uses the same camera tween as a project click.
- await page.click('#fit');
+ await page.click('#fit');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
  const orgRect=await page.locator('#canvas').boundingBox();
  const organizationScene=project(new Workspace(createDemo(2,2,3)),'radial');
  const orgCamera=new Camera();orgCamera.fit(organizationScene.bounds,orgRect.width,orgRect.height);
