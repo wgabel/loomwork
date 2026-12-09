@@ -20,14 +20,14 @@ export class Inspector {
     for(const control of [...arrows,mode])control.disabled=!layout?.enabled;
   }
   render(model,{writable,revision,color,layout}){
-    const {node,parent,candidates,actions,children,canAddExternal,externalTypes,linkCandidates,links}=model;
+    const {node,parent,candidates,findParents,actions,children,canAddExternal,externalTypes,linkCandidates,links}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length,color]);
     if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';this.syncLayout(layout);return;}
     const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open),layoutWasOpen=Boolean(this.#layoutControls?.section.open);
     this.#toggleButton=null;
     this.#key=key;this.#dirty=false;this.#pending=false;
     const heading=element('h2',node.name);
-    const subtitle=element('p',(node.organizationType??node.kind)+' · '+children.length+' direct children');
+    const subtitle=element('p',children.length+' direct '+(children.length===1?'child':'children'));
     const status=element('p','','inspector-status');status.setAttribute('role','status');this.#status=status;
     const header=element('div',undefined,'entity-heading');header.append(heading,subtitle);
     const controls=[],draftChecks=[];
@@ -38,10 +38,9 @@ export class Inspector {
     form.append(field('Name',name),save);
     const nameDirty=()=>name.value!==node.name;draftChecks.push(nameDirty);name.addEventListener('input',updateDirty);
     const id=element('code',node.id,'entity-id');
-    const kind=element('p',node.kind,'entity-kind');
     const props=element('div',undefined,'inspector-properties');
     props.append(element('h3','Properties'),form);
-    const advanced=element('details',undefined,'entity-advanced');advanced.append(element('summary','Entity details'),field('ID',id),field('Type',kind));
+    const advanced=element('details',undefined,'entity-advanced');advanced.append(element('summary','Entity details'),field('ID',id));
     const run=async(command,ownDraft)=>{
       if(this.#pending||!writable)return;
       if(draftChecks.some(check=>check!==ownDraft&&check())&&!window.confirm('Saving this action will discard other unsaved changes. Continue?'))return;
@@ -63,11 +62,17 @@ export class Inspector {
     controls.push(editor.input,editor.save);if(node.color)controls.push(editor.reset);props.append(editor.form);
     if(parent){
       const moveForm=element('form',undefined,'inspector-form');
+      const search=element('input');search.type='search';search.placeholder='Search nodes';search.disabled=!writable;
       const select=element('select');select.name='entity-parent';select.disabled=!writable;
       for(const candidate of candidates){const option=element('option',candidate.name);option.value=candidate.id;select.append(option);}
       select.value=parent.id;
       const move=button('Move');move.type='submit';move.disabled=!writable;
-      controls.push(select,move);moveForm.append(field('Parent',select),move);
+      controls.push(search,select,move);moveForm.append(field('Find parent',search),field('Parent',select),move);
+      search.addEventListener('input',()=>{
+        const current=select.value;
+        select.replaceChildren(...findParents(search.value,current).map(candidate=>{const option=element('option',candidate.name);option.value=candidate.id;return option;}));
+        select.value=current;updateDirty();
+      });
       moveForm.addEventListener('submit',e=>{e.preventDefault();if(select.value!==parent.id)run({type:'move',id:node.id,parentId:select.value},parentDirty);});
       const parentDirty=()=>select.value!==parent.id;draftChecks.push(parentDirty);select.addEventListener('change',updateDirty);
       props.append(moveForm);
@@ -87,12 +92,13 @@ export class Inspector {
       const externalForm=element('form',undefined,'inspector-form');
       const externalName=element('input');externalName.name='external-name';externalName.required=true;externalName.maxLength=200;externalName.disabled=!writable;
       const type=element('select');type.name='organization-type';type.disabled=!writable;
+      const none=element('option','None');none.value='';type.append(none);
       for(const value of externalTypes){const option=element('option',value);option.value=value;type.append(option);}
-      const add=button('Add external company');add.type='submit';add.disabled=!writable;
+      const add=button('Add root node');add.type='submit';add.disabled=!writable;
       controls.push(externalName,type,add);
-      externalForm.append(field('External company name',externalName),field('Relationship type',type),add);
+      externalForm.append(field('Root node name',externalName),field('Optional relationship',type),add);
       const dirty=()=>Boolean(externalName.value);draftChecks.push(dirty);externalName.addEventListener('input',updateDirty);
-      externalForm.addEventListener('submit',e=>{e.preventDefault();if(externalName.value.trim())run({type:'add',kind:'company',id:crypto.randomUUID(),parentId:null,organizationType:type.value,name:externalName.value.trim()},dirty);});
+      externalForm.addEventListener('submit',e=>{e.preventDefault();if(externalName.value.trim())run({type:'add',kind:'node',id:crypto.randomUUID(),parentId:null,...(type.value?{organizationType:type.value}:{}),name:externalName.value.trim()},dirty);});
       actionBlock.append(externalForm);
     }
     const collaboration=element('div',undefined,'children');
@@ -107,14 +113,14 @@ export class Inspector {
       if(linkCandidates.length){
         const form=element('form',undefined,'inspector-form'),target=element('select');target.name='collaboration-target';target.disabled=!writable;
         for(const candidate of linkCandidates){const option=element('option',candidate.name);option.value=candidate.id;target.append(option);}
-        const add=button('Link to internal team');add.type='submit';add.disabled=!writable;controls.push(target,add);
-        form.append(field('Internal organization or team',target),add);
+        const add=button('Link to node');add.type='submit';add.disabled=!writable;controls.push(target,add);
+        form.append(field('Node in primary structure',target),add);
         form.addEventListener('submit',e=>{e.preventDefault();run({type:'link',id:crypto.randomUUID(),externalId:node.id,internalId:target.value});});
         collaboration.append(form);
       }
     }
     const nav=element('div',undefined,'actions');
-    if(node.kind!=='person')nav.append(button('Focus',()=>this.#callbacks.focus(node.id)));
+    nav.append(button('Focus',()=>this.#callbacks.focus(node.id)));
     if(children.length){this.#toggleButton=button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>this.#callbacks.toggle(node.id));nav.append(this.#toggleButton);}
     const reset=button('Discard draft / refresh',()=>{if(!this.canLeave())return;this.#dirty=false;this.#key=null;this.#callbacks.refresh();});
     actionBlock.append(nav);
