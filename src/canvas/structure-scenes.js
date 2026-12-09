@@ -55,7 +55,7 @@ function compatible(previous,cold){
 export class StructureScenes {
  #workspace=null;#views=new Map();
  clear(){this.#workspace=null;this.#views.clear();}
- build(workspace,view,reason='update',{rowHeight=36,action,id}={}){
+ build(workspace,view,reason='update',{rowHeight=36,action,id,rejectTerritory=false}={}){
   if(this.#workspace!==workspace){this.clear();this.#workspace=workspace;}
   const cold=project(workspace,view,{rowHeight});
   if(!isSpatialProjection(view))return cold;
@@ -76,6 +76,8 @@ export class StructureScenes {
     scene.layoutConflicts=[...(scene.disclosure?.conflicts??[]),...markerConflicts(scene)];
    }
   }
+  // A rejected navigation must not replace the last accepted endpoint.
+  if(rejectTerritory&&scene.disclosure?.conflicts.some(c=>c.kind==='unresolved-territory'))return null;
   this.#views.set(view,{scene,pins});return scene;
  }
 }

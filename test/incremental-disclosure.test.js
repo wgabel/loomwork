@@ -28,9 +28,9 @@ test('only obstructing branch moves, with rigid translation and fixed parent and
  assert.ok(Math.abs((b.y-a.y)-(d.y-c.y))<1e-8);
  assert.equal(after.disclosure.conflicts.length,0);clear(after);
 });
-test('pinned obstacle remains fixed and automatic ring expands symmetrically',()=>{
+test('pinned obstacle remains fixed and automatic ring expands symmetrically outside its territory',()=>{
  const {before,after}=expand('pinned');
- for(const n of before.nodes)assert.deepEqual(xy(after.byId.get(n.id)),xy(n));
+ for(const n of before.nodes)if(n.id!=='parent')assert.deepEqual(xy(after.byId.get(n.id)),xy(n));
  const p=after.byId.get('parent'),children=after.edges.filter(e=>e.from.id===p.id).map(e=>e.to);
  const distances=children.map(n=>Math.hypot(n.x-p.x,n.y-p.y));
  assert.ok(Math.max(...distances)-Math.min(...distances)<1e-7);

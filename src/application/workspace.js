@@ -38,18 +38,31 @@ export class Workspace {
   }
   /** Reveal the selected branch in the same forest. Only its ancestor path
    * and the target itself open; unrelated disclosure state is untouched. */
-  focus(id) {
+  focus(id,accept=()=>true) {
+    const selected=this.#selectedId;
     if (!this.select(id)) return false;
-    let projectionChanged=false;
+    const opened=[];
     for(const node of this.#organization.pathTo(id)){
-      if(this.#collapsed.delete(node.id))projectionChanged=true;
+      if(this.#collapsed.delete(node.id))opened.push(node.id);
     }
-    return {projectionChanged};
+    // A synchronous navigation feasibility gate may reject disclosure.
+    // Roll back only navigation, never domain records or stored edits.
+    if(opened.length&&!accept()){
+      for(const openedId of opened)this.#collapsed.add(openedId);
+      this.#selectedId=selected;
+      return false;
+    }
+    return {projectionChanged:opened.length>0};
   }
-  toggle(id) {
+  toggle(id,accept=()=>true) {
     if (!this.#organization.childrenOf(id).length) return false;
-    if (this.#collapsed.has(id)) this.#collapsed.delete(id);
+    const wasCollapsed=this.#collapsed.has(id);
+    if(wasCollapsed)this.#collapsed.delete(id);
     else this.#collapsed.add(id);
+    if(!accept()){
+      if(wasCollapsed)this.#collapsed.add(id);else this.#collapsed.delete(id);
+      return false;
+    }
     return true;
   }
   expandAll() { this.#collapsed.clear(); }
