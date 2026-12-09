@@ -1,12 +1,8 @@
 import {element,button} from './dom.js';
 import {virtualRows,scrollForRow,folderRowHeight,FOLDER_HEADER_HEIGHT,FOLDER_FOOTER_HEIGHT} from './folder-geometry.js';
-const kinds={company:'Company',department:'Department',team:'Team',person:'Person'};
-const types={internal:'Internal company',vendor:'Vendor',contractor:'Contractor',partner:'Partner'};
-const units={company:['department','departments'],department:['team','teams'],team:['person','people']};
-function typeName(n){return types[n.organizationType]??kinds[n.kind]??n.kind;}
+function typeName(n){return n.root?'Root':n.childCount?'Branch':'Leaf';}
 function context(n,showWork){
-  const count=units[n.kind],parts=[];
-  if(count)parts.push(n.childCount+' '+count[n.childCount===1?0:1]);
+  const parts=[n.childCount+' '+(n.childCount===1?'child':'children')];
   if(showWork&&n.openWork)parts.push(n.openWork+' open');
   return parts.join(' · ');
 }
@@ -76,7 +72,7 @@ export class FolderTable {
     row.setAttribute('aria-rowindex',String(index+2));row.setAttribute('aria-level',String(node.depth+1));
     row.setAttribute('aria-selected',String(node.id===this.selectedId));
     if(node.childCount)row.setAttribute('aria-expanded',String(!node.collapsed));
-    row.style.top=index*height+'px';row.style.setProperty('--folder-depth',node.depth);
+    row.style.top=index*height+'px';row.style.setProperty('--folder-depth',Math.min(node.depth,12));
     const first=element('div',undefined,'folder-name');first.setAttribute('role','gridcell');
     const toggle=button(node.collapsed?'▸':'▾',e=>{e.stopPropagation();this.grid.focus({preventScroll:true});this.toggle(node.id);},'folder-disclosure');
     toggle.tabIndex=-1;toggle.setAttribute('aria-label',(node.collapsed?'Expand ':'Collapse ')+node.name);
