@@ -25,13 +25,20 @@ test('cluster projection shares visible identity, hierarchy, colors and determin
  assert.equal(cluster.relationships.length,radial.relationships.length);
  assertClear(cluster);
 });
-test('incremental expansion retains unaffected branches when previous territories fit',()=>{
+test('incremental expansion reflows sibling territories together and is history independent',()=>{
  const records=[{id:'root',name:'Root',parentId:null},...['A','B','C'].map(id=>({id,name:id,parentId:'root'})),...Array.from({length:48},(_,i)=>({id:'a'+i,name:'Leaf '+i,parentId:'A'})),...['B','C'].flatMap(id=>[1,2].map(i=>({id:id+i,name:id+i,parentId:id})))];
  const w=new Workspace(new Organization(records));w.expandAll();w.toggle('A');
  const before=project(w,'cluster');w.toggle('A');
  const after=project(w,'cluster',{previousCluster:before.packing});
  assertClear(after);
- for(const id of ['root','B','B1','B2','C','C1','C2'])assert.deepEqual(pos(after.byId.get(id)),pos(before.byId.get(id)),id);
+ assert.deepEqual(pos(after.byId.get('root')),pos(before.byId.get('root')));
+ assert.notDeepEqual(pos(after.byId.get('B')),pos(before.byId.get('B')));
+ const fresh=project(w,'cluster');
+ assert.deepEqual(after.nodes.map(pos),fresh.nodes.map(pos));
+ for(const id of ['B','C']){
+  const old=childDistances(before,id),next=childDistances(after,id);
+  for(let i=0;i<old.length;i++)assert.ok(Math.abs(old[i]-next[i])<1e-6);
+ }
  assert.equal(after.nodes.length,56);
  const repeated=project(w,'cluster',{previousCluster:after.packing});
  for(const n of after.nodes)assert.deepEqual(pos(n),pos(repeated.byId.get(n.id)));
@@ -121,4 +128,56 @@ test('radial compact expansion respects a manually translated branch anchor',()=
  const expanded=project(w,'radial');
  assert.deepEqual(pos(expanded.byId.get('A')),pos(pinned.byId.get('A')));
  assertCompactTriple(expanded,'A');assertClear(expanded);
+});
+
+const angleDelta=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
+const closeNumber=(a,b)=>assert.ok(Math.abs(a-b)<1e-6,a+' != '+b);
+function assertSymmetric(scene,id){
+ const parent=scene.byId.get(id),ancestor=scene.byId.get(parent.parentId);
+ const children=scene.edges.filter(e=>e.from===parent).map(e=>e.to);
+ const axis=Math.atan2(parent.y-ancestor.y,parent.x-ancestor.x),step=2*Math.PI/(children.length+1);
+ const offsets=children.map(n=>angleDelta(Math.atan2(n.y-parent.y,n.x-parent.x),axis)).sort((a,b)=>a-b);
+ const distances=childDistances(scene,id);
+ for(let i=0;i<children.length;i++){
+  closeNumber(offsets[i],-Math.PI+(i+1)*step);
+  closeNumber(distances[i],distances[0]);
+ }
+}
+test('cluster reserves the incoming slot and places every child at equal angular and radial spacing',()=>{
+ for(let count=1;count<=24;count++){
+  const records=[{id:'root',name:'Root',parentId:null},{id:'parent',name:'Parent',parentId:'root'},
+   ...Array.from({length:count},(_,i)=>({id:'c'+i,name:'Child '+i,parentId:'parent'}))];
+  const w=new Workspace(new Organization(records));w.expandAll();
+  for(const [x,y] of [[1200,0],[0,1200],[-900,-900]]){
+   w.layoutFor('cluster').set({id:'parent',parentId:'root',anchor:{x,y}});
+   const scene=project(w,'cluster');assertSymmetric(scene,'parent');assertClear(scene);
+  }
+ }
+});
+test('cluster expansion moves a neighboring territory as a group without stretching its children',()=>{
+ const w=smallBranchFixture();w.toggle('A');
+ const before=project(w,'cluster');
+ w.toggle('B');const after=project(w,'cluster',{previousCluster:before.packing});
+ assertSymmetric(after,'A');assertSymmetric(after,'B');assertSymmetric(after,'parent');
+ assertClear(after);
+ assert.notDeepEqual(pos(before.byId.get('A')),pos(after.byId.get('A')));
+ const old=childDistances(before,'A'),next=childDistances(after,'A');
+ for(let i=0;i<old.length;i++)closeNumber(old[i],next[i]);
+ const other=smallBranchFixture();other.toggle('B');const intermediate=project(other,'cluster');other.toggle('A');
+ assert.deepEqual(project(other,'cluster',{previousCluster:intermediate.packing}).nodes.map(pos),after.nodes.map(pos));
+ w.toggle('B');assert.deepEqual(project(w,'cluster',{previousCluster:after.packing}).nodes.map(pos),before.nodes.map(pos));
+});
+test('cluster reports conflicting explicit pins instead of silently shifting them',()=>{
+ const w=smallBranchFixture();w.toggle('A');
+ for(const id of ['A1','A2'])w.layoutFor('cluster').set({id,parentId:'A',anchor:{x:200,y:0}});
+ const scene=project(w,'cluster'),a=scene.byId.get('A1'),b=scene.byId.get('A2');
+ assert.deepEqual(pos(a),pos(b));assert.equal(a.pinned,true);assert.equal(b.pinned,true);
+ assert.ok(scene.layoutConflicts.some(c=>c.ids.includes('A1')&&c.ids.includes('A2')));
+});
+test('cluster uses the actual manually pinned branch direction for symmetric expansion',()=>{
+ const w=smallBranchFixture();w.toggle('A');
+ w.layoutFor('cluster').set({id:'A',parentId:'parent',anchor:{x:-200,y:350}});
+ const scene=project(w,'cluster');assertSymmetric(scene,'A');assertClear(scene);
+ const a=scene.byId.get('A'),p=scene.byId.get('parent');
+ closeNumber(a.x-p.x,-200);closeNumber(a.y-p.y,350);
 });
