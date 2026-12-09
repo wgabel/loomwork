@@ -27,3 +27,13 @@ test('toolbar hides when anchor is offscreen or no placement fits',()=>{
 test('toolbar shifts horizontally beside a persistent narrow-screen rail',()=>{
   assert.deepEqual(placeContextToolbar(anchor,size,viewport,[{left:225,top:0,right:320,bottom:400}]),{left:8,top:98});
 });
+
+test('toolbar prefers a position not covering existing labels',()=>{
+  const aboveLabel={left:65,top:90,right:255,bottom:145};
+  assert.deepEqual(placeContextToolbar(anchor,size,viewport,[],[aboveLabel]),{left:72,top:218});
+});
+test('toolbar can reclaim label space but never covers hard exclusions',()=>{
+  const reserved=[{left:65,top:90,right:255,bottom:145}];
+  assert.deepEqual(placeContextToolbar(anchor,size,viewport,reserved,[viewport]),{left:72,top:218});
+  assert.equal(placeContextToolbar(anchor,size,viewport,[viewport],[]),null);
+});
