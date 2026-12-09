@@ -287,3 +287,13 @@ canvas.dragging { cursor:grabbing; }
   .folder-disclosure {width:28px;flex-basis:28px;}
   .context-toolbar[data-docked=true] .context-action {min-width:44px;min-height:44px;}
 }
+
+@container (max-width:340px) {
+  .folder-footer {height:96px;flex-basis:96px;flex-wrap:wrap;justify-content:center;align-content:center;}
+  .folder-footer select {flex:0 0 auto;}
+  .folder-actions {flex:0 0 100%;justify-content:center;}
+}
+@media (pointer:coarse) {
+  .folder-disclosure {width:16px;flex-basis:16px;position:relative;}
+  .folder-disclosure::before {content:"";position:absolute;inset:0 -6px;}
+}
