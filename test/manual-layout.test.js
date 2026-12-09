@@ -80,3 +80,16 @@ test('only explicitly pinned nodes have pin markers, not descendants moved with 
  w.layout.remove('d-0');
  assert.deepEqual(markers(project(w,'radial')),[]);
 });
+
+test('committed drop can retain the displayed preview as transition source',()=>{
+ const w=new Workspace(createDemo(2,2,3)),org=w.organization,s=project(w,'cluster');
+ const drag=new BranchDrag(s,org,'d-0');
+ drag.preview(100,50);
+ const preview=s.nodes.map(pos);
+ const placement=drag.finish({preservePreview:true});
+ assert.deepEqual(s.nodes.map(pos),preview,'drop must not jump back to pre-drag coordinates');
+ w.layoutFor('cluster').set(placement);
+ assert.equal(project(w,'cluster').byId.get('d-0').pinned,true);
+ drag.cancel();
+ assert.notDeepEqual(s.nodes.map(pos),preview);
+});

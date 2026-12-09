@@ -1,5 +1,7 @@
 # Motion
 
+Normative acceptance: [Context and predictable transitions](../../REQUIREMENTS.md). All discrete visible geometry changes must transition from the actual displayed state, including layout commits, resets, nudges, data-driven movement and fit. Normal-motion browser evidence must show intermediate frames; testing only reduced-motion or final coordinates is insufficient.
+
 - Motion explains state and spatial continuity; avoid ambient decorative animation and continuous idle redraw.
 - Graph projection morph: current baseline 450 ms; evaluate 280–450 ms for hierarchy changes with real measurements. Preserve stable IDs; enter from visible parent and exit into surviving ancestor. Animate existing geometry and camera together where needed.
 - UI panels: proposed 160–240 ms, ease-out on entry, fast exit. Hover/pressed feedback 80–140 ms. Respect reduced motion by settling immediately or using nonspatial feedback.

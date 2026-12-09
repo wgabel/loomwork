@@ -82,9 +82,12 @@ export class BranchDrag {
     for(let i=0;i<this.moving.length;i++){const n=this.moving[i],s=this.starts[i];n.x=s.x;n.y=s.y;if(s.pinned===undefined)delete n.pinned;else n.pinned=s.pinned;}
     for(const e of this.edges)updateEdge(e);this.scene.bounds=this.originalBounds;
   }
-  finish(){
+  finish({preservePreview=false}={}){
     const dx=this.dx,dy=this.dy;this.cancel();
     const adjusted=avoidOverlap(this.moving,this.fixed,dx,dy);
-    return placementFor(this.scene,this.org,this.node,adjusted.x,adjusted.y,this.single);
+    const placement=placementFor(this.scene,this.org,this.node,adjusted.x,adjusted.y,this.single);
+    // The correction morph starts at the displayed drop, not the pre-drag layout.
+    if(preservePreview)this.preview(dx,dy);
+    return placement;
   }
 }
