@@ -14,15 +14,17 @@
 </header>
 <div class="lab-controls" aria-label="Experiment controls">
   <label>Scenario <select id="scenario"><option value="normal">Normal</option><option value="crowded">Crowded</option><option value="long">Long names</option></select></label>
-  <label>Detail placement <select id="placement"><option value="adjacent">Beside node</option><option value="within">Within node</option></select></label>
+  <label>Experiment <select id="variant"><option value="quick">A · Fixed menu</option><option value="focus">B · Entity focus</option><option value="rings">C · Focus with rings</option></select></label>
   <label class="lab-motion"><input id="reduce" type="checkbox"> Reduce motion</label>
 </div>
 <main id="lab-stage" class="lab-stage" aria-label="Interactive example graph">
+  <div class="lab-gesture" aria-hidden="true"></div>
   <svg id="edges" class="lab-edges" aria-hidden="true"></svg>
   <div id="nodes" class="lab-nodes"></div>
-  <section id="detail" class="lab-detail" aria-label="Selected node details" hidden></section>
-  <div id="actions" class="lab-actions" aria-label="Selected node actions" hidden></div>
-  <form id="edit" class="lab-edit" hidden></form>
+  <section id="shell" class="lab-shell" aria-label="Selected entity" inert>
+    <div id="detail" class="lab-content"></div>
+    <form id="edit" class="lab-content lab-edit" inert></form>
+  </section>
   <div class="lab-zoom" aria-label="Camera controls">
     <button id="out" aria-label="Zoom out">−</button>
     <output id="zoom">100%</output>
@@ -30,7 +32,7 @@
     <button id="fit">Fit</button>
   </div>
 </main>
-<footer class="lab-footer"><span id="context" role="status">Select a node</span><button id="details-fallback" hidden>Read details</button><button id="action-fallback" hidden>Actions</button><span id="level" class="muted"></span></footer>
+<footer class="lab-footer"><span id="context" role="status">Select a node</span><button id="action-toggle" disabled>Actions</button><button id="focus-toggle" disabled>Enter focus</button><span id="level" class="muted"></span></footer>
 <script type="module" src="./exploration.js"></script>
 </body>
 </html>
