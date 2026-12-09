@@ -61,3 +61,14 @@ test('focus and morph share pose interpolation with independent cameras',()=>{
 test('organization detail camera uses only marker and viewport inputs',()=>{
  assert.equal(organizationFocusCamera.length,4,'detail camera must not require an unused scene argument');
 });
+
+test('bounded Structure camera timing survives stalls and background reset',()=>{
+ const c=new Camera(),m=new CameraMotion(c,()=>{},{bounded:true});
+ m.start({x:1000,y:0,scale:2},0);
+ m.advance(16.7);const before=c.x;
+ m.advance(2016.7);assert.ok(m.active);assert.ok(c.x>before&&c.x<250);
+ const displayed={...c};m.resetClock();m.advance(32016.7);assert.deepEqual({...c},displayed);
+ for(let i=1;i<=100&&m.active;i++)m.advance(32016.7+i*16.7);
+ assert.deepEqual({...c},{x:1000,y:0,scale:2});assert.equal(m.active,false);
+ m.start({x:0,y:0,scale:1},40000);m.finishImmediately();assert.equal(m.active,false);assert.equal(c.x,0);
+});
