@@ -25,7 +25,7 @@ test('projections share identity, hierarchy, and selection; folder is preorder',
 });
 test('shared commands are immutable and enforce acyclic containment',()=>{
   const original=createDemo(2,2,2);
-  const added=applyCommand(original,{type:'add',id:'person-x',kind:'person',name:'Alex',parentId:'d-0-t-0'});
+  const added=applyCommand(original,{type:'add',id:'person-x',name:'Alex',parentId:'d-0-t-0'});
   assert.equal(original.get('person-x'),undefined);
   assert.equal(added.get('person-x').name,'Alex');
   const renamed=applyCommand(added,{type:'rename',id:'person-x',name:'Morgan'});
@@ -33,7 +33,7 @@ test('shared commands are immutable and enforce acyclic containment',()=>{
   assert.equal(moved.get('person-x').name,'Morgan');assert.equal(moved.get('person-x').parentId,'d-1-t-0');
   assert.equal(applyCommand(moved,{type:'move',id:'person-x',parentId:'company'}).get('person-x').parentId,'company');
   assert.throws(()=>applyCommand(moved,{type:'move',id:'d-1',parentId:'person-x'}),/cycle/i);
-  assert.throws(()=>applyCommand(moved,{type:'add',id:'person-x',kind:'person',name:'Duplicate',parentId:'d-0-t-0'}));
+  assert.throws(()=>applyCommand(moved,{type:'add',id:'person-x',name:'Duplicate',parentId:'d-0-t-0'}));
   const workspace=new Workspace(original);workspace.focus('d-0-t-0');workspace.replaceOrganization(added);
   assert.equal(workspace.focusId,'d-0-t-0');assert.ok(project(workspace,'folder').byId.has('person-x'));
 });
