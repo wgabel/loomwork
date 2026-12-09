@@ -30,7 +30,7 @@ test('CLI and API share revisioned state that survives server restart',{timeout:
   server=await start(file);
   const client=new OrganizationClient(server.url),before=await client.snapshot();
   const result=await cli(server.url,'add','--parent','d-0-t-0','--name','CLI person','--id','cli-person');
-  assert.equal(result.code,0,result.stderr);assert.equal(JSON.parse(result.stdout).entity.id,'cli-person');assert.equal(JSON.parse(result.stdout).entity.kind,'node');
+  assert.equal(result.code,0,result.stderr);assert.equal(JSON.parse(result.stdout).entity.id,'cli-person');assert.equal('kind' in JSON.parse(result.stdout).entity,false);
   const current=await client.snapshot();assert.equal(current.revision,before.revision+1);
   assert.ok(current.records.some(n=>n.id==='cli-person'));
   await assert.rejects(client.execute({type:'rename',id:'cli-person',name:'Old revision'},before.revision),/Revision conflict/);
