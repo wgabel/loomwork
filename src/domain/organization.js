@@ -11,7 +11,7 @@ import {validateEntityColor} from './entity-color.js';
  */
 export class Organization {
   #nodes=new Map();#children=new Map();#rootId;#rootIds=[];#relationships=[];#work;
-  #depths=new Map();#roots=new Map();#intervals=new Map();
+  #depths=new Map();#roots=new Map();#intervals=new Map();#linkPairs=new Set();
   constructor(records,relationships=[],work={}){
     for(const record of records){
       if(typeof record.id!=='string'||!record.id.trim()||typeof record.name!=='string'||!record.name.trim()||
@@ -54,13 +54,11 @@ export class Organization {
     }
     if(visited!==this.#nodes.size)throw new Error('Hierarchy cycle: parent chain does not reach a root');
     for(const children of this.#children.values())Object.freeze(children);
-    const ids=new Set(),pairs=new Set();
+    const ids=new Set();
     for(const link of relationships){
-      const external=this.get(link.externalId),internal=this.get(link.internalId),pair=JSON.stringify([link.externalId,link.internalId]);
-      if(typeof link.id!=='string'||!link.id.trim()||ids.has(link.id)||this.get(link.id)||pairs.has(pair)||
-        !external||external.parentId!==null||external.id===this.#rootId||!internal||
-        this.rootOf(internal.id)!==this.#rootId)throw new Error('Invalid or duplicate collaboration link');
-      ids.add(link.id);pairs.add(pair);
+      if(typeof link.id!=='string'||!link.id.trim()||ids.has(link.id)||this.get(link.id)||
+        !this.canLinkTo(link.externalId,link.internalId))throw new Error('Invalid or duplicate collaboration link');
+      ids.add(link.id);this.#linkPairs.add(JSON.stringify([link.externalId,link.internalId]));
       this.#relationships.push(Object.freeze({id:link.id,externalId:link.externalId,internalId:link.internalId}));
     }
     Object.freeze(this.#relationships);this.#work=new WorkPortfolio(this,work);
@@ -79,6 +77,12 @@ export class Organization {
     const path=[];
     for(let node=this.get(id);node;node=node.parentId===null?undefined:this.get(node.parentId))path.push(node);
     return path.reverse();
+  }
+  /** Collaboration connects another root to an unlinked primary-root node. */
+  canLinkTo(externalId,internalId){
+    const external=this.get(externalId),internal=this.get(internalId);
+    return Boolean(external&&external.parentId===null&&externalId!==this.#rootId&&internal&&
+      this.rootOf(internalId)===this.#rootId&&!this.#linkPairs.has(JSON.stringify([externalId,internalId])));
   }
   /** All movable nodes use the same parent eligibility. Root boundaries remain
    * intact; moving into one's own subtree would introduce a cycle. */
