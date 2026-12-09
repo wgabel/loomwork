@@ -133,3 +133,7 @@ ViewportRuntime.pick(point,options) is the common entry point for all three canv
 
 ## Shared frame ownership (R4d1)
 Each ViewportRuntime optionally owns one existing FrameClock, with injectable request/cancel functions and a draw callback. invalidate() coalesces requests, cancelFrame() cancels the queued frame, and the callback returns whether work remains. Camera-only callers do not require a clock. AtlasMap delegates to its runtime. Structure no longer owns a separate requestAnimationFrame path for projection morphs: the same runtime callback dispatches either the active morph or ordinary drawing, not both. Existing interruption, camera motion, native folder suppression, label policy, timing and transition metrics stay with the adapters. Each layer still has independent state and a demand-driven clock; no global continuous render loop or automatic redraw on camera methods. Browser observer wiring remains a separate slice.
+
+
+## Shared browser viewport observation (R4d2)
+The existing DOM adapter owns observeViewport, registering canvas ResizeObserver, panel hidden-attribute observation, optional layer-position observation, surface-only transitionend and reduced-motion change listeners. A single mutation observer per viewport coalesces panel/position changes; returned cleanup disconnects listeners and observers. Structure and AtlasMap share this binding while retaining their existing resize/retarget, folder, and active-layer redraw policies. Initial resize remains explicit in the binding. No extra scheduling path or rendering dependency.
