@@ -245,7 +245,7 @@ canvas.dragging { cursor:grabbing; }
 /* Folder mode: native vertical scrolling, bounded DOM rows, no camera gestures.
  * Keep the layer rail in its own strip; narrow tables disclose type/context in
  * the accessible name rather than forcing horizontal scrolling. */
-.folder-table {position:absolute;inset:0 118px 0 0;display:flex;flex-direction:column;min-width:0;background:var(--surface-canvas);container-type:inline-size;}
+.folder-table {position:absolute;inset:0 128px 0 0;display:flex;flex-direction:column;min-width:0;background:var(--surface-canvas);container-type:inline-size;}
 .folder-grid {display:flex;flex-direction:column;flex:1;min-height:0;outline-offset:-2px;}
 .folder-grid:focus-visible {outline:2px solid var(--accent-selection);}
 .folder-header,.folder-row {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,.8fr) minmax(0,1fr);align-items:center;gap:8px;}
@@ -281,7 +281,7 @@ canvas.dragging { cursor:grabbing; }
   .context-toolbar[data-docked=true] .context-action span {display:none;}
 }
 @media (max-width:600px) {
-  .folder-table {right:104px;}
+  .folder-table {right:112px;}
 }
 @media (pointer:coarse) {
   .folder-disclosure {width:28px;flex-basis:28px;}
