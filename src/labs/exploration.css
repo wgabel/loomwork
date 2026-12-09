@@ -26,3 +26,6 @@ body.exploration-lab{height:100dvh;overflow:auto}
 @media(max-width:600px){.lab-header,.lab-controls,.lab-footer{padding:6px 8px;gap:6px}.lab-controls label{gap:4px}.lab-controls select{max-width:155px}.lab-action-list button,.lab-footer button{min-height:44px}.lab-content{padding:8px}}
 .exploration-lab[data-reduce=true] .lab-label,.exploration-lab[data-reduce=true] .lab-meta{transition:none}
 @media(prefers-reduced-motion:reduce){.lab-label,.lab-meta{transition:none}}
+
+.lab-focus-extra{display:grid;gap:6px;overflow:hidden;flex:none;min-height:0}#ring-legend{overflow:hidden;min-height:0}
+.lab-content>*{flex:none}
