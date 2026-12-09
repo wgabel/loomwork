@@ -4,7 +4,7 @@ import {Camera} from '../src/canvas/camera.js';
 import * as labels from '../src/canvas/labels.js';
 const {labelCandidates,packLabels}=labels;
 const measure=text=>Array.from(text).length*7;
-const entity=(id,kind,x,y,radius,extra={})=>Object.freeze({id,kind,x,y,radius,name:id,...extra});
+const entity=(id,kind,x,y,radius,extra={})=>Object.freeze({id,kind,x,y,radius,root:kind==='company',name:id,...extra});
 const overlaps=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
 const pack=(nodes,{selected=null,reserved=[],obstacles=[],width=320,height=400}={})=>packLabels(labelCandidates(nodes,new Camera(),selected,width,height),width,height,measure,{reserved,obstacles});
 
