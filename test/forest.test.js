@@ -7,12 +7,11 @@ import {Workspace} from '../src/application/workspace.js';
 import {project} from '../src/canvas/projections.js';
 import {describeEntity} from '../src/application/entity-inspector.js';
 import {SceneMorph} from '../src/canvas/morph.js';
-test('legacy records normalize and external company remains an independent root',()=>{
- const legacy=new Organization([{id:'c',kind:'company',name:'Main',parentId:null}]);
- assert.equal(legacy.get('c').organizationType,'internal');
- const added=applyCommand(legacy,{type:'add',id:'v',kind:'company',name:'Vendor',parentId:null,organizationType:'vendor'});
+test('multiple roots are independent nodes with identical schemas',()=>{
+ const initial=new Organization([{id:'c',name:'Main',parentId:null}]);
+ const added=applyCommand(initial,{type:'add',id:'v',name:'Other',parentId:null});
  assert.deepEqual(added.rootIds,['c','v']);assert.deepEqual(added.childrenOf('c'),[]);
- assert.throws(()=>applyCommand(added,{type:'add',id:'bad',kind:'company',name:'Bad',parentId:null,organizationType:'internal'}));
+ assert.deepEqual(added.get('v'),{id:'v',name:'Other',parentId:null});
 });
 test('collaboration is separate from containment and validates cross-company endpoints',()=>{
  let org=createPartnerDemo();
@@ -33,8 +32,8 @@ test('both projections contain the same forest and separate collaboration edges'
  assert.equal(radial.relationships.length,2);
  assert.equal(folder.relationships.length,2);
  assert.deepEqual(radial.nodes.map(n=>n.id).sort(),folder.nodes.map(n=>n.id).sort());
- const internal=radial.nodes.filter(n=>w.organization.companyOf(n.id)==='company');
- const external=radial.nodes.filter(n=>w.organization.companyOf(n.id)!=='company');
+ const internal=radial.nodes.filter(n=>w.organization.rootOf(n.id)==='company');
+ const external=radial.nodes.filter(n=>w.organization.rootOf(n.id)!=='company');
  assert.ok(Math.max(...internal.map(n=>n.x+n.radius))<Math.min(...external.map(n=>n.x-n.radius)));
  assert.equal(radial.byId.get('company').x,0);
  assert.ok(radial.byId.get('ext-studio').radius<radial.byId.get('company').radius);

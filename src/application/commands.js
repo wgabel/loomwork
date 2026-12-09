@@ -1,10 +1,10 @@
-import {Organization,externalTypes} from '../domain/organization.js';
+import {Organization} from '../domain/organization.js';
 import {applyWorkCommand,workCommandTypes} from './work-commands.js';
 
 /** The application command boundary. No UI, HTTP, filesystem or Node dependencies.
  * Commands are data; adapters may supply identity, authorization and persistence.
  * @param {Organization} organization
- * @param {{type:string,id:string,name?:string,kind?:string,parentId?:string}} command
+ * @param {{type:string,id:string,name?:string,parentId?:string|null}} command
  */
 export function applyCommand(organization,command) {
   if(!command || typeof command.id!=='string' || !command.id.trim()) throw new Error('Command requires a stable entity ID');
@@ -20,16 +20,14 @@ export function applyCommand(organization,command) {
   switch(command.type) {
     case 'add':
       if(current||links.some(l=>l.id===command.id))throw new Error('Cannot add duplicate ID');
-      if(command.kind==='company'){
-        if(!externalTypes.includes(command.organizationType)||command.parentId!==null)throw new Error('External company requires a type and no parent');
-        records.push({id:command.id,kind:'company',name:command.name,parentId:null,organizationType:command.organizationType});
-      }else records.push({id:command.id,kind:command.kind,name:command.name,parentId:command.parentId});
+      if('kind' in command||'organizationType' in command||'rootRole' in command)throw new Error('Nodes have no predefined type');
+      records.push({id:command.id,name:command.name,parentId:command.parentId});
       break;
     case 'set-color':
     case 'rename':
     case 'move': {
       if(!current) throw new Error('Unknown entity: '+command.id);
-      if(command.type==='move'&&(current.kind==='company'||organization.companyOf(current.id)!==organization.companyOf(command.parentId)))throw new Error('Cannot move company or transfer across organizations');
+      if(command.type==='move'&&!organization.canMoveTo(current.id,command.parentId))throw new Error('Invalid move: root boundary, missing parent or hierarchy cycle');
       if(command.type==='set-color'&&command.color===undefined)throw new Error('Color is required');
       const next=command.type==='rename'?{...current,name:command.name}:command.type==='set-color'?{...current,color:command.color}:{...current,parentId:command.parentId};
       records[records.findIndex(n=>n.id===current.id)]=next;

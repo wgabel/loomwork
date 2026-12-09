@@ -27,7 +27,7 @@ test('branch placement translates descendants, preserves fixed nodes and nested 
  assert.equal(dept.id,p.id);
  for(const e of after.edges){assert.equal(e.minX,Math.min(e.from.x,e.to.x));assert.equal(e.maxY,Math.max(e.from.y,e.to.y));}
  // Changing the automatic ring radii does not change pinned parent-relative anchors.
- w.collapseTeams();const collapsed=project(w,'radial');
+ w.collapseDeepBranches();const collapsed=project(w,'radial');
  close(pos(collapsed.byId.get('d-0')),pos(after.byId.get('d-0')));
  w.expandAll();close(pos(project(w,'radial').byId.get('d-0-t-0')),pos(after.byId.get('d-0-t-0')));
 });
@@ -38,7 +38,7 @@ test('single-node movement leaves descendants where they were and preserves hidd
  const after=project(w,'radial');
  for(const n of before.nodes)close(pos(after.byId.get(n.id)),{x:n.x+(n.id===node.id?64:0),y:n.y+(n.id===node.id?-45:0)});
  w.layout.set(placementFor(after,org,after.byId.get('p-0'),20,5));
- w.collapseTeams();w.layout.resetBranch(org,'d-0-t-0');
+ w.collapseDeepBranches();w.layout.resetBranch(org,'d-0-t-0');
  assert.equal(w.layout.size,0);
  assert.deepEqual(project(w,'folder').nodes,project(new Workspace(org),'folder').nodes);
 });

@@ -8,7 +8,7 @@ import {createDemo} from '../src/infrastructure/demo.js';
 import {applyCommand} from '../src/application/commands.js';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
-const file=resolve(process.env.LOOMWORK_DATA??resolve(root,'.loomwork/organization.json'));
+const file=resolve(process.env.LOOMWORK_DATA??resolve(root,'.loomwork/structure.json'));
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
 const port=Number(process.env.PORT??4173);
 let organization,revision;

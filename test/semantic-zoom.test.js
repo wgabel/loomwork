@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {Camera} from '../src/canvas/camera.js';
 import {labelCandidates,packLabels} from '../src/canvas/labels.js';
 
-const entity=(id,kind,x,y,radius,extra={})=>Object.freeze({id,kind,x,y,radius,name:id,...extra});
+const entity=(id,kind,x,y,radius,extra={})=>Object.freeze({id,kind,x,y,radius,root:kind==='company',name:id,...extra});
 const measure=text=>Array.from(text).length*7;
 const label=(node,camera,selected=null,width=800,height=600,showWork=true)=>packLabels(labelCandidates([node],camera,selected,width,height,showWork),width,height,measure)[0];
 const texts=label=>label.lines.map(line=>line.text);
@@ -14,9 +14,9 @@ test('zoom reveals actual context without changing geometry or text size class',
   c.scale=.5;const far=label(n,c);
   assert.deepEqual(texts(far),['Engineering']);
   c.scale=1;const near=label(n,c);
-  assert.deepEqual(texts(near),['Engineering','Department · 4 teams']);
+  assert.deepEqual(texts(near),['Engineering','4 children']);
   c.scale=2;const deep=label(n,c);
-  assert.deepEqual(texts(deep),['Engineering','Department · 4 teams','Acme · 3 open']);
+  assert.deepEqual(texts(deep),['Engineering','4 children','Acme · 3 open']);
   assert.equal(far.lines[0].kind,deep.lines[0].kind);
   assert.deepEqual([n.x,n.y,n.radius],[0,0,22]);
 });
@@ -32,11 +32,11 @@ test('company landmarks remain eligible even at tiny projected radius',()=>{
 });
 test('actual context is used and work overlay is respected',()=>{
   const c=new Camera();c.scale=6;c.center(0,0,800,600);
-  const p=entity('Alex','person',0,0,6,{parentName:'Platform',openWork:1});
-  assert.deepEqual(texts(label(p,c,null,800,600,false)),['Alex','Person','Platform']);
+  const p=entity('Alex','person',0,0,6,{parentName:'Platform',openWork:1,childCount:0});
+  assert.deepEqual(texts(label(p,c,null,800,600,false)),['Alex','0 children','Platform']);
   const company=entity('Supplier','company',0,0,24,{organizationType:'vendor',childCount:0});
-  assert.deepEqual(texts(label(company,c)),['Supplier','Vendor · 0 departments']);
-  assert.deepEqual(texts(label(entity('Unknown','team',0,0,13),c)),['Unknown','Team']);
+  assert.deepEqual(texts(label(company,c)),['Supplier','0 children']);
+  assert.deepEqual(texts(label(entity('Unknown','team',0,0,13),c)),['Unknown']);
 });
 test('optional detail yields to neighboring identities and stays inside viewport',()=>{
   const c=new Camera();

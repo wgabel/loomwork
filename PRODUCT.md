@@ -16,15 +16,15 @@ Loomwork is a visual professional-memory atlas. Help users recognize who is resp
 
 ## Positioning
 
-One spatial workspace with three vertically ordered layers: Companies → Projects → History. Zoom changes the level of information, not merely its apparent size. Navigation preserves recognizable entities and contextual landmarks rather than replacing context with disconnected pages.
+One spatial workspace with three vertically ordered layers: Structure → Projects → History. Zoom changes the level of information, not merely its apparent size. Navigation preserves recognizable entities and contextual landmarks rather than replacing context with disconnected pages.
 
 ## Operating Context
 
-Users need to remember contacts and responsibilities at multiple organizations, see participants in projects, and capture multiple meeting notes on some days and no notes on others. Chronology and relationships are more important than a flat list of documents.
+A professional organization is one example of a structure, not an enforced schema. Users can represent arbitrary hierarchies such as assemblies, topics or workspaces. Users may need to remember contacts and responsibilities at multiple organizations, see participants in projects, and capture multiple meeting notes on some days and no notes on others. Chronology and relationships are more important than a flat list of documents.
 
 ## Capabilities and Constraints
 
-The existing dependency-free web prototype has a company forest, project/ticket records, context filtering, three atlas layers, animated camera focus, editable identity colors, breadcrumbs and manual radial branch placement. History remains fictional example data. Real journal capture, responsibilities, explicit participants and production security are planned. Use the actual source and current tests to verify status. See [the full product handoff](docs/PROJECT_CONTEXT.md).
+The existing dependency-free web prototype has an arbitrary node forest, project/ticket records, context filtering, three atlas layers, animated camera focus, editable identity colors, breadcrumbs and manual radial branch placement. History remains fictional example data. Real journal capture, responsibilities, explicit participants and production security are planned. Use the actual source and current tests to verify status. See [the full product handoff](docs/PROJECT_CONTEXT.md).
 
 No real customer or employee data belongs in public fixtures. The public demo and local API are not production-ready storage.
 

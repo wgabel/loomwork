@@ -7,12 +7,13 @@ export const layerColors=Object.freeze({companies:'#8eafff',projects:'#64d8b0',n
 export function organizationColors(org){
   if(cache.has(org))return cache.get(org);
   const colors=new Map();
-  function visit(id,fallback,custom=false){
-    const node=org.get(id),color=node.color??fallback,hasCustom=custom||Boolean(node.color);
+  const stack=org.rootIds.map(id=>({id,fallback:id===org.rootId?'#9bb9ff':'#e5b763',custom:false})).reverse();
+  while(stack.length){
+    const {id,fallback,custom}=stack.pop(),node=org.get(id),color=node.color??fallback,hasCustom=custom||Boolean(node.color);
     colors.set(id,color);
-    for(const [i,child] of org.childrenOf(id).entries())visit(child,node.kind==='company'&&!hasCustom?branchPalette[i%branchPalette.length]:color,hasCustom);
+    const children=org.childrenOf(id);
+    for(let i=children.length-1;i>=0;i--)stack.push({id:children[i],fallback:node.parentId===null&&!hasCustom?branchPalette[i%branchPalette.length]:color,custom:hasCustom});
   }
-  for(const id of org.rootIds)visit(id,id===org.rootId?'#9bb9ff':'#e5b763');
   cache.set(org,colors);return colors;
 }
 export function organizationColor(org,id){return organizationColors(org).get(id)??layerColors.companies;}

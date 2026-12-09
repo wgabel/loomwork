@@ -1,30 +1,39 @@
 import {projectRelationships} from './relationships.js';
 const TAU = Math.PI * 2;
 import {organizationColors} from '../presentation/entity-colors.js';
-const radii = Object.freeze({company:32,department:22,team:13,person:6});
+const radii=Object.freeze([32,22,13,6]);
+const radiusOf=(org,node)=>node.parentId===null&&org.rootOf(node.id)!==org.rootId?24:radii[Math.min(3,org.depthOf(node.id))];
 const ringGap = 130;
 
 /** Deterministic scene from a visible containment tree. Scene geometry is independent of the camera. */
 function buildCluster(workspace,rootId) {
   const org = workspace.organization;
   const levels = [],colors=organizationColors(org);
-  function measure(id, depth) {
-    const node = org.get(id);
-    const children = workspace.visibleChildren(id).map(child => measure(child, depth+1));
-    return {node, depth, color:colors.get(id), children, weight:children.length ? children.reduce((sum,c)=>sum+c.weight,0) : 1};
+  // Iterative measurement and placement support arbitrary depth without
+  // a JavaScript call-stack limit. Preserve sibling order and sector weights.
+  const entries=[],stack=[{id:rootId,depth:0,parent:null}];
+  while(stack.length){
+    const {id,depth,parent}=stack.pop(),node=org.get(id);
+    const entry={node,depth,color:colors.get(id),children:[],weight:0};
+    entries.push(entry);if(parent)parent.children.push(entry);
+    const children=workspace.visibleChildren(id);
+    for(let i=children.length-1;i>=0;i--)stack.push({id:children[i],depth:depth+1,parent:entry});
   }
-  const tree = measure(rootId, 0);
-  function assign(entry, start, span, parentId) {
-    const angle = start+span/2;
-    (levels[entry.depth] ??= []).push({entry,angle,parentId});
-    let cursor = start;
-    for (const child of entry.children) {
-      const childSpan = span * child.weight / entry.weight;
-      assign(child,cursor,childSpan,entry.node.id);
-      cursor += childSpan;
+  for(let i=entries.length-1;i>=0;i--){
+    const entry=entries[i];entry.weight=entry.children.length?entry.children.reduce((sum,c)=>sum+c.weight,0):1;
+  }
+  const assign=[{entry:entries[0],start:-Math.PI,span:TAU,parentId:null}];
+  while(assign.length){
+    const {entry,start,span,parentId}=assign.pop(),angle=start+span/2;
+    (levels[entry.depth]??=[]).push({entry,angle,parentId});
+    let cursor=start;
+    const children=[];
+    for(const child of entry.children){
+      const childSpan=span*child.weight/entry.weight;
+      children.push({entry:child,start:cursor,span:childSpan,parentId:entry.node.id});cursor+=childSpan;
     }
+    for(let i=children.length-1;i>=0;i--)assign.push(children[i]);
   }
-  assign(tree,-Math.PI,TAU,null);
   const nodes = [], edges = [], byId = new Map();
   let radius = 0;
   for (let depth=0; depth<levels.length; depth++) {
@@ -35,7 +44,7 @@ function buildCluster(workspace,rootId) {
         for (let i=0;i<level.length;i++) {
           const a=level[i], b=level[(i+1)%level.length];
           const gap = (b.angle-a.angle+TAU)%TAU;
-          const spacing = radii[a.entry.node.kind]+radii[b.entry.node.kind]+12;
+          const spacing = radiusOf(org,a.entry.node)+radiusOf(org,b.entry.node)+12;
           required = Math.max(required,spacing/(2*Math.sin(Math.max(1e-9,Math.min(gap,TAU-gap))/2)));
         }
       }
@@ -43,7 +52,7 @@ function buildCluster(workspace,rootId) {
     }
     for (const {entry,angle,parentId} of level) {
       const {node,color} = entry;
-      const item = {id:node.id,kind:node.kind,name:node.name,x:Math.cos(angle)*radius,y:Math.sin(angle)*radius,radius:node.kind==='company'&&node.organizationType!=='internal'?24:radii[node.kind],color,...(node.kind==='company'?{organizationType:node.organizationType}:{}),childCount:org.childrenOf(node.id).length,collapsed:workspace.isCollapsed(node.id)};
+      const item = {id:node.id,kind:'node',name:node.name,x:Math.cos(angle)*radius,y:Math.sin(angle)*radius,radius:radiusOf(org,node),depth:org.depthOf(node.id),root:node.parentId===null,secondaryRoot:node.parentId===null&&node.id!==org.rootId,color,childCount:org.childrenOf(node.id).length,collapsed:workspace.isCollapsed(node.id)};
       nodes.push(item); byId.set(item.id,item);
       if (parentId!==null) {
         const parent=byId.get(parentId);
@@ -61,7 +70,7 @@ function buildCluster(workspace,rootId) {
   return {nodes,edges,byId,bounds};
 }
 
-/** Deterministic forest layout. Primary stays at origin; external clusters occupy a separate band. */
+/** Deterministic forest layout. Primary stays at origin; other root clusters occupy a separate band. */
 export function buildScene(workspace){
   const [first,...rest]=workspace.visibleRoots,base=buildCluster(workspace,first);
   if(!rest.length)return {...base,relationships:projectRelationships(workspace.organization,base.byId)};

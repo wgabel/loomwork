@@ -355,3 +355,8 @@ The user subsequently requested Find Skills, Superpowers, Claude-Mem and Impecca
 ### 2026-12-09 user-directed folder/atlas consistency
 
 Folder mode must behave as a native hierarchical table, not a pannable canvas: vertical wheel/touch scroll, no canvas zoom, compact/normal/comfortable density, fixed header, selection without camera movement, existing expansion and explicit inspector. Keep the morph between radial and folder projections and independent viewport state. The user also requested unifying the code and behavior of all three atlas layers. Shared interaction runtime and one contextual action component should be used wherever possible; Companies, Projects and History keep distinct meaningful geometry. Do not create a new domain store, infer unsupported actions or make example history writable. See [canvas-first roadmap](design/CANVAS_FIRST_ROADMAP.md).
+
+
+### 2026-12-09 — arbitrary untyped Structure and POC reset
+
+User: do not call the nodes departments; they can model anything, e.g. Bike → Wheel 1 → Rubber → Screw 1, Screw 2, and Wheel 2. No predefined meaning, no fixed depth. Rename Companies to Structure. User explicitly stated backwards compatibility is unnecessary in this POC. Use one untyped node schema, no legacy kinds, no migration, fresh demo/storage keys, no compatibility aliases. Do not delete old files or storage. Work ownership/assignment is allowed on every node. Structural root boundary and separate links remain until separately changed. Use shared renderers, commands and inspector; structure/position is derived. Historical passages about fixed node roles are superseded by this decision.

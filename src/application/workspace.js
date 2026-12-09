@@ -12,7 +12,7 @@ export class Workspace {
     this.#organization = organization;
     this.#focusId = this.#selectedId = organization.rootId;
     this.#searchIndex = Array.from(organization.values(), node => ({node, key: node.name.toLowerCase()}));
-    this.collapseTeams();
+    this.collapseDeepBranches();
   }
   replaceOrganization(organization) {
     this.#organization=organization;this.layout.prune(organization);
@@ -48,16 +48,16 @@ export class Workspace {
     return true;
   }
   expandAll() { this.#collapsed.clear(); }
-  collapseTeams() {
+  collapseDeepBranches() {
     this.#collapsed.clear();
-    for (const node of this.#organization.values()) if (node.kind === 'team') this.#collapsed.add(node.id);
+    for (const node of this.#organization.values()) if (this.#organization.depthOf(node.id)>=2&&this.#organization.childrenOf(node.id).length) this.#collapsed.add(node.id);
     this.#collapsed.delete(this.#focusId);
   }
   /** Reveal a search result by focusing its immediate container if needed. */
   reveal(id) {
     const node = this.#organization.get(id);
     if (!node) return false;
-    this.focus(node.kind === 'person' ? node.parentId : id);
+    this.focus(node.parentId!==null&&!this.#organization.childrenOf(id).length ? node.parentId : id);
     this.select(id);
     return true;
   }
