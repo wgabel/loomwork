@@ -19,21 +19,21 @@ function bike(){
 test('arbitrary untyped hierarchies support children at any depth',()=>{
  const org=bike();
  assert.equal(org.rootId,'bike');
- assert.equal(org.get('washer').kind,'node');
+ assert.deepEqual(org.get('washer'),{id:'washer',name:'Washer',parentId:'screw1'});
  assert.deepEqual(org.pathTo('washer').map(n=>n.name),['Bike','Wheel 1','Rubber','Screw 1','Washer']);
  assert.equal(org.depthOf('washer'),4);
- assert.deepEqual(describeEntity(org,'washer').actions,[{type:'add',kind:'node',parentId:'washer'}]);
+ assert.deepEqual(describeEntity(org,'washer').actions,[{type:'add',parentId:'washer'}]);
  const moved=applyCommand(org,{type:'move',id:'wheel2',parentId:'washer'});
  assert.equal(moved.depthOf('wheel2'),5);
  assert.throws(()=>applyCommand(moved,{type:'move',id:'wheel1',parentId:'wheel2'}),/cycle/i);
  assert.throws(()=>applyCommand(moved,{type:'move',id:'wheel2',parentId:'wheel2'}),/cycle/i);
  assert.throws(()=>applyCommand(moved,{type:'move',id:'wheel2',parentId:'missing'}));
 });
-test('legacy kinds are compatibility data, not restrictions',()=>{
- let org=new Organization([{id:'c',kind:'company',name:'Root',parentId:null},{id:'p',kind:'person',name:'Existing',parentId:'c'}]);
+test('nodes can be both parents and work owners or assignees',()=>{
+ let org=new Organization([{id:'c',name:'Root',parentId:null},{id:'p',name:'Existing',parentId:'c'}]);
  org=applyCommand(org,{type:'add',id:'part',name:'Part',parentId:'p'});
- assert.equal(org.get('p').kind,'person');
- assert.ok(describeEntity(org,'p').actions.some(a=>a.kind==='node'));
+ assert.equal(org.get('p').name,'Existing');
+ assert.ok(describeEntity(org,'p').actions.some(a=>a.parentId==='p'));
  assert.ok(!describeEntity(org,'p').candidates.some(n=>n.id==='part'||n.id==='p'));
  org=applyCommand(org,{type:'project-add',id:'pr',title:'Work',ownerId:'p'});
  org=applyCommand(org,{type:'work-add',id:'item',title:'Task',projectId:'pr',assigneeId:'c'});
@@ -55,7 +55,10 @@ test('cycle and disconnected parent chains are rejected before traversal',()=>{
 test('separate roots need not represent companies or collaboration partners',()=>{
  const org=applyCommand(bike(),{type:'add',id:'engine',name:'Engine',parentId:null});
  assert.deepEqual(org.rootIds,['bike','engine']);
- assert.equal(org.get('engine').kind,'node');
- assert.equal(org.get('engine').organizationType,undefined);
- assert.equal(org.get('engine').rootRole,'secondary');
+ assert.deepEqual(org.get('engine'),{id:'engine',name:'Engine',parentId:null});
+});
+
+test('typed POC records and typed add commands are rejected',()=>{
+ assert.throws(()=>new Organization([{...root,kind:'company'}]),/Unknown node property/);
+ assert.throws(()=>applyCommand(bike(),{type:'add',id:'legacy',kind:'person',name:'Legacy',parentId:'bike'}),/no predefined type/);
 });
