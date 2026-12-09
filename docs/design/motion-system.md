@@ -14,3 +14,5 @@ Organization and project node clicks use the same CameraMotion tween (320 ms smo
 
 
 Cross-layer identity motion uses one shared context anchor, source marker bounds before LayerDeck.sync(), and the existing 480 ms layer duration/easing. It moves to a compact upper-left dock below the landmarks (also on phones); back navigation uses the destination viewport's preserved camera and animates back toward the source marker. Interruptions cancel/retarget the single WAAPI animation, reduced motion settles immediately. The dock and scope controls participate in canvas label exclusions; no per-node DOM or new animation frame loop. Presence marks use square (project) and circle (history), with semantic counts at detail zoom. Selected-node actions expose keyboard-accessible navigation.
+
+Selected context portals follow the current rendered anchor on the existing frame clock. Dashed connectors are screen-space feedback; the actual navigation uses the existing ContextAnchor/LayerDeck transition. There is no independent animation or ambient redraw; reduced-motion mode remains immediate.

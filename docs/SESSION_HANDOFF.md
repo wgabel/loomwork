@@ -192,3 +192,6 @@ PR #50 initial run 48316110674: 161/165 tests passed. Four stale expectations re
 
 ## Direct contextual creation
 Approved project/task/history creation in active layers. Shared projectEditor/taskEditor forms replace duplicated Structure creation/edit forms; bounded native choices and explicit optional participants, revision-aware EditorSession, prefilled contextual owner and task assignee, new task and History toolbar actions. New entries use existing History editor with cancel. Successful creation selects the new record, switches to All only if it is outside current scope. Demo stays read-only. Browser regression includes direct creation and persisted relations, cancel, prior Structure creation and editor conflict handling. Verify final CI and inspect rendered screenshots before claiming visual completion.
+
+## Orbital context portals
+User selected options 1 and 6. Replaced square/circle presence marks with fixed-angle orbit segments, shared draw/bounds/hit geometry. Added two reusable native portal controls and dashed connectors for selected node, preserving layout and count queries; bounded placement falls back to existing toolbar. Tests for geometry, hit and exclusions, browser fixed-control cardinality; further navigation/device screenshot checks pending. Branch ui/orbital-context-portals.

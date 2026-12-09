@@ -6,7 +6,9 @@ import {OrganizationClient} from './application/organization-client.js';
 import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
 import {Camera} from './canvas/camera.js';
 import {CanvasRenderer,visibleNode} from './canvas/renderer.js';
-import {structureMarkerRadius} from './canvas/labels.js';
+import {structureMarkerRadius,structureDisclosure} from './canvas/labels.js';
+import {orbitMarks,hitOrbit} from './canvas/context-portals.js';
+import {LayerPortals} from './presentation/layer-portals.js';
 import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {Inspector} from './presentation/inspector.js';
@@ -87,7 +89,7 @@ function showFolder({reveal=false}={}){
   if(active)contextToolbar.dock(byId('folder-actions'));
   setFolderMode(true);canvas.dataset.tableVisible='true';
   byId('relationship-legend').hidden=true;
-  folder.show();
+  folder.show();layerPortals.hide();
   if(active){if(contextSelected&&folder.selectedIndex>=0)contextToolbar.presentDocked();else contextToolbar.hide();}
 }
 function hideFolder(){
@@ -104,6 +106,7 @@ const contextToolbar=new ContextToolbar(companySurface,{
     if(layer==='companies')invalidate();else atlas.maps[layer]?.invalidate();
   }
 });
+const layerPortals=new LayerPortals(companySurface,contextAction,()=>canvas.focus({preventScroll:true}));
 function contextAction(action,id){
   if(byId('atlas-stage').dataset.layer!=='companies'){atlas.contextAction(action,id);return;}
   if(session.workspace?.selectedId!==id)return;
@@ -132,7 +135,7 @@ const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>sessi
   contextToolbar.mount(companySurface);
   if(session.workspace){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model,isWritable());}
   if(folder.visible&&folder.scene)showFolder();else invalidate();
-},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:session.revision,writable:isWritable()})});
+},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();layerPortals.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:session.revision,writable:isWritable()})});
 /** Return a marker in surface-local coordinates; the anchor adapter converts
  * to stage geometry before/after layer transforms. */
 function structureAnchorPoint(id){
@@ -167,9 +170,12 @@ function drawNow(now=performance.now()){
   cameraMotion.advance(now);
   const reserved=canvasExclusions();
   let toolbarPosition=null;
+  const portalsEnabled=spatial()&&contextSelected&&!activeDrag&&reserved!==null&&byId('atlas-stage').dataset.layer==='companies';
+  if(!portalsEnabled)layerPortals.hide();
   renderer.draw(viewport.scene,viewport.index,camera,session.workspace.selectedId,{
     showWork:byId('show-work').checked,contextActive:contextSelected,hoveredId,reserved:reserved??[],now,reducedMotion:reducedMotion.matches,
-    resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved)
+    resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved),
+    resolvePortals:portalsEnabled?(placements,node)=>layerPortals.present(placements,node):null
   });
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
   if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.present(toolbarPosition);
@@ -337,7 +343,7 @@ function loadDemo(){
   folder.reset();spatialPoses.clear();clusterPacking=null;activeProjection=view();lastSpatial=spatial()?view():'radial';contextFocus=false;
   cancelLayoutDrag();
   const mode=byId('dataset').value;
-  contextSelected=false;contextToolbar.hide();panels.close('inspector');inspector.reset();
+  contextSelected=false;contextToolbar.hide();layerPortals.hide();panels.close('inspector');inspector.reset();
   return session.load(mode,({mode,error})=>{
     if(error){
       console.error('Workspace initialization failed:',error);
@@ -360,6 +366,25 @@ window.addEventListener('focus',refreshShared);
 function hit(point,options={}){
   return viewport.pick(point,{...options,target:transition.target,radiusOf:n=>structureMarkerRadius(n,camera.scale,viewport.scene.table??0)/camera.scale,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
+/** Arc clicks use the displayed geometry and existing contextual navigation.
+ * Exact node bodies win over a nearby arc, especially on touch devices. */
+function orbitAt(point,options={}){
+  const scene=viewport.scene,index=viewport.index;
+  if(!scene||!index||!spatial()||folder.visible||(scene.table??0)>=.5||activeDrag)return null;
+  const world=camera.screenToWorld(point.x,point.y),tolerance=options.touch?7:4;
+  const candidates=index.query({minX:world.x,maxX:world.x,minY:world.y,maxY:world.y},Math.max(index.maxRadius,34/camera.scale)+(8+tolerance)/camera.scale);
+  const selected=session.workspace.selectedId,disclosure=structureDisclosure(scene,selected,contextSelected,hoveredId);
+  let nearest=null,distance=Infinity;
+  for(const node of candidates){
+    if((node.opacity??1)<.45||!visibleNode(node,camera.scale)||transition.target&&!transition.target.byId.has(node.id))continue;
+    const p=camera.worldToScreen(node.x,node.y),r=structureMarkerRadius(node,camera.scale);
+    if(Math.hypot(point.x-p.x,point.y-p.y)<=r)return null;
+    if(disclosure.emphasis(node)!==1)continue;
+    const mark=hitOrbit(orbitMarks(node,p,r),point,tolerance);
+    if(mark){const d=Math.abs(Math.hypot(point.x-p.x,point.y-p.y)-mark.radius);if(d<distance){nearest={id:node.id,kind:mark.kind};distance=d;}}
+  }
+  return nearest;
+}
 canvas.addEventListener('pointermove',event=>{
   if(event.pointerType!=='mouse'||event.buttons||activeDrag||transition.active||!session.workspace||!spatial())return;
   const rect=canvas.getBoundingClientRect(),id=hit({x:event.clientX-rect.left,y:event.clientY-rect.top})?.id??null;
@@ -367,9 +392,9 @@ canvas.addEventListener('pointermove',event=>{
 });
 canvas.addEventListener('pointerleave',()=>{if(hoveredId!==null){hoveredId=null;invalidate();}});
 dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>byId('atlas-stage').dataset.layer==='companies'&&spatial()&&!folder.visible,
-  dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
+  dragCandidate:(p,options)=>{if(orbitAt(p,options))return null;const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,
-  pick:(p,options)=>{const n=hit(p,options);return n&&select(n.id)?n.id:null;},focus});
+  pick:(p,options)=>{const orbit=orbitAt(p,options);if(orbit){if(select(orbit.id))contextAction(orbit.kind,orbit.id);return null;}const n=hit(p,options);return n&&select(n.id)?n.id:null;},focus});
 byId('reset-layout').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for the current spatial layout?'))layoutAction('reset-all');});
 byId('dataset').addEventListener('change',()=>{
   if(!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=session.activeDataset;return;}

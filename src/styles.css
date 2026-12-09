@@ -327,3 +327,13 @@ canvas.dragging { cursor:grabbing; }
 .editor-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .editor-actions button {min-height:36px;}
 @media (pointer:coarse){.editor-actions button,.history-context button{min-height:44px;}}
+
+/* Two selected-context portals, never one element per graph node. Geometry
+   matches portalSize; existing canvas draw updates the transform directly. */
+.layer-portal {position:absolute;z-index:2;left:0;top:0;width:90px;height:64px;min-height:44px;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;gap:3px;background:transparent;border:0;color:var(--text-primary);font-size:11px;line-height:14px;cursor:pointer;}
+.layer-portal[hidden] {display:none;}
+.layer-portal:hover {background:transparent;}
+.portal-marker {display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--portal-color);border-radius:50%;background:var(--surface-panel);color:var(--portal-color);}
+.portal-marker svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
+.portal-label {max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--surface-canvas);}
+.layer-portal:hover .portal-marker,.layer-portal:focus-visible .portal-marker {background:var(--surface-hover);}
