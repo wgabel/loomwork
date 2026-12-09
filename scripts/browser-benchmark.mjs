@@ -508,6 +508,42 @@ try{
   assert.equal(await racePage.locator('#dataset').inputValue(),'small');
   assert.match(await racePage.locator('#counts').textContent(),/1,097 total nodes/);
   assert.equal(await racePage.locator('#connection').textContent(),'Read-only synthetic demo');
+  // A refresh failure belongs to the dataset that started the request.
+  // First establish the active-workspace failure behavior, then switch away
+  // while a second failing response is held. Neither case changes data.
+  const selectRaceDataset=async value=>{
+   await racePage.locator('#workspace-menu summary').click();
+   await racePage.selectOption('#dataset',value);
+   await racePage.waitForFunction(value=>document.querySelector('#connection').textContent.includes(value==='shared'?'synced with CLI':'Read-only synthetic demo'),value);
+  };
+  const holdFailedRefresh=async()=>{
+   let release,started;
+   const gate=new Promise(resolve=>{release=resolve;});
+   const captured=new Promise(resolve=>{started=resolve;});
+   await racePage.route(url+'/api/organization',async route=>{
+    started(route.request());
+    await gate;
+    await route.fulfill({status:503,contentType:'application/json',body:JSON.stringify({error:'Test storage outage'})});
+   },{times:1});
+   await racePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   return {request:await captured,release};
+  };
+  await selectRaceDataset('shared');
+  const activeFailure=await holdFailedRefresh();
+  try{
+   await deliverRefresh(activeFailure);
+   await racePage.waitForFunction(()=>document.querySelector('#connection').textContent==='Workspace storage unavailable');
+  }finally{activeFailure.release();}
+  await selectRaceDataset('small');
+  await selectRaceDataset('shared');
+  const obsoleteFailure=await holdFailedRefresh();
+  try{
+   await selectRaceDataset('small');
+   await deliverRefresh(obsoleteFailure);
+   assert.equal(await racePage.locator('#dataset').inputValue(),'small');
+   assert.match(await racePage.locator('#counts').textContent(),/1,097 total nodes/);
+   assert.equal(await racePage.locator('#connection').textContent(),'Read-only synthetic demo','A failed refresh from an obsolete dataset must not change the active connection status');
+  }finally{obsoleteFailure.release();}
  }finally{releaseSnapshot();await racePage.close();}
  const staticPage=await browser.newPage({viewport:{width:1440,height:900}});
  staticPage.on('pageerror',e=>{errors.push(e.message);console.error('Static browser error:',e.message);});
