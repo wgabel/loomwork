@@ -1,6 +1,7 @@
 import {interpolateCameraPose} from './camera-motion.js';
 import {ease} from './projections.js';
 import {EndpointPD} from './endpoint-pd.js';
+import {BoundedMotionClock} from './bounded-motion-clock.js';
 import {LiveDisclosureMotion} from './live-disclosure-motion.js';
 
 /** Prepared transition. Matches stable IDs, including entering and exiting branches.
@@ -142,16 +143,17 @@ export class ProjectionTransition {
   start(to,target,{duration=450,onComplete=this.onComplete,strategy='smoothstep',previous,mode='radial'}={}){
     const from=this.viewport.scene;
     const {x,y,scale}=this.viewport.camera;
-    if(!['smoothstep','endpoint-pd','live-pd'].includes(strategy))throw new Error('Unknown transition strategy: '+strategy);
+    if(!['smoothstep','bounded-smoothstep','endpoint-pd','live-pd'].includes(strategy))throw new Error('Unknown transition strategy: '+strategy);
     const live=strategy==='live-pd'?new LiveDisclosureMotion(previous??from,to,from,{mode,now:this.now}):null;
     if(live)to=live.current;
     const morph=new SceneMorph(from,to);
     const pd=strategy==='endpoint-pd'&&duration!==0?new EndpointPD({distance:morph.maxTravel}):null;
-    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,pd,live,
+    const clock=strategy==='bounded-smoothstep'&&duration!==0?new BoundedMotionClock():null;
+    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,pd,live,clock,elapsed:0,
       started:this.now(),manualCamera:false,previous:null,intervals:[],cpu:[],discardedMs:0,maxSteps:0};
   }
-  resetMotionClock(){this.#session?.pd?.resetClock();this.#session?.live?.resetClock();}
-  finishImmediately(){if(this.#session){this.#session.duration=0;this.#session.pd=null;}}
+  resetMotionClock(){this.#session?.pd?.resetClock();this.#session?.live?.resetClock();this.#session?.clock?.reset();}
+  finishImmediately(){if(this.#session){this.#session.duration=0;this.#session.pd=null;this.#session.clock=null;}}
   cancel(){this.#session=null;}
   releaseCamera(){if(this.#session)this.#session.manualCamera=true;}
   advanceLive(session,now,tick){
@@ -182,10 +184,13 @@ export class ProjectionTransition {
     const tick=this.now();
     if(session.live)return this.advanceLive(session,now,tick);
     const scale=session.manualCamera?this.viewport.camera.scale:Math.max(this.viewport.camera.scale,target.scale);
-    const frame=session.pd?.advance(now,scale);
-    const progress=frame?frame.progress:duration===0?1:Math.max(0,Math.min(1,(now-started)/duration));
+    const frame=session.pd?.advance(now,scale),bounded=session.clock?.advance(now,()=>{});
+    if(bounded)session.elapsed+=bounded.admittedMs;
+    const elapsed=bounded?session.elapsed:now-started;
+    const progress=frame?frame.progress:duration===0?1:Math.max(0,Math.min(1,elapsed/duration));
     const t=frame?progress:ease(progress);
-    if(frame){session.discardedMs+=frame.discardedMs;session.maxSteps=Math.max(session.maxSteps,frame.steps);}
+    const timing=frame??bounded;
+    if(timing){session.discardedMs+=timing.discardedMs;session.maxSteps=Math.max(session.maxSteps,timing.steps);}
     
     if(session.previous!==null)intervals.push(now-session.previous);
     session.previous=now;
@@ -195,7 +200,7 @@ export class ProjectionTransition {
     this.draw(now);cpu.push(this.now()-tick);
     if(progress<1)return true;
     this.#session=null;
-    session.onComplete({frames:cpu.length,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),started,...(session.pd?{discardedMs:session.discardedMs,maxSteps:session.maxSteps}:{})});
+    session.onComplete({frames:cpu.length,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),started,...(session.pd||session.clock?{discardedMs:session.discardedMs,maxSteps:session.maxSteps}:{})});
     return false;
   }
 }

@@ -39,7 +39,7 @@ export function incrementalDisclosure(previous,target,{gap=16,mode='radial'}={})
  const current=new Map(),parents=new Map(target.edges.map(e=>[e.to.id,e.from.id])),pending=new Map(),conflicts=[],conflictKeys=new Set();
  for(const n of target.nodes){
   const old=previous.byId.get(n.id);
-  if(old){const copy={...n,x:old.x,y:old.y};if(old.anchorX!==undefined){copy.anchorX=old.anchorX;copy.anchorY=old.anchorY;}current.set(n.id,copy);}
+  if(old){const copy={...n,x:old.x,y:old.y,anchorX:old.anchorX??old.x,anchorY:old.anchorY??old.y};current.set(n.id,copy);}
   else if(!parents.has(n.id))current.set(n.id,{...n});
   else{
    const parent=parents.get(n.id);

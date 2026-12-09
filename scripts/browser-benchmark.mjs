@@ -206,12 +206,79 @@ try{
    await focusPage.waitForFunction(()=>window.focusTransition?.reason==='focus'&&document.querySelector('#canvas').dataset.transition==='idle');
    const result=await focusPage.evaluate(()=>window.focusTransition);
    assert.equal(result.nodes,10);
+   assert.equal(result.strategy,'endpoint-pd');
    assert.ok(reducedMotion==='reduce'?result.frames===1:result.frames>1);
    assert.equal(await focusPage.locator('#counts').textContent(),'10 visible / 19 total nodes');
    assert.equal(await focusPage.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering 1');
    assert.equal(await focusPage.locator('#inspector-panel').isVisible(),false);
-   const focusZoom=await focusPage.locator('#zoom').textContent();
+   let focusZoom=await focusPage.locator('#zoom').textContent();
    if(screenshotDir)await focusPage.screenshot({path:join(screenshotDir,'contextual-focus-'+(projection==='cluster'?'cluster-':'')+reducedMotion+'.png')});
+   if(reducedMotion==='no-preference'){
+    // Production disclosure, not the lab. Capture actual Canvas2D marker
+    // calls with stable IDs supplied by the renderer's input scene. The
+    // hook is test-only; no diagnostics or globals in application code.
+    await focusPage.evaluate(async()=>{
+     const {CanvasRenderer}=await import('/src/canvas/renderer.js');
+     const original=CanvasRenderer.prototype.draw,ctx=document.querySelector('#canvas').getContext('2d');
+     window.structureFrames=[];window.structureStall=false;window.sampleDisclosure=false;
+     CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
+      if(!window.sampleDisclosure||!scene.byId.has('d-0-t-0'))return original.call(this,scene,index,camera,...args);
+      const points={},arc=ctx.arc,transform=ctx.setTransform,ids=['company','d-0','d-0-t-0','p-0','p-1','p-2'];
+      let transforms=0;
+      // The renderer's second transform is its world-space drawing pass;
+      // the first and third are screen-space. Do not compare DOMMatrix
+      // floating point values to the original JS camera values.
+      ctx.setTransform=function(...values){transforms++;return transform.apply(this,values);};
+      ctx.arc=function(x,y,r,...rest){
+       if(transforms===2){
+        for(const id of ids){const n=scene.byId.get(id);if(n&&Math.abs(n.x-x)<1e-7&&Math.abs(n.y-y)<1e-7)points[id]=[x,y,n.opacity??1];}
+       }
+       return arc.call(this,x,y,r,...rest);
+      };
+      try{const result=original.call(this,scene,index,camera,...args);
+       window.structureFrames.push({points,scale:camera.scale,x:camera.x,y:camera.y});
+       if(!window.structureStall&&['p-0','p-1','p-2'].some(id=>points[id]&&points[id][2]<1)){
+        window.structureStall=true;const until=performance.now()+500;while(performance.now()<until){}
+       }
+       return result;
+      }finally{ctx.arc=arc;ctx.setTransform=transform;}
+     };
+    });
+    await focusPage.click('#toggle-inspector');
+    const collapse=focusPage.locator('#details').getByRole('button',{name:'Collapse',exact:true});
+    await collapse.click();
+    await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
+    // Keep the focused camera, so the reveal is visible even on the edge
+    // of the cold overview. Start sampling only after inspector resize.
+    await focusPage.evaluate(()=>{
+     window.structureFrames=[];window.sampleDisclosure=true;
+     document.querySelector('#canvas').addEventListener('loomwork:transition',e=>{window.branchTransition=e.detail;},{once:true});
+    });
+    await focusPage.locator('#details').getByRole('button',{name:'Expand',exact:true}).click();
+    await focusPage.waitForFunction(()=>window.branchTransition?.reason==='branch'&&document.querySelector('#canvas').dataset.transition==='idle');
+    const sample=await focusPage.evaluate(()=>({frames:window.structureFrames,stalled:window.structureStall,report:window.branchTransition}));
+    await focusPage.evaluate(()=>{window.sampleDisclosure=false;});
+    assert.equal(sample.report.strategy,'endpoint-pd');
+    assert.ok(sample.stalled,'production branch reveal must paint an intermediate marker: '+JSON.stringify(sample.frames.slice(0,3)));
+    assert.ok(sample.report.discardedMs>400,'production branch must discard stalled time');
+    assert.ok(sample.report.maxSteps<=2);
+    const frames=sample.frames;
+    for(const frame of frames){
+     for(const id of ['company','d-0','d-0-t-0']){
+      if(!frame.points[id])continue;
+      const marker=before.byId.get(id);assert.ok(Math.hypot(frame.points[id][0]-marker.x,frame.points[id][1]-marker.y)<1e-6,id+' moved');
+     }
+    }
+    let compared=0;
+    for(let i=1;i<frames.length;i++)for(const id of ['p-0','p-1','p-2']){
+     const a=frames[i-1].points[id],b=frames[i].points[id];if(!a||!b)continue;
+     compared++;assert.ok(Math.hypot(a[0]-b[0],a[1]-b[1])*Math.max(frames[i-1].scale,frames[i].scale)<=12.01,'production marker jumped');
+    }
+    assert.ok(compared>0,'must compare actual rendered markers');
+    await focusPage.click('#toggle-inspector');
+    await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle');
+    focusZoom=await focusPage.locator('#zoom').textContent();
+   }
    // Check the actual projected parent/children, not only the breadcrumb.
    await focusPage.evaluate(()=>{
     const select=document.querySelector('#view');select.value='folder';select.dispatchEvent(new Event('change'));

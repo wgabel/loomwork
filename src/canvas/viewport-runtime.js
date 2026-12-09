@@ -38,8 +38,8 @@ export class ViewportRuntime {
     this.#scene=scene;this.#index=nextIndex;
   }
   pick(point,options){return pickScene(this.#scene,this.#index,this.camera,point,options);}
-  constructor(camera=new Camera(),{onState=()=>{},draw,requestFrame=fn=>requestAnimationFrame(fn),cancelFrame=id=>cancelAnimationFrame(id)}={}){
-    this.camera=camera;this.motion=new CameraMotion(camera,onState);this.width=1;this.height=1;
+  constructor(camera=new Camera(),{onState=()=>{},draw,boundedCamera=false,requestFrame=fn=>requestAnimationFrame(fn),cancelFrame=id=>cancelAnimationFrame(id)}={}){
+    this.camera=camera;this.motion=new CameraMotion(camera,onState,{bounded:boundedCamera});this.width=1;this.height=1;
     if(draw)this.#clock=new FrameClock(requestFrame,cancelFrame,draw);
   }
   /** Schedule at most one frame; the caller's draw policy decides continuation. */

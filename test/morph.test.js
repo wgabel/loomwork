@@ -95,3 +95,20 @@ test('PD retarget preserves displayed coordinates and last intent, reduced motio
  t.start(b,{...viewport.camera},{strategy:'endpoint-pd',duration:0});t.advance(now);
  assert.equal(viewport.scene,b);assert.equal(t.active,false);
 });
+
+test('bulk projection transition drops stalled time instead of jumping to its destination',()=>{
+ const a=motionScene(),b=motionScene(400);let now=0,report;
+ const viewport={camera:{x:0,y:0,scale:1},scene:a,setScene(scene){this.scene=scene;}};
+ const t=new ProjectionTransition(viewport,{now:()=>now,draw(){},onComplete:r=>report=r});
+ t.start(b,{x:200,y:40,scale:2},{strategy:'bounded-smoothstep',duration:450});
+ t.advance(now);assert.equal(viewport.scene.byId.get('a').x,64);
+ now=16.7;t.advance(now);const before=viewport.scene.byId.get('a').x;
+ now+=2000;t.advance(now);
+ assert.ok(t.active);assert.ok(viewport.scene.byId.get('a').x>before);
+ assert.ok(viewport.scene.byId.get('a').x<164,'stall must not complete bulk motion');
+ const displayed=viewport.scene.byId.get('a').x;
+ t.resetMotionClock();now+=30000;t.advance(now);assert.equal(viewport.scene.byId.get('a').x,displayed);
+ for(let i=0;i<100&&t.active;i++){now+=16.7;t.advance(now);}
+ assert.equal(viewport.scene,b);assert.equal(t.active,false);
+ assert.ok(report.discardedMs>1900);assert.ok(report.maxSteps<=2);
+});

@@ -81,13 +81,17 @@ Implementation ledger (PR #62): live driver in `src/canvas/live-disclosure-motio
 
 ## Task 4 — Comparative evidence and release decision
 
+**Decision recorded:** [PD_LAYOUT_EXPERIMENT_RESULTS.md](../../design/PD_LAYOUT_EXPERIMENT_RESULTS.md). User preferred both PD variants equally and asked to finish; choose incremental endpoints + endpoint PD, leave live PD experimental. Remaining comprehensive comparative measurements are not claimed complete; release scope is existing Structure spatial views.
+
 **Files:** create `docs/design/PD_LAYOUT_EXPERIMENT_RESULTS.md`; add dedicated headless comparison script only if existing benchmark cannot express comparison.
 
 - [ ] Run `npm test`, `npm run check:architecture`, `npm run benchmark`, `npm run build:pages`, `npm run benchmark:browser`; use CI actual results and artifacts, distinguish visual inspection from tests.
 - [ ] Compare all three variants on identical fixtures incl. actual production-shaped demo, 1k/10k and dense contact neighborhoods. Report median/p95 solve/frame time, active nodes, displacement, overlaps, order violations, transient path, idle ticks, admitted/discarded time, maximum steps/paint, maximum frame displacement and visual-settle duration; record device and DPR. Log timeouts/conflicts. Evaluate against baseline and R01/R02, not just endpoint accuracy.
 - [ ] Review filmstrips at normal and reduced motion, first/last boundary, interruptions; request physical Android test before production rollout. If no evidence, state unverified. If endpoint PD yields the same visual quality for lower complexity, prefer it over live simulation. Record decision and stop. Commit docs.
 
-## Task 5 — Follow-up, separate PR after experiment acceptance (not part of lab implementation)
+## Task 5 — Production integration (PR #63)
+
+User explicitly approved completing the update. Implement StructureScenes for workspace/view logical histories, incremental local reveal and local pin reconciliation. Retain cold layouts for explicit bulk/reset and incompatible topology; no new production directional projections yet. Use shared endpoint PD on ordinary spatial interactions and bounded time for bulk/view morphs and Structure camera-only movement. See decision record and current CI for exact limitations and evidence.
 
 Use existing projection registry to distinguish spatial policies vs Folder; do not introduce a plugin framework. Replace hard-coded view checks in `src/canvas/projections.js`, `src/application/workspace.js`, `src/infrastructure/layout-storage.js`, `src/main.js` only when adding actual new views. Scope scene history, camera pose and pin preferences by dataset/view; keep parent-relative semantics, prune on reparent, avoid aliasing unknown views. Test independent storage, context selection, viewport restoration, real expand/collapse, drag correction and layout transitions across radial/cluster and horizontal/vertical. Audit current refresh behavior (unchanged snapshots must not relayout). Select the winning strategy from Task 4. Do not integrate into History time axis or Folder treegrid merely for consistency.
 
