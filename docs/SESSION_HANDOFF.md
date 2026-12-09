@@ -33,3 +33,7 @@ PR #12 merged; PR CI run 48191613363 passed. Follow-up branch `ui/contextual-nod
 ## Explicit editor lifecycle (phase 1A.3)
 
 PR #13 merged at c63852735f78c752a2215813599b48373ca9d04d; PR CI run 48193354575 succeeded. Follow-up branch `ui/explicit-entity-editor` removes selection-driven inspector opening in all layers; compact navigation reveals canvas, explicit editor stays open until dismissal, phone editor docks below the map (55% cap), and hidden company drafts guard layer changes. Browser regression tests updated; current branch not yet browser-verified, CI pending. Next verify CI and rendered screenshots, then refine contextual Add/More disclosures, shared toolbar in Projects/History, and semantic zoom. Do not claim off-center selection visibility or physical-device checks before testing.
+
+## Semantic zoom (phase 1B.1)
+
+PR #14 merged at 2fe1c521fd7c83bdff3b6433f8199b46d60ff71a; PR CI run 48245459874 succeeded. Branch `ui/semantic-zoom-labels` implements radial identity/context/deeper detail, fixed 14/12px fonts, identity-first label packing, true parent names, ellipsis and full selected label anchor. Seven exact-blob isolated tests RED 0/7 then GREEN 7/7; existing collision and 10,513-node label assertions passed in isolation. Full local checkout DNS blocked; projection tests, full CI, Chromium text assertions and screenshots pending. Next verify CI, then rail/node collision exclusions, detail hysteresis, other atlas layers and remaining explicit editor improvements. See [canvas-first roadmap](design/CANVAS_FIRST_ROADMAP.md).
