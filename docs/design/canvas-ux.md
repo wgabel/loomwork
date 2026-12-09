@@ -26,3 +26,7 @@ Radial label packing reserves visible node marker bounds and real shell/control 
 ## Pin marker refinement
 
 The previous three-segment marker could resemble a 7. Use a muted, symmetric outline pushpin with a separate needle, drawn in fixed CSS pixels. `pinMarkerBounds` is the common visibility and bounds contract for the radial renderer and collision packing; selected toolbar anchors also include the icon. Only strict `pinned === true` placements at a readable marker radius receive the icon; folder mode and automatically positioned branch descendants do not. Existing stored placements are preserved. Tests: 17 targeted pin, label-placement and manual-layout cases passed in an isolated V8 harness. No reproduction of every node being pinned was found in the deterministic projection; actual user screenshot/browser state not available. Full CI and rendered review pending.
+
+
+## Cluster projection
+An optional compact Structure layout packs visible subtree territories, with tighter leaf spacing and larger gaps between branch territories. Previous valid sibling offsets are preferred during incremental expansion; unchanged territories are placed before changed ones. The selected root stays fixed where possible, and a growing territory may translate if necessary. Shared labels, colors, input, camera and morph remain unchanged; Cluster and Radial have independent local placement preferences and camera poses. No visible enclosing boxes or continuous simulation. See [Cluster projection](CLUSTER_PROJECTION.md).
