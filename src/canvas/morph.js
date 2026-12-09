@@ -96,7 +96,7 @@ export class ProjectionTransition {
   advance(now){
     const session=this.#session;if(!session)return false;
     const {to,target,fromPose,morph,duration,started,intervals,cpu}=session;
-    const progress=duration===0?1:Math.min(1,(now-started)/duration),t=ease(progress);
+    const progress=duration===0?1:Math.max(0,Math.min(1,(now-started)/duration)),t=ease(progress);
     const tick=this.now();
     if(session.previous!==null)intervals.push(now-session.previous);
     session.previous=now;

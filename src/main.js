@@ -205,7 +205,7 @@ function animateProjection(reason,anchorId=null){
   setFolderMode(view()==='folder');
   const to=makeScene();
   let target=reason==='focus'&&spatial()?contextCamera(to,anchorId):null;
-  if(reason==='branch'&&view()==='cluster'){target=new Camera();restorePose(target,pose());}
+  if(spatial()&&['branch','layout','update'].includes(reason)){target=new Camera();restorePose(target,pose());}
   if(!target)target=fitCamera(to,view());
   if(reason==='view'&&spatial()){
     const saved=spatialPoses.get(view());
@@ -261,7 +261,7 @@ function layoutAction(action,id,dx=0,dy=0,single=false){
       drag.preview(dx/camera.scale,dy/camera.scale);layoutPrefs().set(drag.finish());
     }
   }
-  rebuild({refit:false});persistLayout();
+  animateProjection('layout');persistLayout();
 }
 function beginLayoutDrag(candidate){
   if(!layoutEnabled(candidate.id))return null;
@@ -273,8 +273,8 @@ function beginLayoutDrag(candidate){
     cancel:restore,
     finish:()=>{
       if(Math.hypot(drag.dx,drag.dy)*camera.scale<4){restore();return;}
-      const placement=drag.finish();activeDrag=null;layoutPrefs().set(placement);
-      rebuild({refit:false});persistLayout();
+      const placement=drag.finish({preservePreview:true});activeDrag=null;layoutPrefs().set(placement);
+      animateProjection('layout');persistLayout();
     }
   };
 }
@@ -289,13 +289,19 @@ function executeCommand(command,expectedRevision){
   return session.execute(command,expectedRevision,({organizationAdded})=>{
     updateSearch();
     if(organizationAdded)animateProjection('organization-added');
+    else if(spatial())animateProjection('update');
     else rebuild({refit:false});
     if(byId('atlas-stage').dataset.layer!=='companies')atlas.announce('Changes saved');
     else inspector.announce('Changes saved','success');
   });
 }
 function invalidate(){if(!transition.active&&!folder.visible)viewport.invalidate();}
-function fit(){if(!session.workspace||view()==='folder')return;contextFocus=false;cancelTransition();viewport.setScene(makeScene());viewport.fit(viewport.scene.bounds);invalidate();}
+function fit(){
+  if(!session.workspace||view()==='folder'||!viewport.scene)return;
+  contextFocus=false;cancelLayoutDrag();transition.releaseCamera();
+  const target=fitCamera(transition.target??viewport.scene,view());
+  viewport.focus(target,performance.now(),reducedMotion.matches);viewport.invalidate();
+}
 function rebuild({refit=true}={}) {
   cancelTransition();activeProjection=view();if(spatial())lastSpatial=view();viewport.setScene(makeScene());
   if(view()==='folder'){updatePanels();showFolder({reveal:refit});return;}
@@ -369,7 +375,7 @@ function loadDemo(){
 function canRefreshShared(){return isWritable()&&!transition.active&&!activeDrag&&!cameraMotion.active&&!inspector.busy&&!atlas.busy;}
 function refreshShared(){
   return session.refresh(canRefreshShared,()=>{
-    updateSearch();rebuild({refit:false});
+    updateSearch();if(spatial())animateProjection('update');else rebuild({refit:false});
     byId('connection').textContent=connectionLabel;
   },()=>{byId('connection').textContent='Workspace storage unavailable';});
 }
