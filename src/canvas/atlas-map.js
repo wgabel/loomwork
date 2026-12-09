@@ -2,7 +2,7 @@ import {Camera} from './camera.js';
 import {bindCanvas} from './interaction.js';
 import {drawAtlas} from './atlas-renderer.js';
 import {focusCamera} from './atlas-focus.js';
-import {ViewportRuntime,FrameClock,resizeCanvasBackingStore} from './viewport-runtime.js';
+import {ViewportRuntime,resizeCanvasBackingStore} from './viewport-runtime.js';
 import {bindViewportControls} from '../presentation/viewport-controls.js';
 import {LabelMotion} from './label-motion.js';
 import {readCanvasExclusions} from '../presentation/dom.js';
@@ -11,9 +11,8 @@ import {readCanvasExclusions} from '../presentation/dom.js';
 export class AtlasMap {
   constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true){
     this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;
-    this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{onState:state=>{canvas.dataset.cameraTransition=state;}});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
+    this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{onState:state=>{canvas.dataset.cameraTransition=state;},draw:now=>this.draw(now)});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
     this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
-    this.clock=new FrameClock(fn=>requestAnimationFrame(fn),id=>cancelAnimationFrame(id),now=>this.draw(now));
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.surface=canvas.closest('.atlas-surface');
     this.exclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark]'),...this.surface.querySelectorAll('.canvas-controls, .atlas-context-label')];
@@ -64,7 +63,7 @@ export class AtlasMap {
       eligible:n=>this.kind==='notes'||n.kind==='project'||this.camera.scale>=.18});
     if(node&&!this.select(node.id,{center:true}))return null;return node;
   }
-  invalidate(){this.clock.invalidate();}
+  invalidate(){this.viewport.invalidate();}
   draw(now){
     this.motion.advance(now);
     const active=this.active;
