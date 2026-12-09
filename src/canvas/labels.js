@@ -1,16 +1,25 @@
 import {semanticLevel} from './label-motion.js';
+import {workStatusText} from '../presentation/work-status.js';
 
 /** Screen-space semantic labels; no scene mutation, DOM or Canvas2D dependency.
  * Identity is packed before optional detail, so zoom never trades a name for metadata.
  */
-const priority={company:1,department:2,team:3,person:4};
+const priority={company:1,department:2,team:3,person:4,project:1,ticket:2};
 const kinds={company:'Company',department:'Department',team:'Team',person:'Person'};
 const companyTypes={internal:'Internal company',vendor:'Vendor',contractor:'Contractor',partner:'Partner'};
 const childNames={company:['department','departments'],department:['team','teams'],team:['person','people']};
-const identityRadius={department:8,team:9,person:6};
+const identityRadius={company:0,department:8,team:9,person:6,project:0,ticket:6};
 
 function semanticDetails(node,level,showWork){
   if(level<2)return [];
+  if(node.kind==='project')return [
+    node.done+' of '+node.total+(node.total===1?' ticket done':' tickets done'),
+    level>=3&&node.ownerName?'Owner: '+node.ownerName:''
+  ].filter(Boolean);
+  if(node.kind==='ticket')return [
+    workStatusText(node.record.status,node.blocked),
+    level>=3&&node.assigneeName?'Assigned: '+node.assigneeName:''
+  ].filter(Boolean);
   const kind=node.kind==='company'?(companyTypes[node.organizationType]??kinds.company):kinds[node.kind];
   const children=childNames[node.kind];
   const count=Number.isInteger(node.childCount)&&children?`${node.childCount} ${children[node.childCount===1?0:1]}`:null;
@@ -20,7 +29,12 @@ function semanticDetails(node,level,showWork){
 }
 
 // Include the actually drawn selection/external outline, with a small safety margin.
+export const projectMarkerRadius=(node,scale)=>Math.max(3,Math.min(48,node.radius*scale));
 function markerRadius(node,camera,selectedId){
+  if(node.kind==='project'||node.kind==='ticket'){
+    const r=projectMarkerRadius(node,camera.scale);
+    return r+(node.id===selectedId?7:node.kind==='project'||(node.blocked&&node.record.status!=='done'&&r>=5)?4:1);
+  }
   const r=Math.max(node.radius*camera.scale,2*(node.opacity??1));
   return r+(node.id===selectedId?6:node.organizationType&&node.organizationType!=='internal'?5:1);
 }
@@ -45,7 +59,7 @@ export function labelCandidates(nodes,camera,selectedId,width,height,showWork=fa
     const r=Math.max(2,node.radius*camera.scale);
     if(p.x<0||p.x>width||p.y<0||p.y>height)continue;
     if(!selected&&(node.opacity??1)<.45)continue;
-    const threshold=node.kind==='company'?0:identityRadius[node.kind]??6;
+    const threshold=identityRadius[node.kind]??6;
     const level=motion?motion.eligibility(node.id,r,threshold):semanticLevel(r,threshold);
     // Selection makes a name eligible, but cannot create natural zoom history.
     if(!selected&&level===0)continue;
