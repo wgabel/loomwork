@@ -1,0 +1,77 @@
+# Spatial layout policy and PD laboratory Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development where available or superpowers:executing-plans. Implement task-by-task. Use TDD and verification-before-completion; RED must be observed before GREEN. Do not report browser results without actual evidence.
+
+**Goal:** Compare endpoint and bounded locally controlled motion strategies in the existing layout lab while proving the same motion and constraint code can support radial, horizontal and vertical layout policies.
+
+**Architecture:** Separate policy-generated slots, geometry constraints and display motion. Preserve shared scene/identity and existing viewport scheduling; no production layout replacement in this plan.
+
+**Tech Stack:** Existing ES modules, Node 22, Canvas2D, Playwright CI, no new dependencies.
+
+**Spec:** [Design proposal](../specs/2026-12-09-spatial-layout-pd-design.md). Read root REQUIREMENTS.md first.
+
+## Global constraints
+
+- R01 context and R02 observable continuous transitions govern all paths.
+- Use existing spatial index, projection, motion and camera boundaries; no per-frame domain mutation or second RAF clock.
+- Preserve immutable input scenes, stable IDs, deterministic iteration, parent-relative pins and rigid branch geometry.
+- No global reflow on local expansion; no solver ticks after terminal state; pan/zoom never wakes solver.
+- Layout choice and solver choice are independent in lab.
+- Keep production Radial/Cluster unchanged until separate reviewed integration.
+
+## Review focus
+
+1. Interrupt during movement, including before next RAF; preserve painted frame and last intent (Task 3).
+2. Infeasible pins, zero separation vectors and opposite directional constraints; finite output, explicit conflict, bounded termination (Task 2).
+3. Returning to sleeping state while spring targets remain unsatisfied or a neighboring group wakes; do not mistake stationary overlap for convergence (Task 2).
+4. High refresh rate, CPU stalls, skipped frames, background tab and reduced motion; fixed steps, discard backlog, bound actual painted displacement and no ghost travel (Task 3).
+5. Existing layout registry and storage aliases would mix future view preferences; preserve per-view context and test in separate integration (Task 5).
+
+## Task 1 — Prove layout policy boundary with two actual policy families
+
+**Files:** create `src/canvas/child-slots.js`, `test/child-slots.test.js`; modify `src/canvas/incremental-disclosure.js` only to share local radial slot generation after equivalence test; add directional fixtures to `src/layout-lab/fixtures.js`.
+
+**Interface:** `preferredChildSlots({parent,ancestor,children,gap=16,mode='radial'})` returns ordered `{id,x,y}[]` finite world coordinates; empty children returns []; unknown mode throws. Existing pin obstacle adjustments remain in solver, not policy.
+
+- [ ] RED: assert radial equal angles/distances for 1,2,3,24 children at 3 orientations, horizontal positive x and centered ordered y, vertical axis swap, mixed radii satisfy clearance, empty input and unknown mode. Assert no mutations.
+- [ ] Run `node --test test/child-slots.test.js` and observe RED.
+- [ ] Implement simple local slot policy; extract shared radial direction/spacing helpers only where behavior-equivalent. No class hierarchy. Add parity test of original incremental-disclosure baseline.
+- [ ] Run focused tests plus `node --test test/incremental-disclosure.test.js`; baseline stays green. Commit.
+
+## Task 2 — Bounded headless local relaxation experiment
+
+**Files:** create `src/canvas/local-relaxation.js`, `test/local-relaxation.test.js`. Reuse shared geometry/group helpers from Task 1 and incremental solver where concrete overlap exists. Add moving-subset queries only if tests/benchmarks justify.
+
+**Interface:** `createRelaxation(previous,target,{mode,gap=16,config={}})` returns session with `step(dt)`, `snapshot()`, `status`, `metrics`; `step(1/60)` only advances active state. Status running/settled/blocked/budget-exhausted; snapshot returns independent scene geometry with stable IDs and valid edge endpoints. Start config omega 14, zeta 1, stableSteps 12, maxSteps 120; validate finite input/config. Test endpoint and live variants separately, not two drivers of the same coordinates.
+
+- [ ] RED tests: unobstructed expansion leaves all existing nodes exact at each tick; actual collision activates only the contacted rigid group; distance/angle order for new group in each policy; pin coordinates exact, conflicting fixed nodes explicitly reported; zero-distance case finite/deterministic; repeat same input gives same snapshot; collapse preserves survivors; chains may propagate wake but distant groups never move; terminal session step changes no counters/geometry. Include dense and nested cases, 1k/10k distant fixtures and wider stressed graph. Verify hard residual and status before claiming converged.
+- [ ] Run focused tests; verify RED.
+- [ ] Implement bounded local contacts and target attraction/constraint projection, fixed steps, explicit hard constraints, deterministic pair handling, group translation, dwell plus budget termination. Keep endpoint baseline callable.
+- [ ] Run focused suite; compare measured residual, displacement and CPU against existing incremental solver, report any dense/ordering failures; do not weaken thresholds to hide defects. Commit.
+
+## Task 3 — Shared motion and lab comparison (including stall resilience)
+
+**Files:** modify `src/canvas/morph.js`, `src/layout-lab/lab.js`, `src/layout-lab/index.html`, `src/layout-lab/lab.css`; tests `test/morph.test.js`, `test/camera-motion.test.js`, `scripts/browser-benchmark.mjs`.
+
+**Interfaces:** retain ProjectionTransition.start/advance/cancel/releaseCamera; add only an optional internal motion strategy for the two real modes, default unchanged. Endpoint PD strategy uses the same scene morph/identity buffers and retargeted state; if live mode supplies positions, bypass positional interpolation for those coordinates, preserve radius/opacity transitions, and do not install a second animation loop. The one viewport frame clock owns continuation. Existing camera behavior unaffected.
+
+- [ ] RED: analytic PD response from rest converges without overshoot at zeta=1, initial pose exact, zero-distance, finite dt, terminal last frame difference subpixel; retarget at 30% and 70% retains last rendered coordinates, coherent velocity if used, five toggles final intent; no tick after sleep; reduced motion uses bounded final geometry, no travel; equivalent executed fixed-step sequences produce same logical state; fake-clock sequences 120/60/30/10 Hz, 100/250/500 ms, 2s/30s stalls, repeated stalls, invalid/backward/duplicate timestamps, hidden/resume and retarget after stall; assert h=1/60 s, max 2 steps per paint, fractional remainder only, excess time discarded, no delayed catch-up, bounded finite velocity/acceleration and correction, exact pins and rigid offsets, maximum automatic marker travel <=12 CSS px/paint at fixed camera and final snap <=0.25 CSS px (provisional test defaults); direct pan/pinch neither advances layout independently nor wakes it. Keep current morph reference tests green.
+- [ ] Run tests and observe RED.
+- [ ] Implement only necessary strategy seam; use existing transition/viewport owner. Add lab Layout (Radial/Horizontal/Vertical) and Solver (existing endpoint + smoothstep, endpoint + PD, live local PD) controls; reset identical seed geometry across solver comparisons; change control via existing transitions. Use one shared bounded visual/simulation clock and CPU budget; distinguish logical and visual settling; never repay discarded time or catch up via wall-clock interpolation; cap coherent group movement rather than clipping nodes independently. Display active count, state, settle time, displacement, conflicts, CPU, frames, discarded time and max steps/paint. No debug controls in production.
+- [ ] Browser tests in normal and reduced motion, desktop and touch: capture actual intermediate positions, rapid reversal, direction switches, camera state and idle frame/tick count. Inject controlled 100/500/2000 ms main-thread stalls during normal-motion expansion and reversal in all three modes; record pre-stall and first resumed paint as well as final paint; verify bounded continuation, no teleport, unchanged unrelated nodes and no catch-up spike. Run focused tests, existing browser suite; capture first/middle/settled frames and record actual evidence. Commit.
+
+## Task 4 — Comparative evidence and release decision
+
+**Files:** create `docs/design/PD_LAYOUT_EXPERIMENT_RESULTS.md`; add dedicated headless comparison script only if existing benchmark cannot express comparison.
+
+- [ ] Run `npm test`, `npm run check:architecture`, `npm run benchmark`, `npm run build:pages`, `npm run benchmark:browser`; use CI actual results and artifacts, distinguish visual inspection from tests.
+- [ ] Compare all three variants on identical fixtures incl. actual production-shaped demo, 1k/10k and dense contact neighborhoods. Report median/p95 solve/frame time, active nodes, displacement, overlaps, order violations, transient path, idle ticks, admitted/discarded time, maximum steps/paint, maximum frame displacement and visual-settle duration; record device and DPR. Log timeouts/conflicts. Evaluate against baseline and R01/R02, not just endpoint accuracy.
+- [ ] Review filmstrips at normal and reduced motion, first/last boundary, interruptions; request physical Android test before production rollout. If no evidence, state unverified. If endpoint PD yields the same visual quality for lower complexity, prefer it over live simulation. Record decision and stop. Commit docs.
+
+## Task 5 — Follow-up, separate PR after experiment acceptance (not part of lab implementation)
+
+Use existing projection registry to distinguish spatial policies vs Folder; do not introduce a plugin framework. Replace hard-coded view checks in `src/canvas/projections.js`, `src/application/workspace.js`, `src/infrastructure/layout-storage.js`, `src/main.js` only when adding actual new views. Scope scene history, camera pose and pin preferences by dataset/view; keep parent-relative semantics, prune on reparent, avoid aliasing unknown views. Test independent storage, context selection, viewport restoration, real expand/collapse, drag correction and layout transitions across radial/cluster and horizontal/vertical. Audit current refresh behavior (unchanged snapshots must not relayout). Select the winning strategy from Task 4. Do not integrate into History time axis or Folder treegrid merely for consistency.
+
+## Skill review
+
+Brainstorming: compare meaningful alternatives, isolate experiment, record decision not taken. Writing-plans: file/interface ownership, independently testable slices, no speculative framework. TDD: verify RED then GREEN. Loomwork-motion: single clock, retarget, 30/70% and five toggles, reduced motion. Impeccable: require normal/reduced filmstrip evidence, focal clarity, first/last continuity, no visual claim without actual frames. Native skill launcher/subagent review not available through GitHub-only tools; inline review only. No package installation authorized or needed.
