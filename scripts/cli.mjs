@@ -1,6 +1,7 @@
 import {parseArgs} from 'node:util';
 import {randomUUID} from 'node:crypto';
 import {workCommandTypes} from '../src/application/work-commands.js';
+import {historyCommandTypes} from '../src/application/history-commands.js';
 import {OrganizationClient} from '../src/application/organization-client.js';
 
 const help=`Loomwork CLI (run npm start in another terminal)
@@ -10,6 +11,10 @@ const help=`Loomwork CLI (run npm start in another terminal)
   npm run cli -- link --external OTHER_ROOT --internal PRIMARY_NODE
   npm run cli -- unlink --id LINK
   npm run cli -- project-add --title "Migration" --owner d-0
+  npm run cli -- project-update --id PROJECT --participants '["NODE"]'
+  npm run cli -- history-add --title "Meeting" --content "Notes" --references '[{"type":"node","id":"d-0"}]'
+  npm run cli -- history-update --id NOTE --content "Revised notes"
+  npm run cli -- history-remove --id NOTE
   npm run cli -- work-add --title "Review API" --project PROJECT --assignee d-0-t-0
   npm run cli -- work-update --id ITEM --status in-progress
   npm run cli -- dependency-add --id ITEM --dependency PREDECESSOR
@@ -20,18 +25,18 @@ const help=`Loomwork CLI (run npm start in another terminal)
 Options: --url http://127.0.0.1:4173, --id (optional for add).
 Output is JSON; failures use stderr and nonzero exit status.`;
 try{
-  const {values,positionals}=parseArgs({allowPositionals:true,options:{help:{type:'boolean'},url:{type:'string',default:process.env.LOOMWORK_URL??'http://127.0.0.1:4173'},id:{type:'string'},parent:{type:'string'},name:{type:'string'},external:{type:'string'},internal:{type:'string'},title:{type:'string'},owner:{type:'string'},project:{type:'string'},assignee:{type:'string'},status:{type:'string'},dependency:{type:'string'},color:{type:'string'}}});
+  const {values,positionals}=parseArgs({allowPositionals:true,options:{help:{type:'boolean'},url:{type:'string',default:process.env.LOOMWORK_URL??'http://127.0.0.1:4173'},id:{type:'string'},parent:{type:'string'},name:{type:'string'},external:{type:'string'},internal:{type:'string'},title:{type:'string'},owner:{type:'string'},project:{type:'string'},assignee:{type:'string'},status:{type:'string'},dependency:{type:'string'},color:{type:'string'},participants:{type:'string'},timestamp:{type:'string'},content:{type:'string'},kind:{type:'string'},references:{type:'string'}}});
   const [type,...extra]=positionals;
   if(values.help||!type){console.log(help);}
   else{
-    if(extra.length||!['list','add','rename','move','link','unlink','set-color',...workCommandTypes].includes(type))throw new Error('Unknown command; use --help');
+    if(extra.length||!['list','add','rename','move','link','unlink','set-color',...workCommandTypes,...historyCommandTypes].includes(type))throw new Error('Unknown command; use --help');
     const client=new OrganizationClient(values.url);
     const snapshot=await client.snapshot();
     if(type==='list')console.log(JSON.stringify(snapshot,null,2));
     else{
-      const id=values.id??(['add','link','project-add','work-add'].includes(type)?randomUUID():undefined);
-      const result=await client.execute({type,id,parentId:type==='add'&&!values.parent?null:values.parent,name:values.name,externalId:values.external,internalId:values.internal,title:values.title,ownerId:values.owner,projectId:values.project,assigneeId:values.assignee,status:values.status,dependencyId:values.dependency,color:values.color==='inherit'?null:values.color},snapshot.revision);
-      console.log(JSON.stringify({revision:result.revision,entity:result.records.find(n=>n.id===id),relationship:result.relationships?.find(l=>l.id===id),project:result.work?.projects.find(p=>p.id===id),workItem:result.work?.items.find(i=>i.id===id)},null,2));
+      const id=values.id??(['add','link','project-add','work-add','history-add'].includes(type)?randomUUID():undefined);
+      const result=await client.execute({type,id,parentId:type==='add'&&!values.parent?null:values.parent,name:values.name,externalId:values.external,internalId:values.internal,title:values.title,ownerId:values.owner,projectId:values.project,assigneeId:values.assignee,status:values.status,dependencyId:values.dependency,color:values.color==='inherit'?null:values.color,participantIds:values.participants===undefined?undefined:JSON.parse(values.participants),timestamp:values.timestamp??(type==='history-add'?new Date().toISOString():undefined),content:values.content,kind:values.kind,references:values.references===undefined?undefined:JSON.parse(values.references)},snapshot.revision);
+      console.log(JSON.stringify({revision:result.revision,entity:result.records.find(n=>n.id===id),relationship:result.relationships?.find(l=>l.id===id),project:result.work?.projects.find(p=>p.id===id),workItem:result.work?.items.find(i=>i.id===id),historyEntry:result.history?.find(n=>n.id===id)},null,2));
     }
   }
 }catch(error){console.error(error.message);process.exitCode=1;}
