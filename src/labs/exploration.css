@@ -1,8 +1,8 @@
-body.exploration-lab{height:100dvh;overflow:hidden}
+body.exploration-lab{height:100dvh;overflow:auto}
 .lab-header,.lab-controls,.lab-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 16px;background:var(--surface-panel);border-bottom:1px solid var(--border-subtle);flex-wrap:wrap}
 .lab-header h1{font-size:16px}.lab-header a{color:var(--accent-action)}
 .lab-controls{justify-content:flex-start}.lab-controls label{display:flex;align-items:center;gap:8px;font-size:12px}.lab-motion input{min-height:0}
-.lab-stage{flex:1;min-height:0;position:relative;overflow:hidden;background:var(--surface-canvas)}
+.lab-stage{flex:1;min-height:220px;position:relative;overflow:hidden;background:var(--surface-canvas)}
 .lab-gesture,.lab-edges,.lab-nodes{position:absolute;inset:0;width:100%;height:100%}
 .lab-gesture,.lab-node{touch-action:none}.lab-edges,.lab-nodes{pointer-events:none}
 .lab-edges{stroke:var(--canvas-edge);stroke-width:1.5}
