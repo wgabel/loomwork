@@ -19,7 +19,7 @@ body.exploration-lab{height:100dvh;overflow:hidden}
 .lab-action-list{display:flex;flex-wrap:wrap;gap:6px}.lab-action-list button{flex:1}
 .lab-related{display:grid;gap:4px}.lab-related button{justify-content:flex-start;text-align:left;overflow-wrap:anywhere;white-space:normal}
 .lab-edit label{display:grid;gap:5px}.lab-edit input{width:100%}.lab-edit .buttons{display:flex;gap:8px;justify-content:flex-end}
-.lab-zoom{position:absolute;z-index:3;top:8px;right:8px;display:flex;align-items:center;gap:6px;background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:8px;padding:4px}
+.lab-zoom{margin-left:auto;display:flex;align-items:center;gap:6px;background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:8px;padding:4px}
 .lab-zoom output{min-width:50px;text-align:center;font-variant-numeric:tabular-nums}
 .lab-footer{border-top:1px solid var(--border-subtle);border-bottom:0;font-size:13px}
 #context{min-width:0;overflow-wrap:anywhere;flex:1}
