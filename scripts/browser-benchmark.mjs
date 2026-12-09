@@ -31,6 +31,7 @@ try{
  await page.goto(url);await page.locator('#counts').waitFor({state:'attached'});
  await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  const setDataset=async(value)=>{await page.locator('#workspace-menu summary').click();await page.selectOption('#dataset',value);};
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
  const screenshotDir=process.env.LOOMWORK_SCREENSHOTS;
  if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'desktop-overview.png')});}
  // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
@@ -57,11 +58,14 @@ try{
  const restoredNode=restoredScene.byId.get('d-0'),restoredPoint=restoredCamera.worldToScreen(restoredNode.x,restoredNode.y);
  await page.mouse.click(restoredRect.x+restoredPoint.x,restoredRect.y+restoredPoint.y);
  await page.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ await page.click('#toggle-inspector');
  await page.locator('#details .layout-settings>summary').click();
  assert.equal(await page.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manual-branch-layout.png')});
  await page.getByRole('button',{name:'Reset branch layout',exact:true}).click();
  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').length===0,layoutKey);
+ await page.click('#close-inspector');
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  // A real organization node click uses the same camera tween as a project click.
  await page.click('#fit');
@@ -75,6 +79,7 @@ try{
  await page.mouse.click(orgRect.x+deptPoint.x,orgRect.y+deptPoint.y);
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='running');
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#details h2')?.textContent==='Engineering');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
  assert.ok(parseFloat(await page.locator('#zoom').textContent())>=120);
  assert.ok(parseFloat(await page.locator('#zoom').textContent())>beforeCompanyZoom);
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering');
@@ -93,10 +98,12 @@ try{
  assert.equal(zoomedToolbar.width,toolbarSize.width);
  assert.equal(zoomedToolbar.height,toolbarSize.height);
  await toolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
+ assert.equal(await page.locator('#inspector-panel').isVisible(),true);
  assert.equal(await page.locator('#details input[name="entity-name"]').evaluate(el=>el===document.activeElement),true);
  await toolbar.getByRole('button',{name:'Add to selected entity',exact:true}).click();
  assert.equal(await page.locator('#details input[name="child-name"]').first().evaluate(el=>el===document.activeElement),true);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'context-toolbar.png')});
+ await page.click('#close-inspector');
 
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  const beforeAtlasZoom=await page.locator('#zoom').textContent();
@@ -114,6 +121,7 @@ try{
  const prNode=projectScene.byId.get('demo-project'),prPoint=initialCamera.worldToScreen(prNode.x,prNode.y);
  await page.mouse.click(prRect.x+prPoint.x,prRect.y+prPoint.y);
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Platform migration'&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
  assert.ok(parseFloat(await page.locator('#project-zoom').textContent())>=initialCamera.scale*100-0.1);
  const focused=focusCamera(projectScene,prNode,prRect.width,prRect.height,initialCamera),ticket=projectScene.byId.get('demo-work-1'),ticketPoint=focused.worldToScreen(ticket.x,ticket.y);
  await page.mouse.click(prRect.x+ticketPoint.x,prRect.y+ticketPoint.y);
@@ -170,7 +178,9 @@ try{
  await setDataset('shared');
  await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')||document.querySelector('#connection').textContent.includes('Workspace unavailable'));
  assert.match(await page.locator('#connection').textContent(),/synced with CLI/);
- // A selected root can collapse and expand using its inspector without changing selection.
+ // A selected root can collapse and expand using its explicitly opened inspector without changing selection.
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ await page.click('#toggle-inspector');
  const branchButton='#details .actions button:nth-child(2)';
  const branchCollapse=await clickTransition(branchButton);
  assert.equal(branchCollapse.reason,'branch');assert.equal(branchCollapse.nodes,1);
@@ -181,13 +191,21 @@ try{
  const [code]=await once(cli,'exit');assert.equal(code,0);
  await page.fill('#search','Browser sync check');
  await page.waitForFunction(()=>document.querySelector('#results').textContent.includes('Browser sync check'));
+ await page.click('#close-inspector');
  await page.locator('#results button').first().click();assert.equal(await page.locator('#details h2').textContent(),'Browser sync check');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ await page.click('#toggle-inspector');
  await page.locator('#details input[name="entity-name"]').fill('Unsaved draft');
  page.once('dialog',dialog=>dialog.dismiss());
  await page.click('#root');
  assert.equal(await page.locator('#details h2').textContent(),'Browser sync check');
  assert.equal(await page.locator('#details input[name="entity-name"]').inputValue(),'Unsaved draft');
- await page.click('#close-inspector');await page.click('#toggle-inspector');
+ await page.click('#close-inspector');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await layer('projects').click();
+ assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'companies');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ await page.click('#toggle-inspector');
  assert.equal(await page.locator('#details input[name="entity-name"]').inputValue(),'Unsaved draft');
  await page.locator('#details input[name="entity-name"]').fill('Renamed in browser');
  await page.getByRole('button',{name:'Save name',exact:true}).click();
@@ -248,6 +266,8 @@ try{
  });
  await staticPage.goto(url+'/');
  await staticPage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Browser-local demo'));
+ assert.equal(await staticPage.locator('#inspector-panel').isVisible(),false);
+ await staticPage.click('#toggle-inspector');
  await staticPage.locator('#details input[name="child-name"]').fill('Static department');
  await staticPage.getByRole('button',{name:'Add department',exact:true}).click();
  await staticPage.waitForFunction(()=>document.querySelector('#details h2').textContent==='Static department');
@@ -275,12 +295,12 @@ try{
   await mobile.keyboard.press('Escape');
   assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
   assert.equal(await mobile.locator('#toggle-inspector').evaluate(el=>el===document.activeElement),true);
-  // Search provides an accessible selection path; dismiss the legacy automatic
-  // inspector to exercise the toolbar in the unobstructed phone canvas.
+  // Search reveals the canvas and never opens an editor implicitly.
   await mobile.click('#toggle-navigation');
   await mobile.locator('#search').fill('Engineering');
   await mobile.locator('#results button').filter({hasText:'Engineering'}).first().click();
-  await mobile.locator('#close-inspector').click();
+  assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
+  assert.equal(await mobile.locator('#navigation-panel').isVisible(),false);
   const mobileToolbar=mobile.locator('#context-toolbar');
   await mobileToolbar.waitFor({state:'visible'});
   const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
@@ -290,6 +310,20 @@ try{
     const target=await control.boundingBox();assert.ok(target.width>=44&&target.height>=44);
   }
   if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-context-toolbar-'+width+'.png')});
+  const zoomBeforeEdit=await mobile.locator('#zoom').textContent();
+  await mobileToolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
+  assert.equal(await mobile.locator('#inspector-panel').isVisible(),true);
+  await mobile.waitForFunction(()=>{
+    const canvas=document.querySelector('#canvas'),editor=document.querySelector('#inspector-panel');
+    const map=canvas.getBoundingClientRect(),sheet=editor.getBoundingClientRect();
+    return map.height>0&&map.bottom<=sheet.top+1&&canvas.height===Math.round(canvas.clientHeight* Math.min(2,devicePixelRatio));
+  });
+  assert.equal(await mobile.locator('#zoom').textContent(),zoomBeforeEdit);
+  assert.equal(await mobile.locator('#details input[name="entity-name"]').evaluate(el=>el===document.activeElement),true);
+  if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-explicit-editor-'+width+'.png')});
+  await mobile.click('#close-inspector');
+  await mobileToolbar.waitFor({state:'visible'});
+  assert.equal(await mobile.locator('#zoom').textContent(),zoomBeforeEdit);
   await mobile.reload();
   await mobile.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  }
