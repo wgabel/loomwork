@@ -80,6 +80,24 @@ try{
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering');
  assert.equal(await page.locator('#counts').textContent(),organizationScene.nodes.length+' visible / 19 total nodes');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'company-focus.png')});
+ // Contextual toolbar is a single screen-space surface for the selected department.
+ const toolbar=page.locator('#context-toolbar');
+ await toolbar.waitFor({state:'visible'});
+ assert.equal(await toolbar.getAttribute('data-entity-id'),'d-0');
+ assert.equal(await toolbar.locator('button').count(),4);
+ const toolbarSize=await toolbar.boundingBox();
+ const beforeToolbarZoom=parseFloat(await page.locator('#zoom').textContent());
+ await page.click('#zoom-in');
+ await page.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before,beforeToolbarZoom);
+ const zoomedToolbar=await toolbar.boundingBox();
+ assert.equal(zoomedToolbar.width,toolbarSize.width);
+ assert.equal(zoomedToolbar.height,toolbarSize.height);
+ await toolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
+ assert.equal(await page.locator('#details input[name="entity-name"]').evaluate(el=>el===document.activeElement),true);
+ await toolbar.getByRole('button',{name:'Add to selected entity',exact:true}).click();
+ assert.equal(await page.locator('#details input[name="child-name"]').first().evaluate(el=>el===document.activeElement),true);
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'context-toolbar.png')});
+
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  const beforeAtlasZoom=await page.locator('#zoom').textContent();
  await page.click('#zoom-in');
