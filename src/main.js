@@ -52,12 +52,12 @@ function contextAction(action,id){
       details.querySelector('.inspector-actions h3');
   if(target){if(action==='more')target.tabIndex=-1;target.focus();}
 }
-function updateContextToolbar(anchor){
-  if(!contextSelected||activeDrag||byId('atlas-stage').dataset.layer!=='companies'||!anchor){
-    contextToolbar.hide();return;
-  }
+// Read shell exclusions once per frame in canvas CSS coordinates. The
+// renderer remains independent of DOM geometry and the contextual toolbar.
+function canvasExclusions(){
+  if(byId('atlas-stage').dataset.layer!=='companies')return null;
   const rect=canvas.getBoundingClientRect();
-  if(Math.abs(rect.width-width)>1||Math.abs(rect.height-height)>1){contextToolbar.hide();return;}
+  if(Math.abs(rect.width-width)>1||Math.abs(rect.height-height)>1)return null;
   const reserved=[];
   for(const control of toolbarExclusions){
     if(control.hidden)continue;
@@ -65,11 +65,13 @@ function updateContextToolbar(anchor){
     if(r.width&&r.height&&r.right>rect.left&&r.left<rect.right&&r.bottom>rect.top&&r.top<rect.bottom)
       reserved.push({left:r.left-rect.left,top:r.top-rect.top,right:r.right-rect.left,bottom:r.bottom-rect.top});
   }
+  return reserved;
+}
+function resolveContextToolbar(anchor,labels,reserved){
+  if(!contextSelected||activeDrag||!anchor||reserved===null)return null;
   // An occluded entity is not a useful toolbar anchor; the header remains a fallback.
-  if(reserved.some(r=>r.left<=anchor.left&&r.right>=anchor.right&&r.top<=anchor.top&&r.bottom>=anchor.bottom)){
-    contextToolbar.hide();return;
-  }
-  contextToolbar.layout(anchor,{left:0,top:0,right:width,bottom:height},reserved);
+  if(reserved.some(r=>r.left<=anchor.left&&r.right>=anchor.right&&r.top<=anchor.top&&r.bottom>=anchor.bottom))return null;
+  return contextToolbar.position(anchor,{left:0,top:0,right:width,bottom:height},reserved,labels);
 }
 const overlayObserver=new MutationObserver(invalidate);
 for(const id of ['inspector-panel','navigation-panel'])overlayObserver.observe(byId(id),{attributes:true,attributeFilter:['hidden']});
@@ -86,9 +88,14 @@ function zoomToSelection(id){
 function drawNow(now=performance.now()){
   if(!scene)return;
   cameraMotion.advance(now);
-  const anchor=renderer.draw(scene,index,camera,workspace.selectedId,{showWork:byId('show-work').checked});
+  const reserved=canvasExclusions();
+  let toolbarPosition=null;
+  renderer.draw(scene,index,camera,workspace.selectedId,{
+    showWork:byId('show-work').checked,reserved:reserved??[],
+    resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved)
+  });
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
-  updateContextToolbar(anchor);
+  contextToolbar.present(toolbarPosition);
 }
 function setScene(next){scene=next;index=new SpatialIndex(scene.nodes);}
 function fitCamera(target,forView) {
