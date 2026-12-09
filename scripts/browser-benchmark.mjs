@@ -430,6 +430,64 @@ try{
  try{
   await racePage.goto(url);
   await racePage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')&&document.querySelector('#counts').textContent.includes('total nodes'));
+  // Preserve the actual UI selection while exercising the same revisioned API
+  // used by CLI and the local editor. Capture older responses before releasing them.
+  await racePage.fill('#search','Renamed in browser');
+  await racePage.locator('#results button').first().click();
+  await racePage.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Renamed in browser'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
+  await racePage.click('#toggle-inspector');
+  const holdRefresh=async()=>{
+   let release,started;
+   const gate=new Promise(resolve=>{release=resolve;});
+   const captured=new Promise(resolve=>{started=resolve;});
+   await racePage.route(url+'/api/organization',async route=>{
+    const response=await route.fetch();
+    started(await response.json());
+    await gate;
+    await route.fulfill({response});
+   },{times:1});
+   await racePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   return {snapshot:await captured,release};
+  };
+  const deliverRefresh=async held=>{
+   const received=racePage.waitForResponse(response=>response.url()===url+'/api/organization'&&response.request().method()==='GET');
+   held.release();
+   const response=await received;
+   await response.finished();
+   await racePage.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+  };
+  const renameExternally=async name=>{
+   const current=await (await racePage.request.get(url+'/api/organization')).json();
+   const response=await racePage.request.post(url+'/api/organization/commands',{data:{revision:current.revision,command:{type:'rename',id:'browser-sync',name}}});
+   assert.equal(response.status(),200);
+   return response.json();
+  };
+  const old=await holdRefresh();
+  try{
+   assert.equal(old.snapshot.records.find(n=>n.id==='browser-sync').name,'Renamed in browser');
+   await racePage.locator('#details input[name="entity-name"]').fill('Browser race saved');
+   await racePage.getByRole('button',{name:'Save name',exact:true}).click();
+   await racePage.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Browser race saved');
+   const committed=await (await racePage.request.get(url+'/api/organization')).json();
+   assert.ok(committed.revision>old.snapshot.revision);
+   await deliverRefresh(old);
+   assert.equal(await racePage.locator('#details h2').textContent(),'Browser race saved');
+  }finally{old.release();}
+  // A later poll carrying a newer server revision must also win against
+  // an earlier in-flight poll; this is distinct from a local command response.
+  const intermediate=await renameExternally('Browser race older');
+  const earlier=await holdRefresh();
+  try{
+   assert.equal(earlier.snapshot.revision,intermediate.revision);
+   assert.equal(earlier.snapshot.records.find(n=>n.id==='browser-sync').name,'Browser race older');
+   const latest=await renameExternally('Renamed in browser');
+   assert.ok(latest.revision>earlier.snapshot.revision);
+   await racePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
+   await racePage.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Renamed in browser');
+   await deliverRefresh(earlier);
+   assert.equal(await racePage.locator('#details h2').textContent(),'Renamed in browser');
+  }finally{earlier.release();}
+  await racePage.click('#close-inspector');
   let snapshotStarted;
   const snapshotRequest=new Promise(resolve=>{snapshotStarted=resolve;});
   await racePage.route(url+'/api/organization',async route=>{
