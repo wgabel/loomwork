@@ -4,7 +4,7 @@ import {Camera} from '../src/canvas/camera.js';
 import {labelCandidates,packLabels,labelLinesOutside} from '../src/canvas/labels.js';
 import {LabelMotion,DETAIL_REVEAL_MS} from '../src/canvas/label-motion.js';
 
-const entity=(id,kind,radius,extra={})=>Object.freeze({id,kind,x:160,y:120,radius,name:id,...extra});
+const entity=(id,kind,radius,extra={})=>Object.freeze({id,kind,x:160,y:120,radius,childCount:0,name:id,...extra});
 const measure=text=>Array.from(text).length*7;
 const viewport={width:400,height:400};
 function frame(motion,node,scale,now,{selected=null,reserved=[],overlay=null,reducedMotion=false}={}){
