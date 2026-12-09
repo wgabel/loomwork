@@ -25,6 +25,31 @@ try{
   server.stdout.on('data',c=>{output+=c;const match=output.match(/http:\/\/127\.0\.0\.1:\d+/);if(match){clearTimeout(timer);resolve(match[0]);}});
  });
  browser=await chromium.launch({headless:true});
+ // Isolated layout lab: exercise actual controls at desktop and touch sizes.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:mobile?2.625:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
+  const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   for(const [scenario,moved] of [['free',0],['collision',2],['pinned',0],['dense',null],['nested',null],['1000',0],['10000',0]]){
+    await lab.selectOption('#scenario',scenario);
+    const control=lab.locator('#disclose');
+    if(mobile)await control.tap();else await control.click();
+    assert.equal(await control.textContent(),'Collapse');
+    assert.equal(await lab.locator('#conflicts').textContent(),'0',scenario);
+    if(moved!==null)assert.equal(Number(await lab.locator('#moved').textContent()),moved,scenario);
+    if(process.env.LOOMWORK_SCREENSHOTS&&['free','collision','pinned','dense'].includes(scenario)){
+     await mkdir(process.env.LOOMWORK_SCREENSHOTS,{recursive:true});
+     await lab.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+     await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-'+scenario+(mobile?'-mobile':'-desktop')+'.png')});
+    }
+    if(mobile)await control.tap();else await control.click();
+    assert.equal(await lab.locator('#moved').textContent(),'0');
+   }
+   assert.deepEqual(labErrors,[]);
+  }finally{await lab.close();}
+ }
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'no-preference'});
  const errors=[];page.on('pageerror',e=>{errors.push(e.message);console.error('Browser error:',e.message);});
  page.on('console',message=>{if(message.type()==='error')console.error('Browser console:',message.text());});

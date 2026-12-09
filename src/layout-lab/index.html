@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loomwork · Layout laboratory</title>
+<link rel="stylesheet" href="../styles.css"><link rel="stylesheet" href="./lab.css">
+</head>
+<body class="layout-lab">
+<header class="lab-header">
+ <div><h1>Layout laboratory</h1><p>Incremental disclosure · synthetic data · production layout unchanged</p></div>
+ <div class="lab-controls">
+  <label for="scenario">Scenario</label><select id="scenario"><option value="free">Free space</option><option value="collision">Obstructing branch</option><option value="pinned">Pinned obstacle</option><option value="dense">Dense neighborhood</option><option value="nested">Nested expansion</option><option value="1000">1,000 visible nodes</option><option value="10000">10,000 visible nodes</option></select>
+  <button id="disclose">Expand</button><button id="reset">Reset</button><button id="fit">Fit</button>
+ </div>
+</header>
+<section class="lab-metrics" aria-label="Layout measurements" aria-live="polite">
+ <div><span>Moved nodes</span><strong id="moved">0</strong></div>
+ <div><span>Max displacement</span><strong id="distance">0</strong></div>
+ <div><span>Unresolved clearance</span><strong id="conflicts">0</strong></div>
+ <div><span>Solve time</span><strong id="time">—</strong></div>
+ <div><span>Visible nodes</span><strong id="visible">0</strong></div>
+</section>
+<main class="lab-stage"><canvas id="lab-canvas" tabindex="0" aria-label="Synthetic graph. Pan, pinch or use arrow keys and plus or minus to zoom. Expand or collapse using the button above."></canvas></main>
+<footer class="lab-footer">The selected parent stays fixed. Drag or pinch to navigate. Reset restores the fixture; Fit is explicit.</footer>
+<script type="module" src="./lab.js"></script>
+</body></html>
