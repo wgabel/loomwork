@@ -17,6 +17,8 @@ test('SQLite persists individual records and dependencies, preserves order and r
   s=db.execute({type:'work-add',id:'b',title:'Assemble',projectId:'project',assigneeId:'wheel'},s.revision);
   s=db.execute({type:'dependency-add',id:'b',dependencyId:'a'},s.revision);
   s=db.execute({type:'set-color',id:'wheel',color:'#abcdef'},s.revision);
+  s=db.execute({type:'project-update',id:'project',participantIds:['wheel']},s.revision);
+  s=db.execute({type:'history-add',id:'note',title:'Meeting',timestamp:'2026-12-09T10:30:00Z',content:'Notes',references:[{type:'ticket',id:'b'},{type:'node',id:'wheel'}]},s.revision);
   db.close();db=new SqliteWorkspace(file);
   assert.deepEqual(db.snapshot(),s);
   assert.equal(readFileSync(file).subarray(0,16).toString(),'SQLite format 3\0');
@@ -24,6 +26,8 @@ test('SQLite persists individual records and dependencies, preserves order and r
   try{
    assert.equal(raw.prepare('SELECT name FROM nodes WHERE id=?').get('wheel').name,'Wheel');
    assert.equal(raw.prepare('SELECT COUNT(*) AS count FROM dependencies').get().count,1);
+   assert.equal(raw.prepare('SELECT COUNT(*) AS count FROM history_references').get().count,2);
+   assert.equal(raw.prepare('SELECT COUNT(*) AS count FROM project_participants').get().count,1);
    assert.equal(raw.prepare('PRAGMA foreign_key_check').all().length,0);
   }finally{raw.close();}
  }finally{db.close();rmSync(dir,{recursive:true,force:true});}

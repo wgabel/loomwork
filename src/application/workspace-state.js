@@ -6,8 +6,8 @@ import {applyCommand} from './commands.js';
  * @typedef {import('../domain/organization.js').StructureRecord} StructureRecord
  * @typedef {import('../domain/organization.js').CollaborationLink} CollaborationLink
  * @typedef {import('../domain/work.js').WorkSnapshot} WorkSnapshot
- * @typedef {{revision:number,records:ReadonlyArray<StructureRecord>,relationships:ReadonlyArray<CollaborationLink>,work:WorkSnapshot}} WorkspaceSnapshot
- * @typedef {{revision:number,records:ReadonlyArray<StructureRecord>,relationships?:ReadonlyArray<CollaborationLink>|null,work?:Partial<WorkSnapshot>|null}} WorkspaceSnapshotInput
+ * @typedef {{revision:number,records:ReadonlyArray<StructureRecord>,relationships:ReadonlyArray<CollaborationLink>,work:WorkSnapshot,history:import('../domain/history.js').HistoryRecord[]}} WorkspaceSnapshot
+ * @typedef {{revision:number,records:ReadonlyArray<StructureRecord>,relationships?:ReadonlyArray<CollaborationLink>|null,work?:Partial<WorkSnapshot>|null,history?:import('../domain/history.js').HistoryRecord[]|null}} WorkspaceSnapshotInput
  * @typedef {{snapshot:()=>Promise<WorkspaceSnapshot>,execute:(command:Command,revision:number)=>Promise<WorkspaceSnapshot>}} WorkspaceClient
  */
 
@@ -22,7 +22,7 @@ export class RevisionConflict extends Error {
  * @returns {WorkspaceSnapshot}
  */
 function snapshot(org,revision){
-  return {revision,records:Array.from(org.values()),relationships:org.relationships,work:org.work.snapshot()};
+  return {revision,records:Array.from(org.values()),relationships:org.relationships,work:org.work.snapshot(),history:org.history.snapshot()};
 }
 /** @param {Organization} org @returns {WorkspaceSnapshot} */
 export function initialWorkspace(org){return snapshot(org,0);}
@@ -43,7 +43,7 @@ export function executeWorkspace(current,command,expectedRevision){
  * @returns {Organization}
  */
 export function hydrateWorkspace(snapshot){
-  return new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{});
+  return new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{},snapshot.history??[]);
 }
 
 /** Client-side generation and revision acceptance. No transport, UI or timers.

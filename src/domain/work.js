@@ -1,7 +1,7 @@
 import {colorProperty} from './entity-color.js';
 /**
  * @typedef {'todo'|'in-progress'|'done'} WorkStatus
- * @typedef {Readonly<{id:string,title:string,ownerId:string,color?:string}>} ProjectRecord
+ * @typedef {Readonly<{id:string,title:string,ownerId:string,participantIds?:ReadonlyArray<string>,color?:string}>} ProjectRecord
  * @typedef {Readonly<{id:string,title:string,projectId:string,assigneeId:string,status:WorkStatus,dependsOn:ReadonlyArray<string>,color?:string}>} WorkRecord
  * @typedef {{projects:ProjectRecord[],items:WorkRecord[]}} WorkSnapshot
  */
@@ -20,8 +20,10 @@ export class WorkPortfolio {
     const add=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
     for(const p of data.projects??[]){
       if(!unique(p.id)||!validTitle(p.title)||!canOwnProject(org.get(p.ownerId)))throw new Error('Invalid or duplicate project');
+      const participants=p.participantIds===undefined?[]:p.participantIds;
+      if(!Array.isArray(participants)||new Set(participants).size!==participants.length||participants.some(id=>!org.get(id)))throw new Error('Invalid or duplicate project participant');
       used.add(p.id);
-      const project=Object.freeze({id:p.id,title:p.title,ownerId:p.ownerId,...colorProperty(p.color)});
+      const project=Object.freeze({id:p.id,title:p.title,ownerId:p.ownerId,...(participants.length?{participantIds:Object.freeze([...participants])}:{}),...colorProperty(p.color)});
       this.#projects.set(p.id,project);add(this.#byOwner,p.ownerId,project);
     }
     for(const item of data.items??[]){

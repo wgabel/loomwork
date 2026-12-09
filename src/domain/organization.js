@@ -1,4 +1,5 @@
 import {WorkPortfolio} from './work.js';
+import {HistoryJournal} from './history.js';
 import {validateEntityColor} from './entity-color.js';
 
 
@@ -10,9 +11,9 @@ import {validateEntityColor} from './entity-color.js';
 /** Validated normalized forest. The first root is the default navigation landmark; every node has the same schema.
  */
 export class Organization {
-  #nodes=new Map();#children=new Map();#rootId;#rootIds=[];#relationships=[];#work;
+  #nodes=new Map();#children=new Map();#rootId;#rootIds=[];#relationships=[];#work;#history;
   #depths=new Map();#roots=new Map();#intervals=new Map();#linkPairs=new Set();
-  constructor(records,relationships=[],work={}){
+  constructor(records,relationships=[],work={},history=[]){
     for(const record of records){
       if(typeof record.id!=='string'||!record.id.trim()||typeof record.name!=='string'||!record.name.trim()||
          this.#nodes.has(record.id))throw new Error('Invalid or duplicate node: '+record.id);
@@ -61,12 +62,14 @@ export class Organization {
       ids.add(link.id);this.#linkPairs.add(JSON.stringify([link.externalId,link.internalId]));
       this.#relationships.push(Object.freeze({id:link.id,externalId:link.externalId,internalId:link.internalId}));
     }
-    Object.freeze(this.#relationships);this.#work=new WorkPortfolio(this,work);
+    Object.freeze(this.#relationships);this.#work=new WorkPortfolio(this,work);this.#history=new HistoryJournal(this,history);
   }
   get rootId(){return this.#rootId;}
   get rootIds(){return this.#rootIds;}
   get relationships(){return this.#relationships;}
   get work(){return this.#work;}
+  get history(){return this.#history;}
+  contains(ancestorId,id){const a=this.#intervals.get(ancestorId),b=this.#intervals.get(id);return Boolean(a&&b&&b.start>=a.start&&b.start<a.end);}
   rootOf(id){return this.#roots.get(id);}
   depthOf(id){return this.#depths.get(id);}
   get size(){return this.#nodes.size;}

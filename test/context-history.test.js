@@ -1,0 +1,58 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as query from '../src/application/atlas-query.js';
+import {initialWorkspace,executeWorkspace,hydrateWorkspace} from '../src/application/workspace-state.js';
+import {workspaceRows,workspaceSnapshot,workspaceChanges} from '../src/infrastructure/workspace-rows.js';
+import {Organization} from '../src/domain/organization.js';
+
+const timestamp='2026-12-09T10:30:00Z';
+const make=()=>initialWorkspace(new Organization([
+ {id:'root',name:'Root',parentId:null},{id:'team',name:'Team',parentId:'root'},
+ {id:'alex',name:'Alex',parentId:'team'},{id:'sam',name:'Sam',parentId:'team'},
+ {id:'other',name:'Other root',parentId:null}
+],[],{projects:[{id:'p',title:'Build',ownerId:'team'},{id:'q',title:'Other',ownerId:'other'}],
+ items:[{id:'t',title:'Task',projectId:'p',assigneeId:'alex',status:'todo'}]}));
+const run=(s,c)=>executeWorkspace(s,c,s.revision);
+const note=(id,references)=>({type:'history-add',id,title:'Meeting',timestamp,content:'Notes',kind:'meeting',references});
+const ids=records=>records.map(r=>r.id);
+test('project context distinguishes root, all, direct, branch and explicit participants',()=>{
+ let s=make(),org=hydrateWorkspace(s);
+ assert.deepEqual(ids(query.projectsInContext(org,'root')),['p']);
+ assert.deepEqual(ids(query.projectsInContext(org,null)),['p','q']);
+ assert.deepEqual(ids(query.projectsInContext(org,'root','direct')),[]);
+ assert.deepEqual(ids(query.projectsInContext(org,'sam')),[]);
+ s=run(s,{type:'project-update',id:'p',participantIds:['sam']});org=hydrateWorkspace(s);
+ assert.deepEqual(ids(query.projectsInContext(org,'sam','direct')),['p']);
+ assert.throws(()=>run(s,{type:'project-update',id:'p',participantIds:['missing']}),/participant/i);
+});
+test('history stores one record with several valid references and queries by context',()=>{
+ let s=make();
+ s=run(s,note('n',[{type:'node',id:'alex'},{type:'project',id:'p'},{type:'ticket',id:'t'}]));
+ s=run(s,note('general',[]));s=run(s,note('other-note',[{type:'node',id:'other'}]));
+ const org=hydrateWorkspace(s);
+ assert.equal(s.history.length,3);
+ assert.deepEqual(ids(query.historyInContext(org,{type:'node',id:'team'},'branch')),['n']);
+ assert.deepEqual(ids(query.historyInContext(org,{type:'node',id:'team'},'direct')),[]);
+ assert.deepEqual(ids(query.historyInContext(org,{type:'node',id:'sam'},'branch')),[]);
+ assert.deepEqual(ids(query.historyInContext(org,{type:'project',id:'p'},'branch')),['n']);
+ assert.deepEqual(ids(query.historyInContext(org,{type:'ticket',id:'t'},'direct')),['n']);
+ assert.equal(query.historyInContext(org,null).length,3);
+ assert.throws(()=>run(s,note('bad',[{type:'project',id:'alex'}])),/reference/i);
+ assert.throws(()=>run(s,note('bad',[{type:'node',id:'alex'},{type:'node',id:'alex'}])),/duplicate/i);
+ assert.throws(()=>run(s,note('p',[])),/duplicate/i);
+ assert.throws(()=>run(s,{...note('bad',[]),timestamp:'yesterday'}),/timestamp/i);
+ const updated=run(s,{type:'history-update',id:'n',content:'Revised'});
+ assert.equal(updated.history[0].content,'Revised');assert.equal(s.history[0].content,'Notes');
+ assert.deepEqual(updated.history[0].references,s.history[0].references);
+ assert.deepEqual(ids(run(updated,{type:'history-remove',id:'n'}).history),['general','other-note']);
+});
+test('history and participants survive ordered row roundtrip; unrelated edits preserve history',()=>{
+ let s=run(make(),{type:'project-update',id:'p',participantIds:['sam','alex']});
+ s=run(s,note('n',[{type:'ticket',id:'t'},{type:'node',id:'sam'}]));
+ const rows=workspaceRows(s);
+ for(const records of Object.values(rows))records.reverse();
+ assert.deepEqual(workspaceSnapshot(s.revision,rows),s);
+ const next=run(s,{type:'rename',id:'sam',name:'Renamed'});
+ assert.deepEqual(next.history,s.history);
+ assert.deepEqual(workspaceChanges(workspaceRows(s),workspaceRows(next)).flatMap(c=>c.upsert.map(r=>[c.table,r.id])),[['nodes','sam']]);
+});

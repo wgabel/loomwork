@@ -2,6 +2,8 @@
 
 ## Scope and evidence
 
+**Baseline notice:** After this audit, PR #44 (contextual atlas slice A) advanced main to `8ad1a657265555bf7b6d676f38b956496714ed91`. The results below remain dated evidence for the audited commits, not a fresh inventory of PR #44. Recheck candidates against the current source before making changes.
+
 Original refactoring baseline: `48d8e53d4382e8932ef598c54578ae2f7b2bfae6` (R5a, PR #41), CI [48298285985](https://github.com/wgabel/loomwork/actions/runs/48298285985). Main advanced independently with PR #42 (intentional contextual focus behavior). Current audited baseline: `03dd8c23310509443d7d7d74a1f4711fa846810a` (main, CI [48300860855](https://github.com/wgabel/loomwork/actions/runs/48300860855)). Audit branch synchronized with main; application, scripts and tests were obtained from branch-scoped source-only CI artifacts 16282906447 and 16284972682 (one-day retention; no data or secrets; temporary upload step removed from final diff). Current source snapshot has no code differences from that main baseline.
 
 Actual local verification on Node v22.16.0: original 144/144 tests passed; current 148/148 tests passed (0 failed/skipped/cancelled), architecture gate, benchmark, Pages build and source/script syntax checks passed. Current benchmark medians (ms, local container; not comparable as a hardware-controlled regression series):

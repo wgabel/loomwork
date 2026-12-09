@@ -43,6 +43,8 @@ test('CLI and API share revisioned state that survives server restart',{timeout:
   assert.equal(item.code,0,item.stderr);assert.equal(JSON.parse(item.stdout).workItem.assigneeId,'cli-person');
   const colored=await cli(server.url,'set-color','--id','cli-project','--color','#aabbcc');
   assert.equal(colored.code,0,colored.stderr);assert.equal(JSON.parse(colored.stdout).project.color,'#aabbcc');
+  const history=await cli(server.url,'history-add','--id','cli-note','--title','Meeting','--content','Notes','--references',JSON.stringify([{type:'ticket',id:'cli-item'}]));
+  assert.equal(history.code,0,history.stderr);assert.equal(JSON.parse(history.stdout).historyEntry.references[0].id,'cli-item');
   const workSnapshot=await client.snapshot();
   await stop(server.proc);server=await start(file);
   assert.deepEqual(await new OrganizationClient(server.url).snapshot(),workSnapshot);

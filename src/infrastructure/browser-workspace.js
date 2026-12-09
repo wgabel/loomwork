@@ -36,12 +36,12 @@ export class BrowserWorkspace {
     if(!this.#opening){
       this.#opening=new Promise((resolve,reject)=>{
         if(!this.#factory){reject(new Error('IndexedDB is unavailable'));return;}
-        const request=this.#factory.open(this.#name,1);
+        const request=this.#factory.open(this.#name,2);
         let blocked=false;
-        request.onupgradeneeded=()=>{
+        request.onupgradeneeded=event=>{
           const db=request.result;
-          for(const name of stores)db.createObjectStore(name,{keyPath:'id'});
-          write(request.transaction,null,initialWorkspace(createDemo(2,2,3)));
+          for(const name of stores)if(!db.objectStoreNames.contains(name))db.createObjectStore(name,{keyPath:'id'});
+          if(event.oldVersion===0)write(request.transaction,null,initialWorkspace(createDemo(2,2,3)));
         };
         request.onerror=()=>reject(request.error);
         request.onblocked=()=>{blocked=true;reject(new Error('Database upgrade blocked by another tab'));};
