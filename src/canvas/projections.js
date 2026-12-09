@@ -4,24 +4,24 @@ import {organizationColors} from '../presentation/entity-colors.js';
 import {projectRelationships} from './relationships.js';
 
 /** A projection maps shared entity IDs to geometry. No domain mutation. */
-export function folderProjection(workspace) {
+export function folderProjection(workspace,{rowHeight=36}={}) {
   const org=workspace.organization,nodes=[],edges=[],byId=new Map();
   const colors=organizationColors(org);
   function visit(id,depth,parentId) {
     const node=org.get(id);
-    const item={id,kind:node.kind,name:node.name,x:24+depth*28,y:24+nodes.length*36,radius:8,color:colors.get(id),...(node.kind==='company'?{organizationType:node.organizationType}:{}),childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
+    const item={id,kind:node.kind,name:node.name,depth,x:24+depth*28,y:24+nodes.length*rowHeight,radius:8,color:colors.get(id),...(node.kind==='company'?{organizationType:node.organizationType}:{}),childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
     nodes.push(item);byId.set(id,item);
     if(parentId!==null) edges.push(edge(byId.get(parentId),item));
     for(const child of workspace.visibleChildren(id)) visit(child,depth+1,id);
   }
   for(const root of workspace.visibleRoots)visit(root,0,null);
-  return {nodes,edges,byId,relationships:projectRelationships(org,byId),bounds:{minX:0,minY:0,maxX:570,maxY:nodes.length*36+12},table:1};
+  return {nodes,edges,byId,relationships:projectRelationships(org,byId),bounds:{minX:0,minY:0,maxX:570,maxY:nodes.length*rowHeight+12},table:1};
 }
 function edge(from,to) {return {from,to,minX:Math.min(from.x,to.x),minY:Math.min(from.y,to.y),maxX:Math.max(from.x,to.x),maxY:Math.max(from.y,to.y)};}
 const registry=Object.freeze({radial:buildScene,folder:folderProjection});
-export function project(workspace,view) {
+export function project(workspace,view,options={}) {
   if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
-  const scene=registry[view](workspace);
+  const scene=registry[view](workspace,options);
   if(view==='radial')applyManualLayout(scene,workspace);
   const org=workspace.organization;
   for(const node of scene.nodes){
