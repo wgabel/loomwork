@@ -29,9 +29,9 @@ export function fitSubject(point,layout,radius,focused=false){
   const {side,width,height,viewportWidth:w,viewportHeight:h}=layout;
   const freeW=w-2*PAD-(side==='right'?width+GAP:0);
   const freeH=h-2*PAD-(side==='bottom'?height+GAP:0);
-  const r=Math.max(1,Math.min(radius,freeW/2-5,freeH/2-27));
-  const halfWidth=Math.max(r+4,Math.min(90,freeW/2));
-  const halfHeight=r+26;
+  const r=Math.max(1,Math.min(radius,freeW/2-5,freeH/2-46));
+  const halfWidth=Math.max(r+5,Math.min(90,freeW/2));
+  const halfHeight=r+46;
   const minX=PAD+halfWidth,maxX=PAD+freeW-halfWidth;
   const minY=PAD+halfHeight,maxY=PAD+freeH-halfHeight;
   return {x:focused?PAD+freeW/2:clamp(point.x,minX,maxX),
