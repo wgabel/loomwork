@@ -81,7 +81,7 @@ function exitFocus({keepMenu=true}={}){
   if(!leaveEdit())return false;
   focused=false;withRings=false;
   animate(focusMotion,0,440);animate(ringMotion,0,440);
-  const target=savedCamera;savedCamera=null;
+  const target=savedCamera;
   if(target)travel(target,440);
   if(!keepMenu){menuOpen=false;animate(reveal,0,220);}
   detailKey='';return true;
@@ -92,9 +92,9 @@ function closeMenu(){
   menuOpen=false;animate(reveal,0,200);return true;
 }
 function enterFocus(){
-  const n=get(selected);if(!n||focused||!leaveEdit())return;
+  const n=get(selected);if(!n||focused||pendingSelection!==undefined||!leaveEdit())return;
   if($('variant').value==='quick')$('variant').value='focus';
-  savedCamera=pose();focused=true;withRings=$('variant').value==='rings';menuOpen=true;detailKey='';
+  savedCamera??=pose();focused=true;withRings=$('variant').value==='rings';menuOpen=true;detailKey='';
   animate(reveal,1,440);animate(focusMotion,1,440);animate(ringMotion,withRings?1:0,440);
   const target=new Camera();Object.assign(target,camera);
   travel(accommodatedPose(n,target,true,withRings),440);
@@ -202,7 +202,8 @@ function content(n,level){
 function draw(now){
   frame=0;motion.advance(now);
   for(const m of [reveal,focusMotion,ringMotion,editMotion])m.advance(now);
-  if(pendingSelection!==undefined&&reveal.value===0&&!reveal.active){
+  if(!focused&&!focusMotion.active&&focusMotion.value===0)savedCamera=null;
+  if(pendingSelection!==undefined&&reveal.value===0&&!reveal.active&&!focusMotion.active){
     const next=pendingSelection;beginSelection(next);
   }
   const {width,height}=dimensions(),l=layout(),geometry=new Map();
@@ -217,6 +218,7 @@ function draw(now){
     const rp=active?ringProgress:0,ringSpace=rp*18;
     control.style.left=p.x+'px';control.style.top=p.y+'px';control.style.setProperty('--diameter',2*r+'px');control.style.setProperty('--identity',n.color);control.style.setProperty('--ring-space',ringSpace+'px');
     control.style.opacity=String(ep*(active?1:1-.72*focus));
+    control.inert=focused&&!active;
     control.setAttribute('aria-pressed',String(active));control.setAttribute('aria-label',n.name);
     label.textContent=n.name;label.style.opacity=level===1&&!active&&n.parent!==null?'0':'1';
     meta.textContent=children(n.id).length+' children';meta.style.opacity=level===2&&active&&!focused?'1':'0';
