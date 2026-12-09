@@ -5,9 +5,9 @@ import {OrganizationClient} from '../src/application/organization-client.js';
 
 const help=`Loomwork CLI (run npm start in another terminal)
   npm run cli -- list
-  npm run cli -- add --kind person --parent d-0-t-0 --name "Alex Example"
-  npm run cli -- add --kind department --parent company --name "Engineering"
-  npm run cli -- add --kind company --organization-type vendor --name "External company"
+  npm run cli -- add --parent d-0-t-0 --name "Any child node"
+  npm run cli -- add --name "Separate root"
+  npm run cli -- add --organization-type vendor --name "External partner"
   npm run cli -- link --external EXTERNAL_COMPANY --internal INTERNAL_TEAM
   npm run cli -- unlink --id LINK
   npm run cli -- project-add --title "Migration" --owner d-0
@@ -31,7 +31,7 @@ try{
     if(type==='list')console.log(JSON.stringify(snapshot,null,2));
     else{
       const id=values.id??(['add','link','project-add','work-add'].includes(type)?randomUUID():undefined);
-      const result=await client.execute({type,id,kind:values.kind,parentId:values.kind==='company'&&!values.parent?null:values.parent,name:values.name,organizationType:values['organization-type'],externalId:values.external,internalId:values.internal,title:values.title,ownerId:values.owner,projectId:values.project,assigneeId:values.assignee,status:values.status,dependencyId:values.dependency,color:values.color==='inherit'?null:values.color},snapshot.revision);
+      const result=await client.execute({type,id,kind:values.kind,parentId:type==='add'&&!values.parent?null:values.parent,name:values.name,organizationType:values['organization-type'],externalId:values.external,internalId:values.internal,title:values.title,ownerId:values.owner,projectId:values.project,assigneeId:values.assignee,status:values.status,dependencyId:values.dependency,color:values.color==='inherit'?null:values.color},snapshot.revision);
       console.log(JSON.stringify({revision:result.revision,entity:result.records.find(n=>n.id===id),relationship:result.relationships?.find(l=>l.id===id),project:result.work?.projects.find(p=>p.id===id),workItem:result.work?.items.find(i=>i.id===id)},null,2));
     }
   }
