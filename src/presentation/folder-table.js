@@ -33,7 +33,11 @@ export class FolderTable {
   }
   get visible(){return !this.root.hidden;}
   get rowHeight(){return folderRowHeight(this.density.value);}
-  get viewportHeight(){return Math.max(1,this.root.parentElement.clientHeight-FOLDER_HEADER_HEIGHT-FOLDER_FOOTER_HEIGHT);}
+  get viewportHeight(){
+    if(this.visible&&this.scroll.clientHeight)return this.scroll.clientHeight;
+    const parent=this.root.parentElement,rail=parseFloat(getComputedStyle(this.root).right)||118;
+    return Math.max(1,parent.clientHeight-FOLDER_HEADER_HEIGHT-(parent.clientWidth-rail<=340?96:FOLDER_FOOTER_HEIGHT));
+  }
   get selectedIndex(){return this.rowById.get(this.selectedId)??-1;}
   reset(){this.scene=null;this.rowById.clear();this.selectedId=null;this.scrollTop=0;this.content.replaceChildren();}
   prepare(scene,id,{reveal=false,showWork=true}={}){
