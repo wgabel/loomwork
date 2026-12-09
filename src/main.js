@@ -134,7 +134,7 @@ function zoomToSelection(id,context=false){
   if(view()==='folder'){showFolder({reveal:true});return;}
   const targetScene=transition.target??viewport.scene,node=targetScene?.byId.get(id);if(!node)return;
   transition.releaseCamera();
-  const target=context?contextCamera(targetScene,id):organizationFocusCamera(targetScene,node,width,height,camera);
+  const target=context?contextCamera(targetScene,id):organizationFocusCamera(node,width,height,camera);
   viewport.focus(target,performance.now(),reducedMotion.matches);invalidate();
 }
 function drawNow(now=performance.now()){
