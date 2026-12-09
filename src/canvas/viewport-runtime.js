@@ -1,0 +1,43 @@
+import {Camera,MAX_SCALE} from './camera.js';
+import {CameraMotion,FOCUS_DURATION} from './camera-motion.js';
+
+/** One coalescing frame clock; the supplied draw returns whether work remains. */
+export class FrameClock {
+  #pending=null;
+  constructor(request,cancel,draw){this.request=request;this.cancelFrame=cancel;this.draw=draw;}
+  invalidate(){
+    if(this.#pending!==null)return;
+    this.#pending=this.request(now=>{
+      this.#pending=null;
+      if(this.draw(now))this.invalidate();
+    });
+  }
+  cancel(){if(this.#pending!==null)this.cancelFrame(this.#pending);this.#pending=null;}
+}
+
+/** Shared camera manipulation and resize lifecycle; projection-specific focus
+ * targets and drawing remain adapter responsibilities. */
+export class ViewportRuntime {
+  constructor(camera=new Camera(),{onState=()=>{}}={}){
+    this.camera=camera;this.motion=new CameraMotion(camera,onState);this.width=1;this.height=1;
+  }
+  resize(width,height,{preserve=true}={}){
+    const w=Math.max(1,width),h=Math.max(1,height);
+    const changed=w!==this.width||h!==this.height;
+    if(changed){
+      const center=this.camera.screenToWorld(this.width/2,this.height/2);
+      this.motion.cancel();this.width=w;this.height=h;
+      if(preserve)this.camera.center(center.x,center.y,w,h);
+    }
+    return changed;
+  }
+  zoom(factor){this.motion.cancel();this.camera.zoomAt(this.width/2,this.height/2,factor);}
+  fit(bounds,padding=70){this.motion.cancel();this.camera.fit(bounds,this.width,this.height,padding);}
+  focus(target,now,reducedMotion=false){this.motion.start(target,now,reducedMotion?0:FOCUS_DURATION);}
+}
+export function centeredDetailCamera(node,width,height,current,minScale){
+  const target=new Camera();
+  target.scale=Math.min(MAX_SCALE,Math.max(current.scale,minScale));
+  target.center(node.x,node.y,Math.max(1,width-60),height);
+  return target;
+}

@@ -240,3 +240,60 @@ canvas.dragging { cursor:grabbing; }
 @media(max-width:900px),(pointer:coarse) {
   .context-action {min-height:44px;}
 }
+
+
+/* Folder mode: native vertical scrolling, bounded DOM rows, no camera gestures.
+ * Keep the layer rail in its own strip; narrow tables disclose type/context in
+ * the accessible name rather than forcing horizontal scrolling. */
+.folder-table {position:absolute;inset:0 128px 0 0;display:flex;flex-direction:column;min-width:0;background:var(--surface-canvas);container-type:inline-size;}
+.folder-grid {display:flex;flex-direction:column;flex:1;min-height:0;outline-offset:-2px;}
+.folder-grid:focus-visible {outline:2px solid var(--accent-selection);}
+.folder-header,.folder-row {display:grid;grid-template-columns:minmax(0,1.8fr) minmax(0,.8fr) minmax(0,1fr);align-items:center;gap:8px;}
+.folder-header {height:36px;flex:0 0 36px;padding:0 12px;color:var(--text-secondary);font-size:12px;border-bottom:1px solid var(--border-subtle);background:var(--surface-panel);}
+.folder-scroll {position:relative;flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;touch-action:pan-y pinch-zoom;scrollbar-gutter:stable;}
+.folder-content {position:relative;}
+.folder-row {position:absolute;left:0;right:0;height:var(--folder-row-height,36px);border-bottom:1px solid var(--border-subtle);font-size:13px;cursor:pointer;overflow:hidden;padding-right:8px;}
+.folder-row:hover {background:var(--surface-hover);}
+.folder-row[aria-selected=true] {background:var(--surface-control);box-shadow:inset 3px 0 var(--accent-selection);}
+.folder-grid:focus-visible .folder-row[aria-selected=true] {outline:1px solid var(--accent-selection);outline-offset:-1px;}
+.folder-name {display:flex;align-items:center;min-width:0;padding-left:calc(var(--folder-depth,0) * 28px);gap:0;}
+.folder-disclosure {width:16px;flex:0 0 16px;min-height:0;height:var(--folder-row-height,36px);padding:0;border:0;background:transparent;border-radius:0;color:var(--text-secondary);}
+.folder-marker {display:block;width:16px;height:16px;flex:0 0 16px;border-radius:50%;margin-right:7px;}
+.folder-name-text,.folder-kind,.folder-context {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.folder-kind,.folder-context {color:var(--text-secondary);font-size:12px;}
+.folder-footer {height:56px;flex:0 0 56px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--border-subtle);padding:4px 8px;background:var(--surface-panel);min-width:0;}
+.folder-footer label {color:var(--text-secondary);font-size:12px;}
+.folder-footer select {width:auto;min-width:0;max-width:112px;font-size:12px;}
+.folder-actions {display:flex;justify-content:flex-end;min-width:0;flex:1;}
+.context-toolbar[data-docked=true] {position:static;transform:none !important;z-index:auto;max-width:100%;border:0;background:transparent;gap:2px;}
+.context-toolbar[data-docked=true] .context-action {min-width:38px;min-height:40px;}
+#canvas[data-table-visible=true] {visibility:hidden;}
+@container (max-width:560px) {
+  .folder-header,.folder-row {grid-template-columns:minmax(0,1fr) minmax(0,.6fr);}
+  .folder-context {display:none;}
+}
+@container (max-width:340px) {
+  .folder-header,.folder-row {grid-template-columns:minmax(0,1fr);}
+  .folder-kind {display:none;}
+  .folder-footer label {display:none;}
+  .folder-footer {gap:4px;padding-inline:4px;}
+  .context-toolbar[data-docked=true] .context-action {min-width:32px;padding:2px;}
+  .context-toolbar[data-docked=true] .context-action span {display:none;}
+}
+@media (max-width:600px) {
+  .folder-table {right:112px;}
+}
+@media (pointer:coarse) {
+  .folder-disclosure {width:28px;flex-basis:28px;}
+  .context-toolbar[data-docked=true] .context-action {min-width:44px;min-height:44px;}
+}
+
+@container (max-width:340px) {
+  .folder-footer {height:96px;flex-basis:96px;flex-wrap:wrap;justify-content:center;align-content:center;}
+  .folder-footer select {flex:0 0 auto;}
+  .folder-actions {flex:0 0 100%;justify-content:center;}
+}
+@media (pointer:coarse) {
+  .folder-disclosure {width:16px;flex-basis:16px;position:relative;}
+  .folder-disclosure::before {content:"";position:absolute;inset:0 -6px;}
+}

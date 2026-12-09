@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {contextActions} from '../src/presentation/context-toolbar.js';
+import {contextActions,atlasContextActions} from '../src/presentation/context-toolbar.js';
 
 const model=(kind,actions=[],canAddExternal=false)=>({node:{id:'selected',name:'Selected',kind},actions,canAddExternal});
 const department=model('department',[{type:'add',kind:'team',parentId:'selected'}]);
@@ -16,4 +16,15 @@ test('person has no invented child creation or subtree focus action',()=>{
 test('external creation capability is supplied by the query',()=>{
   assert.deepEqual(contextActions(model('company',[],true),true),['edit','add','focus','more']);
   assert.deepEqual(contextActions(model('company'),true),['edit','focus','more']);
+});
+
+test('projects and tickets expose only implemented work actions',()=>{
+ assert.deepEqual(atlasContextActions({kind:'project'},true),['edit-color','more']);
+ assert.deepEqual(atlasContextActions({kind:'ticket'},true),['edit-color','more']);
+ assert.deepEqual(atlasContextActions({kind:'ticket'},false),['more']);
+});
+test('fictional history remains read-only even in a writable workspace',()=>{
+ assert.deepEqual(atlasContextActions({kind:'meeting'},true),['more']);
+ assert.deepEqual(atlasContextActions({kind:'decision'},true),['more']);
+ assert.deepEqual(atlasContextActions(null,true),[]);
 });

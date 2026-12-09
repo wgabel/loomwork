@@ -1,4 +1,5 @@
 import {Camera} from './camera.js';
+import {centeredDetailCamera} from './viewport-runtime.js';
 /** Focus the project subtree or an individual ticket without changing graph geometry. */
 export function focusCamera(scene,node,width,height,current){
   const c=new Camera(),usableWidth=Math.max(1,width-60);
@@ -11,8 +12,7 @@ export function focusCamera(scene,node,width,height,current){
     }
     c.fit(bounds,usableWidth,height,Math.min(45,usableWidth*.1));
   }else{
-    c.scale=Math.min(6,Math.max(current.scale,node.kind==='ticket'?2.4:1.5));
-    c.center(node.x,node.y,usableWidth,height);
+    return centeredDetailCamera(node,width,height,current,node.kind==='ticket'?2.4:1.5);
   }
   return c;
 }

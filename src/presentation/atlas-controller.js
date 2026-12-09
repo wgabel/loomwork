@@ -10,12 +10,14 @@ import {Breadcrumbs} from './breadcrumbs.js';
 import {organizationColor,projectColor,ticketColor,layerColors} from './entity-colors.js';
 import {colorEditor} from './color-editor.js';
 import {workStatusNames as statusNames,workStatusText} from './work-status.js';
+import {atlasContextActions} from './context-toolbar.js';
 const byId=id=>document.getElementById(id);
 
 
 /** Composition adapter for the atlas prototype. No new mutations or synthetic persisted data. */
 export class AtlasController {
-  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState}){
+  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,openInspector}){
+    this.toolbar=toolbar;this.openInspector=openInspector;
     this.onLayerChange=onLayerChange;this.getWorkspace=getWorkspace;this.onSelection=onSelection;this.canChangeLayer=canChangeLayer;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
     this.breadcrumbs=new Breadcrumbs(byId('breadcrumbs'));this.detailKey=null;this.colorDraft=null;this.pending=false;
     this.sample=createPartnerDemo();this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;
@@ -26,10 +28,18 @@ export class AtlasController {
       notes:new AtlasMap(byId('history-canvas'),byId('history-zoom'),'notes',theme,node=>this.selected('notes',node))
     };
     this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous),()=>this.canLeave()&&this.canChangeLayer());
+    for(const map of Object.values(this.maps)){
+      map.resolveOverlay=(anchor,labels,reserved)=>{
+        if(!this.toolbar||!anchor||!map.selectedId)return null;
+        const hard=map.kind==='notes'?[...reserved,...labels]:reserved;
+        if(hard.some(r=>r.left<=anchor.left&&r.right>=anchor.right&&r.top<=anchor.top&&r.bottom>=anchor.bottom))return null;
+        return this.toolbar.position(anchor,{left:0,top:0,right:map.width,bottom:map.height},hard,map.kind==='notes'?[]:labels);
+      };
+      map.presentOverlay=position=>{if(map.active)this.toolbar?.present(position);};
+    }
+
     for(const b of this.deck.buttons)b.setAttribute('aria-label',layerNames[b.dataset.layerTarget]);
-    for(const b of root.querySelectorAll('[data-map]'))b.addEventListener('click',()=>{
-      const map=this.maps[b.dataset.map],action=b.dataset.action;if(action==='fit')map.fit();else map.zoom(action==='in'?1.3:1/1.3);
-    });
+
 
   }
   get busy(){return this.pending||Boolean(this.colorDraft&&this.colorDraft.input.value!==this.colorDraft.original);}
@@ -44,7 +54,7 @@ export class AtlasController {
   update(){
     if(!this.getWorkspace())return;
     if(this.deck.active!=='companies')this.updateProjects();
-    if(this.deck.active==='projects'){this.renderNavigation();this.renderDetails();}
+    if(this.deck.active==='projects'){this.renderNavigation();this.renderDetails();this.syncToolbar();}
     this.updateLandmarks();
   }
   change(layer,previous){
@@ -54,7 +64,7 @@ export class AtlasController {
     for(const id of ['organization-tools','organization-navigation','details'])byId(id).hidden=!companies;
     for(const id of ['atlas-navigation','atlas-details'])byId(id).hidden=companies;
     this.detailKey=null;this.colorDraft=null;
-    document.querySelector('.skip-link').href='#'+(companies?'canvas':layer==='projects'?'project-canvas':'history-canvas');
+    document.querySelector('.skip-link').href='#'+(companies?(byId('folder-table').hidden?'canvas':'folder-grid'):layer==='projects'?'project-canvas':'history-canvas');
     if(previous==='companies'&&!companies){
       const selected=w.selectedId===w.organization.rootId?null:w.selectedId;
       if(selected!==this.lastAnchor){this.anchor=selected;this.lastAnchor=selected;}
@@ -62,7 +72,7 @@ export class AtlasController {
     if(!companies)this.updateProjects();
     if(layer==='notes'&&!this.maps.notes.scene)this.maps.notes.setScene(buildHistoryMap(exampleHistory));
     if(companies)this.onReturn();
-    else {this.renderNavigation();this.renderDetails();}
+    else {this.renderNavigation();this.renderDetails();this.toolbar?.mount(this.maps[layer].surface);this.syncToolbar();}
     this.updateLandmarks();
   }
   updateProjects(){
@@ -84,7 +94,23 @@ export class AtlasController {
       this.projectContext=node.kind==='project'?node.id:node.record.projectId;
     }
     if(this.deck.active!==layer)return;
-    this.renderDetails();this.updateLandmarks();this.onSelection();
+    this.renderDetails();this.updateLandmarks();this.onSelection();this.syncToolbar();
+  }
+  syncToolbar(){
+    const map=this.maps[this.deck.active],node=map?.scene?.byId.get(map.selectedId);
+    if(!map||!this.toolbar)return;
+    if(!node){this.toolbar.hide();map.invalidate();return;}
+    const writable=this.getEditState().writable&&!this.sampleProjects&&map.kind==='projects';
+    this.toolbar.setActions(node,atlasContextActions(node,writable));map.invalidate();
+  }
+  contextAction(action,id){
+    const map=this.maps[this.deck.active],node=map?.scene?.byId.get(map.selectedId);
+    if(!node||node.id!==id)return;
+    const writable=this.getEditState().writable&&!this.sampleProjects&&map.kind==='projects';
+    if(!atlasContextActions(node,writable).includes(action))return;
+    this.openInspector?.();
+    const target=action==='edit-color'?byId('atlas-details').querySelector('input[name="entity-color"]:not(:disabled)'):byId('atlas-details').querySelector('h2');
+    if(target){if(action==='more')target.tabIndex=-1;target.focus();}
   }
   updateLandmarks(){
     const org=this.getWorkspace()?.organization;if(!org)return;
@@ -99,11 +125,11 @@ export class AtlasController {
       :'December 2026 · fictional example · not saved';
     this.renderBreadcrumbs();
   }
-  goOrganization(id){if(!this.canLeave())return;this.deck.go('companies');this.navigateOrganization(id);}
+  goOrganization(id){if(this.deck.active!=='companies'&&!this.deck.go('companies'))return;this.navigateOrganization(id);}
   allProjects(){
-    if(!this.canLeave())return;this.deck.go('projects');this.anchor=null;this.projectContext=null;this.updateProjects();this.maps.projects.clearSelection();this.renderNavigation();this.renderDetails();this.updateLandmarks();
+    if(!this.canLeave())return;if(this.deck.active!=='projects'&&!this.deck.go('projects'))return;this.anchor=null;this.projectContext=null;this.updateProjects();this.maps.projects.clearSelection();this.renderNavigation();this.renderDetails();this.updateLandmarks();this.syncToolbar();
   }
-  goProject(id){if(!this.canLeave())return;this.deck.go('projects');this.maps.projects.select(id,{center:true});}
+  goProject(id){if(!this.canLeave())return;if(this.deck.active!=='projects'&&!this.deck.go('projects'))return;this.maps.projects.select(id,{center:true});}
   renderBreadcrumbs(){
     const w=this.getWorkspace(),org=w.organization,layer=this.deck.active;
     const items=[{id:'layer:companies',title:'Companies',color:layerColors.companies,activate:()=>this.goOrganization(null)}];
@@ -115,7 +141,7 @@ export class AtlasController {
       if(p)items.push({id:'project:'+p.id,title:p.title,color:projectColor(p),activate:()=>this.goProject(p.id)});
       if(p&&selected?.kind==='ticket')items.push({id:'ticket:'+selected.id,title:selected.name,color:ticketColor(this.projectOrg,selected.record),activate:()=>this.goProject(selected.id)});
       if(layer==='notes'){
-        items.push({id:'layer:history',title:'History',color:layerColors.notes,activate:()=>{this.maps.notes.clearSelection();this.renderDetails();this.updateLandmarks();}});
+        items.push({id:'layer:history',title:'History',color:layerColors.notes,activate:()=>{this.maps.notes.clearSelection();this.renderDetails();this.updateLandmarks();this.syncToolbar();}});
         const note=this.maps.notes.scene?.byId.get(this.maps.notes.selectedId);
         if(note)items.push({id:'note:'+note.id,title:note.name,color:layerColors.notes,activate:()=>this.maps.notes.select(note.id,{center:true})});
       }
