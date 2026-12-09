@@ -81,3 +81,9 @@ At session start read these files and check git/PR/CI state. If Claude-Mem is ac
 - [Claude-Mem](https://github.com/thedotmack/claude-mem)
 
 These are third-party tools. The repository copies are pinned, and their file integrity was checked against upstream Git blob hashes. This does not constitute a security audit or execution verification of the tools themselves.
+
+## Specialist layout and simulation skills
+
+- `physics-tuning`: read before designing or changing numerical motion, fixed-step scheduling, damping, collision handling, sleeping or stall recovery. Use the engine-neutral principles in its timestep reference; the Godot/Unity examples are reference only, not runtime requirements. Loomwork R01/R02 and its bounded painted-motion policy take precedence over game-time fidelity.
+- `node-link-and-diagram-layout`: read before choosing or changing a graph layout policy. Classify graph topology and intended reading task, use the matching layout family, separate placement, routing and overlap removal, preserve stable order and pins, verify real marker/label geometry. Required shared mobile and operational-workspace references are vendored in `.agents/references/foundations/` to preserve upstream relative paths. Optional adjacent skills are not installed; consult their pinned upstream sources only if needed. No graph library or game engine is installed by these skills.
+- Both are pinned in `docs/agent-skill-sources.json`. Read the relevant references directly when native skill invocation is unavailable. The upstream physics license and notice are preserved; OpenAI's plugin declares MIT in its manifest (preserved alongside standard license text and attribution). No executable code, hooks or installer scripts are added. Property-based-testing was discussed but not installed.
