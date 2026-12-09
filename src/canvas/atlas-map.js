@@ -5,7 +5,7 @@ import {focusCamera} from './atlas-focus.js';
 import {ViewportRuntime,resizeCanvasBackingStore} from './viewport-runtime.js';
 import {bindViewportControls} from '../presentation/viewport-controls.js';
 import {LabelMotion} from './label-motion.js';
-import {readCanvasExclusions} from '../presentation/dom.js';
+import {readCanvasExclusions,observeViewport} from '../presentation/dom.js';
 
 /** Reuses the camera, pointer adapter and spatial index, with a different projection/drawing adapter. */
 export class AtlasMap {
@@ -16,14 +16,11 @@ export class AtlasMap {
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.surface=canvas.closest('.atlas-surface');
     this.exclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark]'),...this.surface.querySelectorAll('.canvas-controls, .atlas-context-label')];
-    this.reducedMotion.addEventListener('change',()=>this.invalidate());
-    new MutationObserver(()=>{if(!this.active)this.labelMotion.reset();this.invalidate();}).observe(this.surface,{attributes:true,attributeFilter:['data-position']});
-    this.surface.addEventListener('transitionend',event=>{if(event.target===this.surface)this.invalidate();});
-    const panels=new MutationObserver(()=>{if(this.active)this.invalidate();});
-    for(const panel of document.querySelectorAll('#navigation-panel, #inspector-panel'))panels.observe(panel,{attributes:true,attributeFilter:['hidden']});
     bindViewportControls(this.surface.querySelector('.canvas-controls'),{fit:()=>this.fit(),zoom:factor=>this.zoom(factor)});
     bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active,pick:(point,options)=>this.pick(point,options),focus:point=>this.pick(point)});
-    new ResizeObserver(()=>this.resize()).observe(canvas);this.resize();
+    observeViewport({canvas,surface:this.surface,panels:[...document.querySelectorAll('#navigation-panel, #inspector-panel')],
+      reducedMotion:this.reducedMotion,resize:()=>this.resize(),invalidate:()=>this.invalidate(),
+      onPositionChange:()=>{if(!this.active)this.labelMotion.reset();},shouldInvalidatePanels:()=>this.active});
   }
   get scene(){return this.viewport.scene;}
   get index(){return this.viewport.index;}
