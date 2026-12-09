@@ -21,7 +21,7 @@ const base=[
   {id:'product',name:'Product',x:230,y:-22,parent:'root',color:colors[2]}
 ];
 let records=[],selected=null,rendered=new Map(),lines=new Map(),levels=new Map(),frame=0,lastSize=null;
-let menuOpen=false,focused=false,withRings=false,savedCamera=null,pendingSelection,detailKey='',editState=null,serial=0;
+let menuOpen=false,focused=false,withRings=false,savedCamera=null,savedMenuOpen=false,pendingSelection,detailKey='',editState=null,serial=0;
 const pointers=new Map(),entries=new Map();
 const get=id=>records.find(n=>n.id===id);
 const children=id=>records.filter(n=>n.parent===id);
@@ -76,7 +76,7 @@ function openMenu(center=false){
   if(center)target.scale=Math.max(camera.scale,1.3);
   travel(accommodatedPose(n,target,false,false,center),320);
 }
-function exitFocus({keepMenu=true}={}){
+function exitFocus({keepMenu=savedMenuOpen}={}){
   if(!focused)return true;
   if(!leaveEdit())return false;
   focused=false;withRings=false;
@@ -94,7 +94,8 @@ function closeMenu(){
 function enterFocus(){
   const n=get(selected);if(!n||focused||pendingSelection!==undefined||!leaveEdit())return;
   if($('variant').value==='quick')$('variant').value='focus';
-  savedCamera??=pose();focused=true;withRings=$('variant').value==='rings';menuOpen=true;detailKey='';
+  if(!savedCamera){savedCamera=pose();savedMenuOpen=menuOpen;}
+  focused=true;withRings=$('variant').value==='rings';menuOpen=true;detailKey='';
   animate(reveal,1,440);animate(focusMotion,1,440);animate(ringMotion,withRings?1:0,440);
   const target=new Camera();Object.assign(target,camera);
   travel(accommodatedPose(n,target,true,withRings),440);
