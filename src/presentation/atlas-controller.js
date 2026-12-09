@@ -2,6 +2,7 @@ import {LayerDeck,layerNames} from './layer-deck.js';
 import {AtlasMap} from '../canvas/atlas-map.js';
 import {buildProjectMap,buildHistoryMap} from '../canvas/atlas-layout.js';
 import {projectsInContext} from '../application/atlas-query.js';
+import {entityPathLabel,describeWorkItem} from '../application/work-query.js';
 import {createPartnerDemo} from '../infrastructure/demo.js';
 import {exampleHistory} from '../infrastructure/history-example.js';
 import {readCanvasTheme} from './theme.js';
@@ -185,18 +186,19 @@ export class AtlasController {
     if(layer==='notes'){
       children.push(element('p',node.record.day+' · '+node.record.time+' · '+node.kind,'muted'),element('p',node.record.body),element('p','Example note · not saved','muted'));
     }else if(node.kind==='project'){
-      children.push(element('p',node.done+' of '+node.total+' tickets done','muted'),element('p','Owner: '+this.projectOrg.pathTo(node.record.ownerId).map(n=>n.name).join(' / ')));
+      children.push(element('p',node.done+' of '+node.total+' tickets done','muted'),element('p','Owner: '+entityPathLabel(this.projectOrg,node.record.ownerId)));
       const items=this.projectOrg.work.inProject(node.id),assignees=[...new Set(items.map(i=>i.assigneeId))];
       if(assignees.length){
         children.push(element('h3','Assigned nodes'));
-        for(const id of assignees.slice(0,20))children.push(element('p',this.projectOrg.pathTo(id).map(n=>n.name).join(' / '),'muted'));
+        for(const id of assignees.slice(0,20))children.push(element('p',entityPathLabel(this.projectOrg,id),'muted'));
         if(assignees.length>20)children.push(element('p','And '+(assignees.length-20)+' more','muted'));
       }
     }else{
-      children.push(element('p',workStatusText(node.record.status,node.blocked),'muted'));
-      children.push(element('p','Assigned to: '+this.projectOrg.pathTo(node.record.assigneeId).map(n=>n.name).join(' / ')));
-      children.push(element('p','Project: '+this.projectOrg.work.project(node.record.projectId).title));
-      for(const id of node.record.dependsOn)children.push(element('p','Depends on: '+this.projectOrg.work.item(id).title,'muted'));
+      const detail=describeWorkItem(this.projectOrg,node.record);
+      children.push(element('p',workStatusText(detail.status,detail.blocked),'muted'));
+      children.push(element('p','Assigned to: '+detail.assigneeName));
+      children.push(element('p','Project: '+detail.projectTitle));
+      for(const dependency of detail.dependencies)children.push(element('p','Depends on: '+dependency.title,'muted'));
       const parent=button('Go to project',()=>map.select(node.record.projectId,{center:true}),'quiet');children.push(parent);
     }
     if(layer==='projects'){

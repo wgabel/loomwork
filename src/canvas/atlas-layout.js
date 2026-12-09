@@ -1,4 +1,5 @@
 import {projectColor,ticketColor} from '../presentation/entity-colors.js';
+import {projectProgress} from '../application/work-query.js';
 /** Pure world-space projections. No viewport, DOM, persistence or camera state. */
 const dayMs=86400000;
 export const dayWidth=180;
@@ -17,7 +18,7 @@ export function buildProjectMap(org,projects){
     const cols=Math.max(1,Math.min(columns,Math.ceil(Math.sqrt(count||1))));
     const width=Math.max(300,cols*190+60);
     const root={id:project.id,kind:'project',name:project.title,x:left+width/2,y:40,radius:29,record:project,color:projectColor(project),
-      done:items.filter(i=>i.status==='done').length,total:count,ownerName:org.get(project.ownerId).name};
+      ...projectProgress(items),ownerName:org.get(project.ownerId).name};
     nodes.push(root);byId.set(root.id,root);
     for(let i=0;i<count;i++){
       const item=items[i],col=i%cols,row=Math.floor(i/cols);
