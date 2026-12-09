@@ -29,6 +29,9 @@ let workspace,scene,index,frame=0,width=1,height=1,transition=0,revision=null,lo
 let transitionTarget=null,manualCamera=false;
 let dragBinding=null,activeDrag=null,contextSelected=false;
 function cancelLayoutDrag(){dragBinding?.cancelDrag();}
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+reducedMotion.addEventListener('change',()=>invalidate());
+const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
 const cameraMotion=new CameraMotion(camera,state=>{canvas.dataset.cameraTransition=state;});canvas.dataset.cameraTransition='idle';
 const staticHosting=document.documentElement.dataset.hosting==='static';
 const client=staticHosting?new BrowserWorkspace(localStorage):new OrganizationClient();
@@ -76,7 +79,7 @@ function resolveContextToolbar(anchor,labels,reserved){
 const overlayObserver=new MutationObserver(invalidate);
 for(const id of ['inspector-panel','navigation-panel'])overlayObserver.observe(byId(id),{attributes:true,attributeFilter:['hidden']});
 companySurface.addEventListener('transitionend',event=>{if(event.target===companySurface)invalidate();});
-const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{invalidate();},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();},navigateOrganization,execute:executeCommand,getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
+const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{invalidate();},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
 function beginManipulation(){cameraMotion.cancel();if(transition)manualCamera=true;}
 function zoomToSelection(id){
@@ -91,7 +94,7 @@ function drawNow(now=performance.now()){
   const reserved=canvasExclusions();
   let toolbarPosition=null;
   renderer.draw(scene,index,camera,workspace.selectedId,{
-    showWork:byId('show-work').checked,reserved:reserved??[],
+    showWork:byId('show-work').checked,reserved:reserved??[],now,reducedMotion:reducedMotion.matches,
     resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved)
   });
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
@@ -139,7 +142,7 @@ function animateProjection(reason,anchorId=null){
     if(progress<1)transition=requestAnimationFrame(animate);
     else {
       transition=0;transitionTarget=null;updatePanels();canvas.dataset.transition='idle';
-      if(cameraMotion.active)invalidate();
+      if(cameraMotion.active||labelsAnimating())invalidate();
       const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
       canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
     }
@@ -225,7 +228,7 @@ async function executeCommand(command,expectedRevision){
 function invalidate() {
   if (frame||transition) return;
   frame=requestAnimationFrame(now=>{
-    frame=0;if(!transition){drawNow(now);if(cameraMotion.active)invalidate();}
+    frame=0;if(!transition){drawNow(now);if(cameraMotion.active||labelsAnimating())invalidate();}
   });
 }
 function fit() {if(!workspace)return;cancelTransition();setScene(project(workspace,view()));const c=fitCamera(scene,view());Object.assign(camera,c);invalidate();}
@@ -262,6 +265,7 @@ function updateSearch() {
   byId('results').replaceChildren(...items);
 }
 async function loadDemo() {
+  renderer.resetLabels();
   cancelLayoutDrag();
   const token=++loading,mode=byId('dataset').value;
   contextSelected=false;contextToolbar.hide();panels.close('inspector');inspector.reset();revision=null;
