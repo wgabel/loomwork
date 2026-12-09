@@ -15,3 +15,22 @@ test('inspector discovers child commands from domain containment rules',()=>{
  assert.ok(describeEntity(createDemo(16,16,40),'p-0').candidates.length<=30);
  assert.equal(describeEntity(org,'company').candidates.length,0);
 });
+
+test('parent discovery delegates eligibility to Organization and preserves ordered bounded choices',()=>{
+ const org=createDemo(8,8,16),id='p-0',parent=org.get(id).parentId;
+ const original=org.canMoveTo.bind(org),calls=[];
+ org.canMoveTo=(source,target)=>{calls.push([source,target]);return original(source,target);};
+ const model=describeEntity(org,id);
+ assert.ok(calls.length>0,'inspector must call the domain eligibility rule');
+ assert.ok(calls.every(([source])=>source===id));
+ assert.equal(model.candidates.length,30);
+ assert.equal(model.candidates[0].id,parent);
+ const expected=[parent,...[...org.values()].filter(n=>n.id!==parent&&original(id,n.id)).map(n=>n.id)].slice(0,30);
+ assert.deepEqual(model.candidates.map(n=>n.id),expected);
+ const target=[...org.values()].reverse().find(n=>n.id!==parent&&original(id,n.id));
+ const searched=model.findParents(target.name,parent);
+ assert.equal(searched[0].id,parent);
+ assert.ok(searched.every(n=>original(id,n.id)));
+ assert.ok(searched.length<=30);
+ assert.deepEqual(model.findParents('no such node',target.id).map(n=>n.id),[target.id]);
+});
