@@ -1,6 +1,8 @@
 import {BoundedMotionClock,FIXED_STEP_MS} from './bounded-motion-clock.js';
 const OMEGA=14,MAX_FRAME_PX=12,FINAL_PX=.25,FINAL_FRACTION=.001;
 
+export function dampedProgress(seconds){const u=OMEGA*seconds;return 1-(1+u)*Math.exp(-u);}
+
 /** Exact critically damped unit-step response, from rest. One scalar drives
  * all endpoints, so rigid translations preserve branch offsets. This is
  * presentation only, not a live constraint or collision solver.
@@ -21,8 +23,7 @@ export class EndpointPD {
   const frame=this.#clock.advance(nowMs,()=>{});
   if(frame.admittedMs>0){
    this.#elapsed+=frame.admittedMs/1000;
-   const u=OMEGA*this.#elapsed;
-   const desired=1-(1+u)*Math.exp(-u),remaining=1-this.#progress;
+   const desired=dampedProgress(this.#elapsed),remaining=1-this.#progress;
    const pixels=this.distance*scale;
    if(remaining<=FINAL_FRACTION&&remaining*pixels<=FINAL_PX&&desired>=1-FINAL_FRACTION){
     this.#progress=1;this.#done=true;
