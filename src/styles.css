@@ -256,7 +256,7 @@ canvas.dragging { cursor:grabbing; }
 .folder-row:hover {background:var(--surface-hover);}
 .folder-row[aria-selected=true] {background:var(--surface-control);box-shadow:inset 3px 0 var(--accent-selection);}
 .folder-grid:focus-visible .folder-row[aria-selected=true] {outline:1px solid var(--accent-selection);outline-offset:-1px;}
-.folder-name {display:flex;align-items:center;min-width:0;padding-left:calc(var(--folder-depth,0) * 28px);gap:0;}
+.folder-name {display:flex;align-items:center;min-width:0;padding-left:min(35%,calc(var(--folder-depth,0) * 28px));gap:0;}
 .folder-disclosure {width:16px;flex:0 0 16px;min-height:0;height:var(--folder-row-height,36px);padding:0;border:0;background:transparent;border-radius:0;color:var(--text-secondary);}
 .folder-marker {display:block;width:16px;height:16px;flex:0 0 16px;border-radius:50%;margin-right:7px;}
 .folder-name-text,.folder-kind,.folder-context {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
