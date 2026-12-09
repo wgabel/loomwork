@@ -377,3 +377,6 @@ Real Projects and History use Direct/Branch/All filtering. Entering History dire
 
 ### Cluster layout
 User approved hybrid hierarchical packing as an alternative to Radial. Add Cluster alongside Radial and Folder, favor compact siblings and separated branches, preserve unaffected positions when space permits, reuse shared renderer, manual placement, camera, label and motion contracts. Cluster and Radial use independent local placement preferences. Default remains Radial. Details: [Cluster projection](design/CLUSTER_PROJECTION.md).
+
+### Orbital layer context
+User approved orbital indicators and cross-layer portals (options 1 and 6). Replace abstract presence marks with fixed-angle mint/gold arcs. Selected Structure node reveals up to two temporary, count-bearing Projects/History portal controls, using current contextual scope and the existing layer transitions. These are navigation affordances, never actual nodes or ownership relationships. Keep layout stable and fall back to toolbar when crowded.

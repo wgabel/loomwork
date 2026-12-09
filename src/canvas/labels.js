@@ -1,6 +1,7 @@
 import {pinMarkerBounds} from './pin-marker.js';
 import {semanticLevel} from './label-motion.js';
 import {workStatusText} from '../presentation/work-status.js';
+import {orbitMarks} from './context-portals.js';
 
 /** Screen-space semantic labels; no scene mutation, DOM or Canvas2D dependency.
  * Identity is packed before optional detail, so zoom never trades a name for metadata.
@@ -63,13 +64,8 @@ function markerRadius(node,camera,selectedId,disclosure=null){
   return r+(node.id===selectedId?6:node.secondaryRoot?5:1);
 }
 
-/** Quiet presence marks: square for projects, circle for history. Counts
- * themselves use the existing semantic label budget at detail zoom. */
-export function contextMarkerBounds(node,point,radius){
-  if(!node.contextCounts||radius<5)return [];
-  const kinds=['projects','history'].filter(kind=>node.contextCounts[kind]);
-  return kinds.map((kind,i)=>({kind,left:point.x+radius+4,top:point.y-5+i*11,right:point.x+radius+12,bottom:point.y+3+i*11}));
-}
+/** Same arc bounds used by drawing and pointer picking. */
+export const contextMarkerBounds=orbitMarks;
 
 /** All visible markers, including those without an eligible name, are obstacles. */
 export function labelObstacles(nodes,camera,selectedId,disclosure=null){
