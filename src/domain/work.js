@@ -2,8 +2,8 @@ import {colorProperty} from './entity-color.js';
 export const workStatuses=Object.freeze(['todo','in-progress','done']);
 const validId=id=>typeof id==='string'&&Boolean(id.trim());
 const validTitle=title=>typeof title==='string'&&Boolean(title.trim())&&title.length<=200;
-export const canOwnProject=node=>node&&['company','department','team'].includes(node.kind);
-export const canReceiveWork=node=>node&&['team','person'].includes(node.kind);
+export const canOwnProject=node=>Boolean(node);
+export const canReceiveWork=node=>Boolean(node);
 
 /** Validated immutable work records. Ownership, assignment and dependency are not containment. */
 export class WorkPortfolio {
