@@ -1,83 +1,13 @@
 import {SpatialIndex} from './spatial.js';
-import {childSlotPlan} from './child-slots.js';
+import {EPS,collision,pointBounds,translate,blocked,firstFree,rigidGroups,placeChildren,withGeometry} from './disclosure-geometry.js';
 
-const TAU=2*Math.PI,EPS=1e-6;
-const anchor=n=>({x:n.anchorX??n.x,y:n.anchorY??n.y});
+const TAU=2*Math.PI;
 const direction=a=>({x:Math.cos(a),y:Math.sin(a)});
-const collision=(a,b,gap)=>Math.hypot(a.x-b.x,a.y-b.y)<a.radius+b.radius+gap-EPS/2;
-const pointBounds=n=>({minX:n.x,minY:n.y,maxX:n.x,maxY:n.y});
-function translate(n,x,y){
- n.x+=x;n.y+=y;
- if(n.anchorX!==undefined)n.anchorX+=x;
- if(n.anchorY!==undefined)n.anchorY+=y;
-}
-function setPosition(n,x,y){translate(n,x-n.x,y-n.y);}
-
-/** Distance interval along unit ray in which a moving circle hits a fixed
- * circle. Exact for marker geometry, not an enclosing subtree rectangle. */
-function blocked(origin,u,r,other,gap){
- const dx=other.x-origin.x,dy=other.y-origin.y,reach=r+other.radius+gap;
- const side=Math.abs(dx*u.y-dy*u.x);
- if(side>=reach)return null;
- const projection=dx*u.x+dy*u.y,half=Math.sqrt((reach-side)*(reach+side));
- return [projection-half,projection+half];
-}
-function firstFree(intervals,start){
- intervals.sort((a,b)=>a[0]-b[0]);
- let d=start;
- for(const [lo,hi] of intervals){
-  if(d<=lo)break;
-  if(d<hi)d=hi+EPS;
- }
- return d;
-}
-
-/** Partition the visible tree into rigid off-path branches. The expanded
- * parent, its ancestors, and branches containing explicit pins are fixed.
- * Pin-containing groups are conservatively fixed in this prototype. */
 function groupsFor(current,ordered,parents,parent){
  const path=new Set();
  for(let id=parent.id;id!=null;id=parents.get(id))path.add(id);
- const groups=new Map(),fixed=[];
- for(const node of ordered){
-  const n=current.get(node.id);if(!n)continue;
-  if(path.has(n.id)){fixed.push(n);continue;}
-  let group=groups.get(parents.get(n.id));
-  if(!group)group={nodes:[],ids:new Set(),fixed:false};
-  group.nodes.push(n);group.ids.add(n.id);group.fixed ||= Boolean(n.pinned);
-  groups.set(n.id,group);
- }
- for(const group of new Set(groups.values()))if(group.fixed)fixed.push(...group.nodes);
- return {groups,fixed};
+ return rigidGroups(current,ordered,parents,path);
 }
-function ring(parent,ancestor,templates,targetParent,fixed,gap){
- const plan=childSlotPlan({parent,ancestor,children:templates,gap});
- const automatic=[],pinned=[];
- for(let i=0;i<templates.length;i++){
-  const template=templates[i],n={...template};
-  if(n.pinned){
-   // A pin is a parent-relative world-axis anchor plus a self-only offset.
-   const old=anchor(targetParent),actual=anchor(parent);
-   translate(n,actual.x-old.x,actual.y-old.y);pinned.push(n);
-  }else{
-   automatic.push({n,u:plan.rays[i].direction});
-  }
- }
- let distance=plan.distance;
- const intervals=[];
- for(const {n,u} of automatic)for(const obstacle of [...fixed,...pinned]){
-  const interval=blocked(parent,u,n.radius,obstacle,gap);
-  if(interval)intervals.push(interval);
- }
- distance=firstFree(intervals,distance);
- for(const {n,u} of automatic){
-  setPosition(n,parent.x+u.x*distance,parent.y+u.y*distance);
-  // Automatic anchors coincide with the marker.
-  if(n.anchorX!==undefined){n.anchorX=n.x;n.anchorY=n.y;}
- }
- return {nodes:templates.map(t=>automatic.find(a=>a.n.id===t.id)?.n??pinned.find(n=>n.id===t.id)),distance};
-}
-
 /** Search sampled directions, taking the first exact free distance along
  * each ray. Only a group already hit by the newly revealed ring may move.
  * Candidates are checked against all nearby other markers; thus no
@@ -101,18 +31,6 @@ function nearestTranslation(group,index,hit,gap,limit){
  }
  return best;
 }
-function links(edges,byId){
- return edges.map(e=>{
-  const from=byId.get(e.from.id),to=byId.get(e.to.id);
-  return {...e,from,to,minX:Math.min(from.x,to.x),minY:Math.min(from.y,to.y),maxX:Math.max(from.x,to.x),maxY:Math.max(from.y,to.y)};
- });
-}
-function sceneBounds(nodes){
- const b={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
- for(const n of nodes){b.minX=Math.min(b.minX,n.x-n.radius);b.minY=Math.min(b.minY,n.y-n.radius);b.maxX=Math.max(b.maxX,n.x+n.radius);b.maxY=Math.max(b.maxY,n.y+n.radius);}
- return nodes.length?b:{minX:0,minY:0,maxX:0,maxY:0};
-}
-
 /** Incremental disclosure of a parent-before-child scene. Intended for
  * expand/collapse, not arbitrary reparenting, edits or cold layout. Inputs
  * are immutable; the caller owns the last settled scene, not global state.
@@ -138,7 +56,7 @@ export function incrementalDisclosure(previous,target,{gap=16}={}){
   const children=pending.get(template.id);if(!children?.length)continue;
   const parent=current.get(template.id),ancestor=current.get(parents.get(template.id));
   const {groups,fixed}=groupsFor(current,target.nodes,parents,parent);
-  const fresh=ring(parent,ancestor,children,template,fixed,gap);
+  const fresh=placeChildren(parent,ancestor,children,template,fixed,gap);
   const obstacles=new Map();
   let index=new SpatialIndex([...current.values()]);
   for(const n of fresh.nodes){
@@ -161,13 +79,12 @@ export function incrementalDisclosure(previous,target,{gap=16}={}){
   for(const n of fresh.nodes)for(const other of index.query(pointBounds(n),n.radius+index.maxRadius+gap))
    if(n!==other&&collision(n,other,gap))report(n,other);
  }
- const nodes=target.nodes.map(n=>current.get(n.id)),byId=new Map(nodes.map(n=>[n.id,n]));
+ const nodes=target.nodes.map(n=>current.get(n.id));
  let movedCount=0,maxDisplacement=0,totalDisplacement=0;
  for(const n of nodes){
   const old=previous.byId.get(n.id);if(!old)continue;
   const d=Math.hypot(n.x-old.x,n.y-old.y);
   if(d>EPS){movedCount++;maxDisplacement=Math.max(maxDisplacement,d);totalDisplacement+=d;}
  }
- return {...target,nodes,byId,edges:links(target.edges,byId),relationships:links(target.relationships??[],byId),
-  bounds:sceneBounds(nodes),packing:undefined,disclosure:{movedCount,movedGroups,maxDisplacement,totalDisplacement,conflicts}};
+ return {...withGeometry(target,nodes),disclosure:{movedCount,movedGroups,maxDisplacement,totalDisplacement,conflicts}};
 }
