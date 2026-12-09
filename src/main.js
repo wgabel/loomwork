@@ -74,7 +74,7 @@ function updateContextToolbar(anchor){
 const overlayObserver=new MutationObserver(invalidate);
 for(const id of ['inspector-panel','navigation-panel'])overlayObserver.observe(byId(id),{attributes:true,attributeFilter:['hidden']});
 companySurface.addEventListener('transitionend',event=>{if(event.target===companySurface)invalidate();});
-const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,openInspector:()=>panels.open('inspector'),onReturn:()=>{invalidate();},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();},navigateOrganization,execute:executeCommand,getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
+const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{invalidate();},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();},navigateOrganization,execute:executeCommand,getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
 function beginManipulation(){cameraMotion.cancel();if(transition)manualCamera=true;}
 function zoomToSelection(id){
@@ -146,7 +146,14 @@ const inspector=new Inspector(byId('details'),{
   select:id=>scene.byId.has(id)?select(id):reveal(id),
   refresh:()=>{updatePanels();refreshShared();},layout:layoutAction
 });
-function openInspector(){panels.open('inspector');}
+function canChangeLayer(){
+  // A company editor may have a draft even when the panel is closed.
+  // Never let another layer's revision silently replace it.
+  if(byId('atlas-stage').dataset.layer!=='companies'||!inspector.busy)return true;
+  if(!inspector.canLeave())return false;
+  inspector.reset();updatePanels();
+  return true;
+}
 function layoutEnabled(id){
   return Boolean(workspace&&view()==='radial'&&!transition&&scene?.byId.has(id)&&(workspace.isOverview||id!==workspace.focusId));
 }
@@ -189,7 +196,7 @@ function beginLayoutDrag(candidate){
 function canChangeSelection(id){return !workspace||id===workspace.selectedId||inspector.canLeave();}
 function navigateOrganization(id){
   if(!workspace)return false;
-  if(id===null){if(!canChangeSelection(workspace.organization.rootId))return false;workspace.overview();contextSelected=false;contextToolbar.hide();openInspector();animateProjection('overview');return true;}
+  if(id===null){if(!canChangeSelection(workspace.organization.rootId))return false;workspace.overview();contextSelected=false;contextToolbar.hide();panels.revealSelection();animateProjection('overview');return true;}
   if(workspace.organization.get(id)?.kind==='person')return reveal(id);
   return focus(id);
 }
@@ -220,9 +227,9 @@ function rebuild({refit=true}={}) {
   if (refit) {Object.assign(camera,fitCamera(scene,view()));invalidate();} else invalidate();
   updatePanels();
 }
-function select(id) { if(!canChangeSelection(id))return false;if(workspace?.select(id)){contextSelected=true;openInspector();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
-function focus(id) { if(!canChangeSelection(id))return false;if(workspace?.focus(id)){contextSelected=true;openInspector();rebuild();return true;}return false; }
-function reveal(id) { if(!canChangeSelection(id))return false;if(workspace?.reveal(id)) {contextSelected=true;openInspector();rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}return true;}return false; }
+function select(id) { if(!canChangeSelection(id))return false;if(workspace?.select(id)){contextSelected=true;panels.revealSelection();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
+function focus(id) { if(!canChangeSelection(id))return false;if(workspace?.focus(id)){contextSelected=true;panels.revealSelection();rebuild();return true;}return false; }
+function reveal(id) { if(!canChangeSelection(id))return false;if(workspace?.reveal(id)) {contextSelected=true;panels.revealSelection();rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}return true;}return false; }
 function toggle(id) { if(workspace.toggle(id))animateProjection('branch',id); }
 function updatePanels(targetScene=scene) {
   const org=workspace.organization;
@@ -250,7 +257,7 @@ function updateSearch() {
 async function loadDemo() {
   cancelLayoutDrag();
   const token=++loading,mode=byId('dataset').value;
-  contextSelected=false;contextToolbar.hide();inspector.reset();if(!panels.compact)openInspector();revision=null;
+  contextSelected=false;contextToolbar.hide();panels.close('inspector');inspector.reset();revision=null;
   let org;
   if(mode==='shared'){
     try {
