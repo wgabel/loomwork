@@ -467,6 +467,36 @@ try{
  await layer('projects').click();await settle('projects');
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
+ // Create directly within Projects without returning to Structure.
+ await page.click('#project-new');
+ await page.locator('#atlas-details [name="project-title"]').fill('Direct project');
+ assert.equal(await page.locator('#atlas-details [name="project-owner"]').inputValue(),'company');
+ await page.locator('#atlas-details [name="project-owner"]').selectOption('d-0');
+ await page.locator('#atlas-details [name="participant-search"]').fill('Engineering 1');
+ await page.getByRole('button',{name:'Add participant',exact:true}).click();
+ await page.locator('#atlas-details').getByRole('button',{name:'Create project',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Direct project');
+ let directSnapshot=await (await page.request.get(url+'/api/organization')).json();
+ const directProject=directSnapshot.work.projects.find(p=>p.title==='Direct project');
+ assert.equal(directProject.ownerId,'d-0');assert.deepEqual(directProject.participantIds,['d-0-t-0']);
+ await page.locator('[data-surface=projects] #context-toolbar').getByRole('button',{name:'Add task',exact:true}).click();
+ assert.equal(await page.locator('#atlas-details [name="work-assignee"]').inputValue(),'d-0');
+ await page.locator('#atlas-details [name="work-title"]').fill('Direct task');
+ await page.locator('#atlas-details [name="work-assignee"]').selectOption('d-0-t-0');
+ await page.locator('#atlas-details').getByRole('button',{name:'Create task',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Direct task');
+ directSnapshot=await (await page.request.get(url+'/api/organization')).json();
+ const directTask=directSnapshot.work.items.find(i=>i.title==='Direct task');
+ assert.equal(directTask.projectId,directProject.id);assert.equal(directTask.assigneeId,'d-0-t-0');
+ await page.locator('[data-surface=projects] #context-toolbar').getByRole('button',{name:'Show related history',exact:true}).click();
+ await settle('notes');await page.click('#history-new');
+ assert.match(await page.locator('.history-references').textContent(),/Direct task/);
+ await page.locator('[name=history-title]').fill('Cancelled note');
+ page.once('dialog',dialog=>dialog.accept());
+ await page.locator('#atlas-details').getByRole('button',{name:'Cancel',exact:true}).click();
+ await layer('projects').click();await settle('projects');
+ await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  // R0 characterization: project editor retains a draft when navigation is cancelled,
  // surfaces a rejected save, and prevents layer changes while a save is pending.
  const projectColorInput=page.locator('#atlas-details input[name="entity-color"]');
