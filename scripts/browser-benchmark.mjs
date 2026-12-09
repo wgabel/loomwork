@@ -321,7 +321,7 @@ try{
  const branchExpand=await clickTransition(branchButton);
  assert.equal(branchExpand.reason,'branch');assert.ok(branchExpand.nodes>1);
  assert.equal(await page.locator('#details h2').textContent(),selected);
- const cli=spawn(process.execPath,['scripts/cli.mjs','--url',url,'add','--kind','person','--parent','d-0-t-0','--name','Browser sync check','--id','browser-sync'],{stdio:'ignore'});
+ const cli=spawn(process.execPath,['scripts/cli.mjs','--url',url,'add','--parent','d-0-t-0','--name','Browser sync check','--id','browser-sync'],{stdio:'ignore'});
  const [code]=await once(cli,'exit');assert.equal(code,0);
  await page.fill('#search','Browser sync check');
  await page.waitForFunction(()=>document.querySelector('#results').textContent.includes('Browser sync check'));
@@ -353,7 +353,6 @@ try{
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Browser department');
  await page.click('#root');
  await page.locator('#details input[name="external-name"]').fill('External browser vendor');
- await page.locator('#details select[name="organization-type"]').selectOption('vendor');
  await page.getByRole('button',{name:'Add root node',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='External browser vendor');
  await page.locator('#details select[name="collaboration-target"]').selectOption('d-0-t-0');
@@ -389,10 +388,10 @@ try{
  assert.ok(snapshot.work.projects.some(p=>p.title==='Browser project'));
  assert.ok(snapshot.work.items.some(i=>i.title==='Browser task'&&i.assigneeId==='browser-sync'&&i.status==='in-progress'));
  const vendor=snapshot.records.find(n=>n.name==='External browser vendor');
- assert.equal(vendor.parentId,null);assert.equal(vendor.organizationType,'vendor');
+ assert.equal(vendor.parentId,null);assert.equal('kind' in vendor,false);
  assert.ok(snapshot.relationships.some(l=>l.externalId===vendor.id&&l.internalId==='d-0-t-0'));
  assert.ok(snapshot.records.some(n=>n.id==='browser-sync'&&n.name==='Renamed in browser'));
- assert.ok(snapshot.records.some(n=>n.kind==='node'&&n.name==='Browser department'));
+ assert.ok(snapshot.records.some(n=>n.name==='Browser department'));
  const staticPage=await browser.newPage({viewport:{width:1440,height:900}});
  staticPage.on('pageerror',e=>{errors.push(e.message);console.error('Static browser error:',e.message);});
  await staticPage.route(url+'/',async route=>{
