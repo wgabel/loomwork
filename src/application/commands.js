@@ -20,16 +20,18 @@ export function applyCommand(organization,command) {
   switch(command.type) {
     case 'add':
       if(current||links.some(l=>l.id===command.id))throw new Error('Cannot add duplicate ID');
-      if(command.kind==='company'){
-        if(!externalTypes.includes(command.organizationType)||command.parentId!==null)throw new Error('External company requires a type and no parent');
-        records.push({id:command.id,kind:'company',name:command.name,parentId:null,organizationType:command.organizationType});
-      }else records.push({id:command.id,kind:command.kind,name:command.name,parentId:command.parentId});
+      if(command.parentId===null){
+        // Legacy typed company creation remains accepted for clients.
+        if(command.organizationType!==undefined&&!externalTypes.includes(command.organizationType))throw new Error('Invalid optional relationship type');
+        if(command.kind==='company'&&!command.organizationType)throw new Error('External company requires a type');
+        records.push({id:command.id,kind:command.kind??'node',name:command.name,parentId:null,rootRole:'secondary',...(command.organizationType?{organizationType:command.organizationType}:{})});
+      }else records.push({id:command.id,kind:command.kind??'node',name:command.name,parentId:command.parentId});
       break;
     case 'set-color':
     case 'rename':
     case 'move': {
       if(!current) throw new Error('Unknown entity: '+command.id);
-      if(command.type==='move'&&(current.kind==='company'||organization.companyOf(current.id)!==organization.companyOf(command.parentId)))throw new Error('Cannot move company or transfer across organizations');
+      if(command.type==='move'&&!organization.canMoveTo(current.id,command.parentId))throw new Error('Invalid move: root boundary, missing parent or hierarchy cycle');
       if(command.type==='set-color'&&command.color===undefined)throw new Error('Color is required');
       const next=command.type==='rename'?{...current,name:command.name}:command.type==='set-color'?{...current,color:command.color}:{...current,parentId:command.parentId};
       records[records.findIndex(n=>n.id===current.id)]=next;
