@@ -18,21 +18,30 @@ import {readCanvasTheme} from './presentation/theme.js';
 import {pickScene} from './canvas/picking.js';
 import {AtlasController} from './presentation/atlas-controller.js';
 import {organizationColor} from './presentation/entity-colors.js';
-import {CameraMotion,FOCUS_DURATION} from './canvas/camera-motion.js';
+import {ViewportRuntime,FrameClock} from './canvas/viewport-runtime.js';
+import {bindViewportControls} from './presentation/viewport-controls.js';
+import {FolderTable} from './presentation/folder-table.js';
+import {folderCamera} from './presentation/folder-geometry.js';
 import {organizationFocusCamera} from './canvas/organization-focus.js';
 import {BranchDrag,placementFor} from './canvas/manual-layout.js';
 import {loadLayout,saveLayout} from './infrastructure/layout-storage.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
-let workspace,scene,index,frame=0,width=1,height=1,transition=0,revision=null,loading=0;
+let workspace,scene,index,width=1,height=1,transition=0,revision=null,loading=0;
 let transitionTarget=null,manualCamera=false;
 let dragBinding=null,activeDrag=null,contextSelected=false;
 function cancelLayoutDrag(){dragBinding?.cancelDrag();}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 reducedMotion.addEventListener('change',()=>invalidate());
 const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
-const cameraMotion=new CameraMotion(camera,state=>{canvas.dataset.cameraTransition=state;});canvas.dataset.cameraTransition='idle';
+const viewport=new ViewportRuntime(camera,{onState:state=>{canvas.dataset.cameraTransition=state;}}),cameraMotion=viewport.motion;
+canvas.dataset.cameraTransition='idle';
+const frameClock=new FrameClock(requestAnimationFrame,cancelAnimationFrame,now=>{
+  if(transition)return false;
+  drawNow(now);
+  return cameraMotion.active||labelsAnimating();
+});
 const staticHosting=document.documentElement.dataset.hosting==='static';
 const client=staticHosting?new BrowserWorkspace(localStorage):new OrganizationClient();
 const connectionLabel=staticHosting?'Browser-local demo · not shared with CLI':'Local workspace · synced with CLI';
@@ -41,6 +50,40 @@ const view=()=>byId('view').value;
 let activeDataset=byId('dataset').value;
 const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
 const companySurface=canvas.closest('.atlas-surface');
+const folder=new FolderTable(byId('folder-table'),{
+  select,toggle,openEditor:()=>contextAction('more',workspace.selectedId),
+  densityChanged:()=>{if(workspace&&view()==='folder')rebuild({refit:false});}
+});
+let radialPose=null;
+const pose=()=>({center:camera.screenToWorld(width/2,height/2),scale:camera.scale});
+function restoreRadialPose(target){
+  if(radialPose){target.scale=radialPose.scale;target.center(radialPose.center.x,radialPose.center.y,width,height);}
+}
+const makeScene=()=>project(workspace,view(),{rowHeight:folder.rowHeight});
+function setFolderMode(enabled){
+  const controls=byId('organization-canvas-controls');
+  controls.hidden=enabled;
+  byId('atlas-stage').dataset.organizationView=enabled?'folder':'radial';
+  canvas.inert=enabled;canvas.tabIndex=enabled?-1:0;
+  if(enabled)canvas.setAttribute('aria-hidden','true');else canvas.removeAttribute('aria-hidden');
+  if(byId('atlas-stage').dataset.layer==='companies')document.querySelector('.skip-link').href=enabled?'#folder-grid':'#canvas';
+}
+function showFolder({reveal=false}={}){
+  if(!scene||view()!=='folder'||scene.table!==1)return;
+  folder.prepare(scene,workspace.selectedId,{reveal,showWork:byId('show-work').checked});
+  contextToolbar.dock(byId('folder-actions'));
+  setFolderMode(true);canvas.dataset.tableVisible='true';
+  byId('relationship-legend').hidden=true;
+  folder.show();
+  if(contextSelected)contextToolbar.presentDocked();else contextToolbar.hide();
+}
+function hideFolder(){
+  const focused=folder.hide();
+  contextToolbar.hide();contextToolbar.dock();
+  canvas.dataset.tableVisible='false';
+  if(focused)canvas.focus({preventScroll:true});
+  return focused;
+}
 const toolbarExclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, [data-surface=companies] .canvas-controls, #relationship-legend, #navigation-panel, #inspector-panel')];
 const contextToolbar=new ContextToolbar(companySurface,{
   activate:contextAction,fallback:()=>byId('toggle-inspector').focus(),invalidate
@@ -62,7 +105,7 @@ function canvasExclusions(){
   return readCanvasExclusions(canvas,width,height,toolbarExclusions);
 }
 function resolveContextToolbar(anchor,labels,reserved){
-  if(!contextSelected||activeDrag||!anchor||reserved===null)return null;
+  if(view()==='folder'||!contextSelected||activeDrag||!anchor||reserved===null)return null;
   // An occluded entity is not a useful toolbar anchor; the header remains a fallback.
   if(reserved.some(r=>r.left<=anchor.left&&r.right>=anchor.right&&r.top<=anchor.top&&r.bottom>=anchor.bottom))return null;
   return contextToolbar.position(anchor,{left:0,top:0,right:width,bottom:height},reserved,labels);
@@ -74,13 +117,14 @@ const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>works
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
 function beginManipulation(){cameraMotion.cancel();if(transition)manualCamera=true;}
 function zoomToSelection(id){
+  if(view()==='folder'){showFolder({reveal:true});return;}
   const targetScene=transitionTarget??scene,node=targetScene?.byId.get(id);if(!node)return;
   if(transition)manualCamera=true;
   const target=organizationFocusCamera(targetScene,node,width,height,camera);
-  cameraMotion.start(target,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:FOCUS_DURATION);invalidate();
+  viewport.focus(target,performance.now(),reducedMotion.matches);invalidate();
 }
 function drawNow(now=performance.now()){
-  if(!scene)return;
+  if(!scene||folder.visible)return;
   cameraMotion.advance(now);
   const reserved=canvasExclusions();
   let toolbarPosition=null;
@@ -95,29 +139,34 @@ function setScene(next){scene=next;index=new SpatialIndex(scene.nodes);}
 function fitCamera(target,forView) {
   const c=new Camera();
   if(forView==='folder'){
-    c.scale=Math.min(1,Math.max(0.35,(width-24)/570));
-    c.x=12;c.y=48;
-    const selected=target.byId.get(workspace.selectedId);
-    if(selected&&selected.y*c.scale>height-80)c.y=height/2-selected.y*c.scale;
-  } else c.fit(target.bounds,width,height);
-  return c;
+    folder.prepare(target,workspace.selectedId,{reveal:true,showWork:byId('show-work').checked});
+    return folderCamera(folder.rowHeight,folder.scrollTop);
+  }
+  c.fit(target.bounds,width,height);return c;
 }
 function animateProjection(reason,anchorId=null){
   if(!scene)return;
   cancelTransition();
-  const from=scene,to=project(workspace,view()),start={x:camera.x,y:camera.y,scale:camera.scale},target=fitCamera(to,view());
-  // Keep the toggled folder row anchored on screen instead of scrolling to the top.
-  if(reason==='branch'&&view()==='folder'&&from.byId.has(anchorId)&&to.byId.has(anchorId)){
-    target.scale=start.scale;target.x=start.x;
-    target.y=start.y+(from.byId.get(anchorId).y-to.byId.get(anchorId).y)*start.scale;
+  // Native table expansion is immediate: scroll and row focus are preserved.
+  if(folder.visible&&view()==='folder'&&reason!=='view'){
+    if(reason==='overview')radialPose=null;
+    setScene(makeScene());updatePanels();showFolder();return;
   }
+  if(reason==='view'&&view()==='folder'&&(scene.table??0)===0)radialPose=pose();
+  if(folder.visible){
+    Object.assign(camera,folderCamera(folder.rowHeight,folder.scroll.scrollTop));
+    setFolderMode(false);hideFolder();
+  }
+  setFolderMode(view()==='folder');
+  const from=scene,to=makeScene(),start={x:camera.x,y:camera.y,scale:camera.scale},target=fitCamera(to,view());
+  if(reason==='view'&&view()==='radial')restoreRadialPose(target);
   const morph=new SceneMorph(from,to);
   transitionTarget=to;manualCamera=false;
   const started=performance.now();
   const intervals=[],cpu=[];let previous=null;
   canvas.dataset.transition='running';
   updatePanels(to);
-  if(frame){cancelAnimationFrame(frame);frame=0;}
+  frameClock.cancel();
   const duration=matchMedia('(prefers-reduced-motion: reduce)').matches?0:450;
   const animate=now=>{
     const progress=duration===0?1:Math.min(1,(now-started)/duration),t=ease(progress);
@@ -133,6 +182,7 @@ function animateProjection(reason,anchorId=null){
     if(progress<1)transition=requestAnimationFrame(animate);
     else {
       transition=0;transitionTarget=null;updatePanels();canvas.dataset.transition='idle';
+      if(view()==='folder')showFolder({reveal:true});
       if(cameraMotion.active||labelsAnimating())invalidate();
       const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
       canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
@@ -197,7 +247,7 @@ function beginLayoutDrag(candidate){
 function canChangeSelection(id){return !workspace||id===workspace.selectedId||inspector.canLeave();}
 function navigateOrganization(id){
   if(!workspace)return false;
-  if(id===null){if(!canChangeSelection(workspace.organization.rootId))return false;workspace.overview();contextSelected=false;contextToolbar.hide();panels.revealSelection();animateProjection('overview');return true;}
+  if(id===null){if(!canChangeSelection(workspace.organization.rootId))return false;if(view()==='folder')radialPose=null;workspace.overview();contextSelected=false;contextToolbar.hide();panels.revealSelection();animateProjection('overview');return true;}
   if(workspace.organization.get(id)?.kind==='person')return reveal(id);
   return focus(id);
 }
@@ -216,32 +266,30 @@ async function executeCommand(command,expectedRevision){
   else {updateSearch();rebuild({refit:false});}
   inspector.announce('Changes saved','success');
 }
-function invalidate() {
-  if (frame||transition) return;
-  frame=requestAnimationFrame(now=>{
-    frame=0;if(!transition){drawNow(now);if(cameraMotion.active||labelsAnimating())invalidate();}
-  });
-}
-function fit() {if(!workspace)return;cancelTransition();setScene(project(workspace,view()));const c=fitCamera(scene,view());Object.assign(camera,c);invalidate();}
+function invalidate(){if(!transition&&!folder.visible)frameClock.invalidate();}
+function fit(){if(!workspace||view()==='folder')return;cancelTransition();setScene(makeScene());viewport.fit(scene.bounds);invalidate();}
 function rebuild({refit=true}={}) {
-  cancelTransition();setScene(project(workspace,view()));
-  if (refit) {Object.assign(camera,fitCamera(scene,view()));invalidate();} else invalidate();
-  updatePanels();
+  cancelTransition();setScene(makeScene());
+  if(view()==='folder'){updatePanels();showFolder({reveal:refit});return;}
+  if(folder.visible)hideFolder();setFolderMode(false);
+  if(refit)Object.assign(camera,fitCamera(scene,view()));
+  updatePanels();invalidate();
 }
 function select(id) { if(!canChangeSelection(id))return false;if(workspace?.select(id)){contextSelected=true;panels.revealSelection();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
-function focus(id) { if(!canChangeSelection(id))return false;if(workspace?.focus(id)){contextSelected=true;panels.revealSelection();rebuild();return true;}return false; }
-function reveal(id) { if(!canChangeSelection(id))return false;if(workspace?.reveal(id)) {contextSelected=true;panels.revealSelection();rebuild(); const n=scene.byId.get(id);if(n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}return true;}return false; }
+function focus(id) { if(!canChangeSelection(id))return false;if(workspace?.focus(id)){contextSelected=true;if(view()==='folder')radialPose=null;panels.revealSelection();rebuild();return true;}return false; }
+function reveal(id) { if(!canChangeSelection(id))return false;if(workspace?.reveal(id)) {contextSelected=true;if(view()==='folder')radialPose=null;panels.revealSelection();rebuild(); const n=scene.byId.get(id);if(view()==='radial'&&n&&id!==workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}return true;}return false; }
 function toggle(id) { if(workspace.toggle(id))animateProjection('branch',id); }
 function updatePanels(targetScene=scene) {
   const org=workspace.organization;
   const node=org.get(workspace.selectedId);
   byId('scope').textContent=workspace.isOverview&&org.rootIds.length>1?'Workspace overview':org.get(workspace.focusId).name;
-  byId('relationship-legend').hidden=!workspace.isOverview||org.rootIds.length===1;
+  byId('relationship-legend').hidden=view()==='folder'||!workspace.isOverview||org.rootIds.length===1;
   const companies=org.rootIds.map(id=>button(org.get(id).name+(id===org.rootId?' · internal':' · '+org.get(id).organizationType),()=>{if(scene.byId.has(id))select(id);else reveal(id);},'nav-item'));
   byId('companies').replaceChildren(...companies);
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
   const model=describeEntity(org,node.id),writable=revision!==null&&byId('dataset').value==='shared';
   contextToolbar.setEntity(model,writable);
+  if(folder.visible&&view()==='folder'&&!transitionTarget)showFolder();
   inspector.render(model,{writable,revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(workspace.layout.get(node.id,node.parentId)),radial:view()==='radial'}});
   atlas.update();
 }
@@ -257,6 +305,7 @@ function updateSearch() {
 }
 async function loadDemo() {
   renderer.resetLabels();
+  folder.reset();radialPose=null;
   cancelLayoutDrag();
   const token=++loading,mode=byId('dataset').value;
   contextSelected=false;contextToolbar.hide();panels.close('inspector');inspector.reset();revision=null;
@@ -299,7 +348,7 @@ else window.addEventListener('storage',e=>{if(e.key==='loomwork:demo:v1')refresh
 function hit(point,options={}){
   return pickScene(scene,index,camera,point,{...options,target:transitionTarget,eligible:n=>(scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
-dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,
+dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>view()==='radial'&&!folder.visible,
   dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,
   pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
@@ -309,21 +358,27 @@ byId('dataset').addEventListener('change',()=>{
   byId('workspace-menu').open=false;loadDemo();
 });
 byId('view').addEventListener('change',()=>{byId('workspace-menu').open=false;animateProjection('view');});
-byId('show-work').addEventListener('change',invalidate);
+byId('show-work').addEventListener('change',()=>{if(folder.visible)showFolder();else invalidate();});
 byId('search').addEventListener('input',updateSearch);
 byId('expand-all').addEventListener('click',()=>{byId('workspace-menu').open=false;if(workspace){workspace.expandAll();animateProjection('expand-all');}});
 byId('collapse-all').addEventListener('click',()=>{byId('workspace-menu').open=false;if(workspace){workspace.collapseTeams();animateProjection('collapse-all');}});
-byId('fit').addEventListener('click',fit);
-byId('zoom-in').addEventListener('click',()=>{cancelLayoutDrag();beginManipulation();camera.zoomAt(width/2,height/2,1.3);invalidate();});
-byId('zoom-out').addEventListener('click',()=>{cancelLayoutDrag();beginManipulation();camera.zoomAt(width/2,height/2,1/1.3);invalidate();});
+bindViewportControls(byId('organization-canvas-controls'),{fit,zoom:factor=>{
+  if(view()==='folder')return;
+  cancelLayoutDrag();beginManipulation();viewport.zoom(factor);invalidate();
+}});
 const resize=()=>{
   const rect={width:canvas.clientWidth,height:canvas.clientHeight};
   const first=width===1&&height===1;
   const changed=rect.width!==width||rect.height!==height,retarget=changed&&cameraMotion.active;
-  const center=camera.screenToWorld(width/2,height/2);
-  width=Math.max(1,rect.width);height=Math.max(1,rect.height);
+  if(changed){cancelLayoutDrag();if(transition)manualCamera=true;}
+  viewport.resize(rect.width,rect.height,{preserve:view()==='radial'});
+  width=viewport.width;height=viewport.height;
   renderer.resize(width,height,window.devicePixelRatio);
-  if(scene){if(first)fit();else if(changed){cancelLayoutDrag();beginManipulation();camera.center(center.x,center.y,width,height);if(retarget)zoomToSelection(workspace.selectedId);invalidate();}else invalidate();}
+  if(scene){
+    if(folder.visible){showFolder();return;}
+    if(first)fit();else if(retarget)zoomToSelection(workspace.selectedId);
+    invalidate();
+  }
 };
 new ResizeObserver(resize).observe(canvas);
 resize();loadDemo();
