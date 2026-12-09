@@ -56,3 +56,50 @@ test('shared backing-store resize normalizes CSS dimensions and DPR without redu
  assert.deepEqual(runtimeApi.resizeCanvasBackingStore(canvas,0,0,.5),{width:1,height:1,dpr:1});
  assert.deepEqual([width,height],[1,1]);
 });
+
+test('viewport owns independent scene and settled index without camera-driven rebuilds',()=>{
+ const a=new ViewportRuntime(),b=new ViewportRuntime();
+ assert.equal(typeof a.setScene,'function','shared scene installation must exist');
+ assert.equal(a.scene,null);assert.equal(a.index,null);
+ const scene={nodes:[{id:'one',x:10,y:20,radius:5}]};
+ a.setScene(scene);
+ const index=a.index;
+ assert.equal(a.scene,scene);
+ assert.equal(index.hit(10,20)?.id,'one');
+ assert.equal(b.scene,null);assert.equal(b.index,null);
+ a.resize(800,600);a.zoom(1.2);a.camera.pan(20,30);
+ assert.equal(a.index,index);
+ b.setScene({nodes:[{id:'two',x:100,y:100,radius:4}]});
+ assert.notEqual(b.index,index);
+ a.setScene(null);
+ assert.equal(a.scene,null);assert.equal(a.index,null);
+ assert.equal(b.index.hit(100,100)?.id,'two');
+});
+
+test('viewport borrows live morph index and explicitly settles or restores a grid',async()=>{
+ const {SceneMorph}=await import('../src/canvas/morph.js');
+ const {BranchDrag}=await import('../src/canvas/manual-layout.js');
+ const {Organization}=await import('../src/domain/organization.js');
+ const runtime=new ViewportRuntime();
+ assert.equal(typeof runtime.setScene,'function');
+ const scene=x=>{const nodes=[{id:'root',x:0,y:0,radius:5},{id:'child',x,y:50,radius:5}];return {nodes,byId:new Map(nodes.map(n=>[n.id,n])),edges:[],bounds:{minX:0,maxX:x,minY:0,maxY:50}};};
+ const from=scene(100),to=scene(300),morph=new SceneMorph(from,to);
+ runtime.setScene(from);const original=runtime.index;
+ runtime.setScene(morph.sample(.25),morph.index);
+ assert.equal(runtime.index,morph.index);
+ runtime.setScene(morph.sample(.75),morph.index);
+ assert.equal(runtime.index,morph.index);
+ assert.deepEqual(runtime.index.query({minX:249,maxX:251,minY:49,maxY:51},0).map(n=>n.id),['child']);
+ runtime.setScene(to);
+ assert.notEqual(runtime.index,original);assert.notEqual(runtime.index,morph.index);
+ assert.equal(runtime.index.hit(300,50)?.id,'child');
+ const org=new Organization([{id:'root',name:'Root',parentId:null},{id:'child',name:'Child',parentId:'root'}]);
+ const drag=new BranchDrag(to,org,'child');
+ runtime.setScene(to,drag.index);drag.preview(200,0);
+ assert.equal(runtime.index,drag.index);
+ assert.deepEqual(runtime.index.query({minX:499,maxX:501,minY:49,maxY:51},0).map(n=>n.id),['child']);
+ drag.cancel();runtime.setScene(to);
+ assert.notEqual(runtime.index,drag.index);
+ assert.equal(runtime.index.hit(300,50)?.id,'child');
+ assert.equal(runtime.index.hit(500,50),null);
+});
