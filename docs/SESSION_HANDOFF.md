@@ -220,3 +220,7 @@ The user clarified that feature inventories are not hard product requirements. C
 ## Multi-layout PD experiment plan
 
 User approved investigating sleep/wake PD-style motion and requested extensibility for future horizontal, vertical and other layouts. Proposed design and execution plan in `docs/superpowers/specs/2026-12-09-spatial-layout-pd-design.md` and `docs/superpowers/plans/2026-12-09-spatial-layout-pd.md`. Main PR #56 merged; incremental solver remains lab-only. Separate policy, constraint solver, motion and scheduling, compare existing smoothstep endpoint baseline against endpoint PD and bounded live PD, keep production unchanged until visual evidence. Layout registry and pin storage currently special-case cluster/radial; don't alias new view preferences. R01/R02 govern. No implementation or tests in this documentation-only PR.
+
+## Specialist review and first implementation slice
+
+PRs 57/58 merged. User approved revising plan using all three specialist skills and starting implementation. Updated design and execution plan record topology-specific algorithms, bounded scheduling, and independent generated invariants. First slice: child slot policy + radial reuse; next bounded clock/endpoint PD, then live solver. No production view replacement, no new dependencies. See current branch/CI before continuing.

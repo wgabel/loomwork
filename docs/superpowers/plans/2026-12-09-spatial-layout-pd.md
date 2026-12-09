@@ -27,16 +27,24 @@
 4. High refresh rate, CPU stalls, skipped frames, background tab and reduced motion; fixed steps, discard backlog, bound actual painted displacement and no ghost travel (Task 3).
 5. Existing layout registry and storage aliases would mix future view preferences; preserve per-view context and test in separate integration (Task 5).
 
+## Execution order and specialist review
+
+See the updated spec's specialist skill review. Use native Node tests and deterministic generators; do not install fast-check without approval. Implement Task 1, then Task 3a (bounded timing and endpoint PD), then Task 2 and the rest of Task 3. No new UI controls until the underlying algorithms have headless contracts. The first PR covers Task 1 only: separate placement rules from radial collision search, keep production layouts and lab UI unchanged. The directional policy is a reusable local building block, not a fully constraint-checked directional projection. Each subsequent PR should independently pass regression tests.
+
 ## Task 1 — Prove layout policy boundary with two actual policy families
 
-**Files:** create `src/canvas/child-slots.js`, `test/child-slots.test.js`; modify `src/canvas/incremental-disclosure.js` only to share local radial slot generation after equivalence test; add directional fixtures to `src/layout-lab/fixtures.js`.
+**Files:** create `src/canvas/child-slots.js`, `test/child-slots.test.js`; modify `src/canvas/incremental-disclosure.js` only to share local radial slot generation after equivalence test. Use generated fixtures in the test module, not new production fixture types.
 
-**Interface:** `preferredChildSlots({parent,ancestor,children,gap=16,mode='radial'})` returns ordered `{id,x,y}[]` finite world coordinates; empty children returns []; unknown mode throws. Existing pin obstacle adjustments remain in solver, not policy.
+**Interface:** `preferredChildSlots({parent,ancestor,children,gap=16,mode='radial'})` returns ordered `{id,x,y}[]` finite world coordinates; empty children returns []; unknown mode throws. Existing pin obstacle adjustments remain in solver, not policy. Internal shared `childSlotPlan({parent,ancestor,children,gap,mode})` returns `{distance,rays:[{id,origin:{x,y},direction:{x,y}}]}` with one common forward distance and ray per child. Radial rays originate at parent, directional ray origins include centered cross-axis offsets. `preferredChildSlots` maps rays to points; existing radial solver consumes the same rays and distance, then increases distance to avoid fixed obstacles. The policy does not move pins or resolve collisions.
 
-- [ ] RED: assert radial equal angles/distances for 1,2,3,24 children at 3 orientations, horizontal positive x and centered ordered y, vertical axis swap, mixed radii satisfy clearance, empty input and unknown mode. Assert no mutations.
+- [ ] RED: use hand-checked radial triple, horizontal mixed radii, vertical axis swap, empty input and unknown mode. Generate 256 reproducible valid groups with varied count 1–64, radius 0–40, gap 0–32, translated parent and incoming orientations. Assert pairwise circle clearance with independent distances, fixed order, equal radial distances, centered directional envelope, mirror/axis-swap and translation equivariance, no mutations. Check coincident parent/ancestor and zero gap explicitly. Keep pre-change incremental disclosure behavior via existing tests; compare expected literal radial positions. No exact floating equality except unchanged input/IDs.
 - [ ] Run `node --test test/child-slots.test.js` and observe RED.
 - [ ] Implement simple local slot policy; extract shared radial direction/spacing helpers only where behavior-equivalent. No class hierarchy. Add parity test of original incremental-disclosure baseline.
 - [ ] Run focused tests plus `node --test test/incremental-disclosure.test.js`; baseline stays green. Commit.
+
+## Task 3a — Bounded timing and endpoint response (execute before Task 2)
+
+Create `src/canvas/bounded-motion-clock.js` and `test/bounded-motion-clock.test.js`. Define a clock with `advance(nowMs,step,canContinue=()=>true)` returning `{steps,alpha,discardedMs}`, `reset()` and monotonic bounded visual elapsed time for scalar endpoint motion; first advance initializes timestamp, 1/60s fixed steps, at most 2 per call, drop excess whole steps, retain fractional remainder, stop on budget refusal. Reject nonfinite/backward times without changing accepted timestamp. Tests use literal timestamp sequences and seeded combinations, no scheduler or DOM. Then use shared SceneMorph scalar progression for endpoint PD in lab only, test zero first jump, cap painted progress using maximum node travel, retain coherent rigid offsets, stop on visual tolerance; add browser stall tests before adoption. Keep the existing smoothstep baseline for comparison. No live collision integration in this slice.
 
 ## Task 2 — Bounded headless local relaxation experiment
 
