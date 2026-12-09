@@ -9,6 +9,7 @@ import {button,element} from './dom.js';
 import {Breadcrumbs} from './breadcrumbs.js';
 import {organizationColor,projectColor,ticketColor,layerColors} from './entity-colors.js';
 import {colorEditor} from './color-editor.js';
+import {EditorSession} from './editor-session.js';
 import {workStatusNames as statusNames,workStatusText} from './work-status.js';
 import {atlasContextActions} from './context-toolbar.js';
 const byId=id=>document.getElementById(id);
@@ -19,7 +20,8 @@ export class AtlasController {
   constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,openInspector}){
     this.toolbar=toolbar;this.openInspector=openInspector;
     this.onLayerChange=onLayerChange;this.getWorkspace=getWorkspace;this.onSelection=onSelection;this.canChangeLayer=canChangeLayer;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
-    this.breadcrumbs=new Breadcrumbs(byId('breadcrumbs'));this.detailKey=null;this.colorDraft=null;this.pending=false;
+    this.breadcrumbs=new Breadcrumbs(byId('breadcrumbs'));this.detailKey=null;
+    this.editorSession=new EditorSession((command,revision)=>this.execute(command,revision));this.discardColorDraft=null;
     this.sample=createPartnerDemo();this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;
     this.projectOrg=null;this.sampleProjects=false;this.projectContext=null;
     const theme=readCanvasTheme(document.documentElement);
@@ -42,10 +44,10 @@ export class AtlasController {
 
 
   }
-  get busy(){return this.pending||Boolean(this.colorDraft&&this.colorDraft.input.value!==this.colorDraft.original);}
-  canLeave(){if(this.pending)return false;if(!this.busy)return true;if(!window.confirm('Discard unsaved color change?'))return false;this.colorDraft.input.value=this.colorDraft.original;return true;}
+  get busy(){return this.editorSession.busy;}
+  canLeave(){return this.editorSession.canLeave({confirmDiscard:()=>window.confirm('Discard unsaved color change?'),discard:this.discardColorDraft});}
   reset(){
-    this.detailKey=null;this.colorDraft=null;this.pending=false;
+    this.detailKey=null;this.editorSession.reset();this.discardColorDraft=null;
     this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;this.projectOrg=null;this.projectContext=null;
     for(const map of Object.values(this.maps))map.reset();
     this.deck.go('companies');
@@ -63,7 +65,7 @@ export class AtlasController {
     const companies=layer==='companies';
     for(const id of ['organization-tools','organization-navigation','details'])byId(id).hidden=!companies;
     for(const id of ['atlas-navigation','atlas-details'])byId(id).hidden=companies;
-    this.detailKey=null;this.colorDraft=null;
+    this.detailKey=null;this.editorSession.clearView();this.discardColorDraft=null;
     document.querySelector('.skip-link').href='#'+(companies?(byId('folder-table').hidden?'canvas':'folder-grid'):layer==='projects'?'project-canvas':'history-canvas');
     if(previous==='companies'&&!companies){
       const selected=w.selectedId===w.organization.rootId?null:w.selectedId;
@@ -171,7 +173,7 @@ export class AtlasController {
     const layer=this.deck.active,map=this.maps[layer],root=byId('atlas-details');if(!map)return;
     const node=map.scene?.byId.get(map.selectedId),edit=this.getEditState();
     const key=JSON.stringify([layer,node?.id,edit.revision,edit.writable,this.sampleProjects,node?.color]);
-    if(key===this.detailKey)return;this.detailKey=key;this.colorDraft=null;
+    if(key===this.detailKey)return;this.detailKey=key;this.editorSession.clearView();this.discardColorDraft=null;
     if(!node){
       root.replaceChildren(element('h2',layerNames[layer]),element('p',layer==='projects'?'Select a project or ticket on the map. Edit work through the existing node inspector.':'Zoom into a day or select a meeting. This history is a fictional example, not your saved notes.','muted'));return;
     }
@@ -196,13 +198,12 @@ export class AtlasController {
     if(layer==='projects'){
       const writable=edit.writable&&!this.sampleProjects;
       const status=element('p','','muted');status.setAttribute('role','status');
-      const editor=colorEditor({id:node.id,color:node.color,custom:node.record.color,writable,onSave:async command=>{
-        if(!writable||this.pending)return;this.pending=true;editor.input.disabled=editor.save.disabled=editor.reset.disabled=true;status.textContent='Saving…';
-        try{await this.execute(command,edit.revision);this.colorDraft=null;this.detailKey=null;this.renderDetails();}
-        catch(error){status.textContent=error.message;editor.input.disabled=editor.save.disabled=false;editor.reset.disabled=!node.record.color;}
-        finally{this.pending=false;}
-      }});
-      this.colorDraft={input:editor.input,original:node.color};children.push(editor.form,status);
+      const view=this.editorSession.beginView({writable,revision:edit.revision,announce:message=>{status.textContent=message;},onSaved:()=>{this.detailKey=null;this.renderDetails();}});
+      const editor=colorEditor({id:node.id,color:node.color,custom:node.record.color,writable,onSave:command=>this.editorSession.run(view,command,colorDirty)});
+      const colorDirty=()=>editor.input.value!==node.color;
+      view.draftChecks.push(colorDirty);editor.input.addEventListener('input',view.updateDirty);editor.input.addEventListener('change',view.updateDirty);
+      view.controls.push(editor.input,editor.save,editor.reset);
+      this.discardColorDraft=()=>{editor.input.value=node.color;};children.push(editor.form,status);
       if(this.sampleProjects)children.push(element('p','Example project · not saved','muted'));
     }
     root.replaceChildren(...children);
