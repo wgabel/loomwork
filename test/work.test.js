@@ -14,7 +14,7 @@ test('project ownership, work assignment and dependencies preserve containment',
  org=applyCommand(org,{type:'dependency-add',id:'b',dependencyId:'a'});
  assert.equal(org.work.isBlocked('b'),true);
  assert.equal(org.work.openCount('ext-studio'),2);
- assert.equal(org.companyOf('ext-studio-t'),'ext-studio');
+ assert.equal(org.rootOf('ext-studio-t'),'ext-studio');
  assert.deepEqual([...original.values()],[...org.values()]);
  assert.equal(original.work.project('pr'),undefined);
  org=applyCommand(org,{type:'work-update',id:'a',status:'done'});
