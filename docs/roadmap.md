@@ -25,3 +25,6 @@ The approved UI refinement sequence is tracked in [Canvas-first inspection roadm
 ## Local-first persistence
 
 SQLite for laptop/server + IndexedDB for Pages, shared record/command boundary, transactional revisions, no runtime dependencies. Follow-ups: explicit versioned export/import between editions, consistent backups (including visual preferences if requested), storage quota/eviction recovery, actual journal and attachment storage. Do not add a cloud service merely to support Pages. The two editions have independent data until an explicit transfer/synchronization feature exists.
+
+## Maintainability and architectural refactoring
+See [Architecture and maintainability audit (2026-12-09)](ARCHITECTURE_MAINTAINABILITY_AUDIT_2026-12-09.md) for prioritized evidence, alternatives, regression risks, acceptance criteria and verification gates. Keep refactoring separate from product features; establish R0 baseline before invasive changes. The generic Structure hierarchy and dual database decisions remain authoritative.
