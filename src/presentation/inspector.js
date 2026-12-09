@@ -11,6 +11,7 @@ export class Inspector {
   announce(message,state=''){if(this.#status){this.#status.textContent=message;this.#status.dataset.state=state;}}
   canLeave(){return this.#session.canLeave({onPending:()=>this.announce('Wait for the current save to finish.','error'),confirmDiscard:()=>window.confirm('Discard unsaved changes to this entity?')});}
   reset(){this.#status=null;this.#toggleButton=null;this.#layoutControls=null;this.#key=null;this.#session.reset();this.#root.replaceChildren();}
+  clearSelection(){this.reset();this.#root.append(element('h2','Structure'),element('p','Select a node to inspect or edit it.','muted'));}
   syncLayout(layout){
     if(!this.#layoutControls)return;
     const {section,pin,reset,arrows,mode}=this.#layoutControls;

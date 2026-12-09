@@ -34,8 +34,8 @@ export class AtlasController {
     this.historyAnchor=null;this.historyScope='all';this.historySource=null;this.historyKey=null;this.sampleHistory=false;
     const theme=readCanvasTheme(document.documentElement);
     this.maps={
-      projects:new AtlasMap(byId('project-canvas'),byId('project-zoom'),'projects',theme,node=>this.selected('projects',node),id=>(!this.creation&&id===this.maps.projects.selectedId)||this.canLeave()),
-      notes:new AtlasMap(byId('history-canvas'),byId('history-zoom'),'notes',theme,node=>this.selected('notes',node),id=>(!this.creation&&id===this.maps.notes.selectedId)||this.canLeave())
+      projects:new AtlasMap(byId('project-canvas'),byId('project-zoom'),'projects',theme,node=>this.selected('projects',node),id=>(!this.creation&&id===this.maps.projects.selectedId)||this.canLeave(),()=>this.deselect('projects')),
+      notes:new AtlasMap(byId('history-canvas'),byId('history-zoom'),'notes',theme,node=>this.selected('notes',node),id=>(!this.creation&&id===this.maps.notes.selectedId)||this.canLeave(),()=>this.deselect('notes'))
     };
     this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous),()=>this.canLeave()&&this.canChangeLayer(),(layer,previous)=>this.captureAnchor(layer,previous));
     for(const map of Object.values(this.maps)){
@@ -135,7 +135,7 @@ export class AtlasController {
     const org=this.getWorkspace()?.organization;if(!org)return;
     const current=this.anchorRef(previous);
     const selected=this.maps.projects.scene?.byId.get(this.maps.projects.selectedId);
-    const source=previous==='companies'?{type:'node',id:this.getWorkspace().selectedId}:previous==='projects'&&layer==='notes'&&selected&&!this.sampleProjects?{type:selected.kind,id:selected.id}:current;
+    const source=previous==='companies'?(this.getWorkspace().selectedId===null?null:{type:'node',id:this.getWorkspace().selectedId}):previous==='projects'&&layer==='notes'&&selected&&!this.sampleProjects?{type:selected.kind,id:selected.id}:current;
     const shown=source&&this.visualAnchor.matches(source)?this.visualAnchor.currentPoint():null;
     this.anchorFlight={source,point:shown??(source?this.pointFor(source):null)};
   }
@@ -196,9 +196,10 @@ export class AtlasController {
     if(!this.canLeave())return false;
     this.creation=null;
     if(this.deck.active==='projects'){
+      if(scope!=='all'&&!this.anchor)this.anchor=this.getWorkspace().selectedId??this.getWorkspace().organization.rootId;
       this.projectScope=scope;this.updateProjects();
     }else if(this.deck.active==='notes'){
-      if(scope!=='all'&&!this.historyAnchor)this.historyAnchor={type:'node',id:this.getWorkspace().selectedId};
+      if(scope!=='all'&&!this.historyAnchor)this.historyAnchor={type:'node',id:this.getWorkspace().selectedId??this.getWorkspace().organization.rootId};
       this.historyScope=scope;this.updateHistory();
     }else return false;
     this.detailKey=null;this.renderNavigation();this.renderDetails();this.updateLandmarks();this.syncAnchor();this.syncToolbar();return true;
@@ -233,6 +234,16 @@ export class AtlasController {
     this.renderNavigation();this.syncAnchor();map.select(id,{center:true});this.announce('Changes saved');
   }
   historySaved(id){this.creationSaved('notes',id);}
+  /** Selection is independent of the current contextual query. A background
+   * click must not refit the map or reset Direct/Branch/All. */
+  deselect(layer=this.deck.active){
+    const map=this.maps[layer];
+    if(this.deck.active!==layer||!map||(!map.selectedId&&!this.creation)||!this.canLeave())return false;
+    this.creation=null;this.detailKey=null;this.editorSession.clearView();this.discardDraft=null;
+    map.clearSelection({refit:false});
+    if(layer==='projects')this.projectContext=null;
+    this.renderDetails();this.updateLandmarks();this.syncToolbar();return true;
+  }
   selected(layer,node){
     this.creation=null;
     if(layer==='projects'){
@@ -345,7 +356,7 @@ export class AtlasController {
       root.replaceChildren(element('h2',entry?.title??'New history entry'),editor,status);return;
     }
     if(!node){
-      root.replaceChildren(element('h2',layerNames[layer]),element('p',layer==='projects'?'Select a project or task, or create a new project.':'No history in this context.','muted'));return;
+      root.replaceChildren(element('h2',layerNames[layer]),element('p',layer==='projects'?'Select a project or task, or create a new project.':'Select a history entry or create a new entry.','muted'));return;
     }
     const children=[element('h2',node.name)];
     if(layer==='notes'){

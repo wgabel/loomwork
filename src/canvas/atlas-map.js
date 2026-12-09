@@ -10,15 +10,15 @@ import {readCanvasExclusions,observeViewport} from '../presentation/dom.js';
 
 /** Reuses the camera, pointer adapter and spatial index, with a different projection/drawing adapter. */
 export class AtlasMap {
-  constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true){
-    this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;
+  constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true,onDeselect=()=>{}){
+    this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;this.onDeselect=onDeselect;
     this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{onState:state=>{canvas.dataset.cameraTransition=state;},draw:now=>this.draw(now)});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
     this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.surface=canvas.closest('.atlas-surface');
     this.exclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark]'),...this.surface.querySelectorAll('.canvas-controls, .atlas-context-label'),document.getElementById('atlas-context-anchor')];
     bindViewportControls(this.surface.querySelector('.canvas-controls'),{fit:()=>this.fit(),zoom:factor=>this.zoom(factor)});
-    bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active,pick:(point,options)=>this.pick(point,options)?.id??null,focus:id=>this.select(id,{center:true})});
+    bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active,pick:(point,options)=>this.pick(point,options)?.id??null,focus:id=>this.select(id,{center:true}),deselect:()=>this.onDeselect()});
     observeViewport({canvas,surface:this.surface,panels:[...document.querySelectorAll('#navigation-panel, #inspector-panel')],
       reducedMotion:this.reducedMotion,resize:()=>this.resize(),invalidate:()=>this.invalidate(),
       onPositionChange:()=>{if(!this.active)this.labelMotion.reset();},shouldInvalidatePanels:()=>this.active});
@@ -53,14 +53,15 @@ export class AtlasMap {
     if(!detail){target.scale=this.camera.scale;target.center(node.x,node.y,this.width,this.height);}
     this.viewport.focus(target,performance.now(),this.reducedMotion.matches);this.invalidate();
   }
-  clearSelection(){this.selectedId=null;this.fit();}
+  clearSelection({refit=true}={}){this.selectedId=null;this.cancelMotion();if(refit)this.fit();else this.invalidate();}
   select(id,{center=false}={}){
     const node=this.scene?.byId.get(id);if(!node||!this.canSelect(id))return false;this.selectedId=id;this.onSelect(node);if(center)this.center(node,true);this.invalidate();return true;
   }
   pick(point,options={}){
     const node=this.viewport.pick(point,{touch:options.touch,mouseTolerance:7,touchTolerance:14,minOpacity:null,
       eligible:n=>this.kind==='notes'||n.kind==='project'||this.camera.scale>=.18});
-    if(node&&!this.select(node.id,{center:true}))return null;return node;
+    if(!node){this.onDeselect();return null;}
+    if(!this.select(node.id,{center:true}))return null;return node;
   }
   invalidate(){this.viewport.invalidate();}
   draw(now){

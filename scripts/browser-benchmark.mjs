@@ -956,6 +956,108 @@ try{
   await search.fill('ZZZ searchable');
   assert.equal(await target.locator('option[value="far-target"]').count(),0);
  }finally{await largeLinkPage.close();}
+ // Deselect without refitting or collapsing the graph. Use a separate page
+ // so this does not change the selection baseline of earlier scenarios.
+ const clearPage=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'reduce'});
+ clearPage.on('pageerror',e=>errors.push(e.message));
+ // A reduced-motion focus reaches idle synchronously, before the next
+ // draw publishes the zoom readout. Sample after a complete paint instead.
+ const painted=target=>target.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ async function blankPoint(target,selector){
+  return target.locator(selector).evaluate(el=>{
+   const rect=el.getBoundingClientRect(),ctx=el.getContext('2d'),dpr=el.width/el.clientWidth;
+   const bg=getComputedStyle(document.documentElement).getPropertyValue('--surface-canvas').trim();
+   const rgb=bg.match(/^#([0-9a-f]{6})$/i);
+   if(!rgb)throw Error('Expected canvas color token: '+bg);
+   const color=[0,2,4].map(i=>parseInt(rgb[1].slice(i,i+2),16));
+   // Check a padded blank patch and actual DOM hit target, not a guessed
+   // coordinate that might be a node, toolbar or portal.
+   for(let y=42;y<el.clientHeight-42;y+=44)for(let x=42;x<el.clientWidth-42;x+=44){
+    if(document.elementFromPoint(rect.left+x,rect.top+y)!==el)continue;
+    const pixels=ctx.getImageData(Math.round((x-20)*dpr),Math.round((y-20)*dpr),Math.round(40*dpr),Math.round(40*dpr)).data;
+    let blank=true;for(let i=0;i<pixels.length;i+=4)if(pixels[i]!==color[0]||pixels[i+1]!==color[1]||pixels[i+2]!==color[2]){blank=false;break;}
+    if(blank)return {x:rect.left+x,y:rect.top+y};
+   }
+   throw Error('No empty canvas patch available: '+el.id);
+  });
+ }
+ try{
+  await clearPage.goto(url);
+  await clearPage.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
+  const searchStructure=async()=>{await clearPage.fill('#search','Engineering');await clearPage.locator('#results button').filter({hasText:'Engineering'}).first().click();await clearPage.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');};
+  await searchStructure();
+  await painted(clearPage);
+  const zoom=await clearPage.locator('#zoom').textContent(),counts=await clearPage.locator('#counts').textContent();
+  let point=await blankPoint(clearPage,'#canvas');
+  await clearPage.mouse.click(point.x,point.y);
+  assert.equal(await clearPage.locator('#details h2').textContent(),'Structure');
+  assert.equal(await clearPage.locator('#breadcrumbs [aria-current=location]').textContent(),'Structure');
+  assert.equal(await clearPage.locator('#context-toolbar').getAttribute('data-visible'),'false');
+  assert.equal(await clearPage.locator('.layer-portal:visible').count(),0);
+  await painted(clearPage);
+  assert.equal(await clearPage.locator('#zoom').textContent(),zoom);
+  assert.equal(await clearPage.locator('#counts').textContent(),counts);
+  await searchStructure();
+  point=await blankPoint(clearPage,'#canvas');
+  await clearPage.mouse.move(point.x,point.y);await clearPage.mouse.down();await clearPage.mouse.move(point.x+40,point.y+15);await clearPage.mouse.up();
+  assert.equal(await clearPage.locator('#details h2').textContent(),'Engineering');
+  await clearPage.click('#toggle-inspector');
+  await clearPage.locator('#details [name=entity-name]').fill('Unsaved deselection draft');
+  await clearPage.click('#close-inspector');
+  await clearPage.locator('#canvas').focus();
+  clearPage.once('dialog',dialog=>dialog.dismiss());
+  await clearPage.keyboard.press('Escape');
+  assert.equal(await clearPage.locator('#details [name=entity-name]').inputValue(),'Unsaved deselection draft');
+  clearPage.once('dialog',dialog=>dialog.accept());
+  await clearPage.keyboard.press('Escape');
+  assert.equal(await clearPage.locator('#details h2').textContent(),'Structure');
+  await clearPage.locator('[data-layer-target=projects]').click();
+  await clearPage.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='projects');
+  assert.equal(await clearPage.locator('#project-scope').textContent(),'All projects');
+  await clearPage.locator('#atlas-navigation .nav-item').first().click();
+  await clearPage.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+  await painted(clearPage);
+  const projectZoom=await clearPage.locator('#project-zoom').textContent();
+  point=await blankPoint(clearPage,'#project-canvas');await clearPage.mouse.click(point.x,point.y);
+  assert.equal(await clearPage.locator('#atlas-details h2').textContent(),'Projects');
+  await painted(clearPage);
+  assert.equal(await clearPage.locator('#project-zoom').textContent(),projectZoom);
+  assert.equal(await clearPage.locator('#project-scope').textContent(),'All projects');
+  await clearPage.locator('[data-layer-target=notes]').click();
+  await clearPage.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes');
+  await clearPage.locator('#atlas-navigation .nav-item').first().click();
+  await clearPage.waitForFunction(()=>document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
+  await painted(clearPage);
+  const historyZoom=await clearPage.locator('#history-zoom').textContent(),historyScope=await clearPage.locator('#history-scope').textContent();
+  await clearPage.locator('#history-canvas').focus();await clearPage.keyboard.press('Escape');
+  assert.equal(await clearPage.locator('#atlas-details h2').textContent(),'History');
+  await painted(clearPage);
+  assert.equal(await clearPage.locator('#history-zoom').textContent(),historyZoom);
+  assert.equal(await clearPage.locator('#history-scope').textContent(),historyScope);
+  await clearPage.locator('[data-layer-target=companies]').click();
+  await clearPage.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='companies');
+  await searchStructure();
+  await clearPage.evaluate(()=>{const v=document.querySelector('#view');v.value='folder';v.dispatchEvent(new Event('change'));});
+  await clearPage.locator('#folder-table').waitFor({state:'visible'});
+  await clearPage.locator('#folder-grid').focus();await clearPage.keyboard.press('Escape');
+  assert.equal(await clearPage.locator('.folder-row[aria-selected=true]').count(),0);
+  assert.equal(await clearPage.locator('#details h2').textContent(),'Structure');
+ }finally{await clearPage.close();}
+ const touchClear=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,reducedMotion:'reduce',hasTouch:true,isMobile:true});
+ touchClear.on('pageerror',e=>errors.push(e.message));
+ try{
+  await touchClear.goto(url);await touchClear.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
+  await touchClear.click('#toggle-navigation');await touchClear.fill('#search','Engineering');
+  await touchClear.locator('#results button').filter({hasText:'Engineering'}).first().click();
+  await touchClear.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
+  await painted(touchClear);
+  const zoom=await touchClear.locator('#zoom').textContent(),point=await blankPoint(touchClear,'#canvas');
+  await touchClear.touchscreen.tap(point.x,point.y);
+  assert.equal(await touchClear.locator('#details h2').textContent(),'Structure');
+  await painted(touchClear);
+  assert.equal(await touchClear.locator('#zoom').textContent(),zoom);
+  assert.equal(await touchClear.locator('.layer-portal:visible').count(),0);
+ }finally{await touchClear.close();}
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{

@@ -57,7 +57,7 @@ const session=new WorkspaceSession(client,{
 const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
 const companySurface=canvas.closest('.atlas-surface');
 const folder=new FolderTable(byId('folder-table'),{
-  select,toggle,openEditor:()=>contextAction('more',session.workspace.selectedId),
+  select,toggle,deselect:deselectStructure,openEditor:()=>{if(session.workspace.selectedId!==null)contextAction('more',session.workspace.selectedId);},
   densityChanged:()=>{if(session.workspace&&view()==='folder')rebuild({refit:false});}
 });
 let activeProjection=view(),lastSpatial='radial',clusterPacking=null,contextFocus=false;
@@ -109,7 +109,7 @@ const contextToolbar=new ContextToolbar(companySurface,{
 const layerPortals=new LayerPortals(companySurface,contextAction,()=>byId('toggle-inspector').focus({preventScroll:true}));
 function contextAction(action,id){
   if(byId('atlas-stage').dataset.layer!=='companies'){atlas.contextAction(action,id);return;}
-  if(session.workspace?.selectedId!==id)return;
+  if(id==null||session.workspace?.selectedId!==id)return;
   if(action==='focus'){focus(id);return;}
   if(action==='projects'||action==='history'){atlas.openNodeContext(id,action==='projects'?'projects':'notes');return;}
   panels.open('inspector',{focus:true});
@@ -133,7 +133,7 @@ function resolveContextToolbar(anchor,labels,reserved){
 }
 const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>session.workspace,structureAnchorPoint,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{
   contextToolbar.mount(companySurface);
-  if(session.workspace){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model,isWritable());}
+  if(session.workspace?.selectedId!=null){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model,isWritable());}else contextToolbar.hide();
   if(folder.visible&&folder.scene)showFolder();else invalidate();
 },onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();layerPortals.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:session.revision,writable:isWritable()})});
 /** Return a marker in surface-local coordinates; the anchor adapter converts
@@ -304,6 +304,14 @@ function rebuild({refit=true}={}) {
   if(refit)Object.assign(camera,fitCamera(viewport.scene,view()));
   updatePanels();invalidate();
 }
+/** Clear only selection. Leave the geometry transition running, but release
+ * its camera target and stop any in-flight focus at the current pose. */
+function deselectStructure(){
+  if(!session.workspace||session.workspace.selectedId===null||!inspector.canLeave())return false;
+  session.workspace.deselect();contextSelected=false;contextFocus=false;hoveredId=null;
+  cameraMotion.cancel();transition.releaseCamera();contextToolbar.hide();layerPortals.hide();
+  inspector.clearSelection();updatePanels(transition.target??viewport.scene);invalidate();return true;
+}
 function select(id) { if(!canChangeSelection(id))return false;if(session.workspace?.select(id)){contextSelected=true;panels.revealSelection();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
 function focus(id) {
   if(!canChangeSelection(id))return false;
@@ -322,10 +330,12 @@ function updatePanels(targetScene=viewport.scene) {
   const companies=org.rootIds.map(id=>button(org.get(id).name,()=>{if(viewport.scene.byId.has(id))select(id);else focus(id);},'nav-item'));
   byId('companies').replaceChildren(...companies);
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
-  const model=describeEntity(org,node.id),writable=isWritable();
-  if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.setEntity(model,writable);
+  if(node){
+    const model=describeEntity(org,node.id),writable=isWritable();
+    if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.setEntity(model,writable);
+    inspector.render(model,{writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(layoutPrefs().get(node.id,node.parentId)),spatial:spatial()}});
+  }else if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.hide();
   if(folder.visible&&view()==='folder'&&!transition.target)showFolder();
-  inspector.render(model,{writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(layoutPrefs().get(node.id,node.parentId)),spatial:spatial()}});
   atlas.update();
 }
 function updateSearch() {
@@ -394,7 +404,15 @@ canvas.addEventListener('pointerleave',()=>{if(hoveredId!==null){hoveredId=null;
 dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>byId('atlas-stage').dataset.layer==='companies'&&spatial()&&!folder.visible,
   dragCandidate:(p,options)=>{if(orbitAt(p,options))return null;const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,
-  pick:(p,options)=>{const orbit=orbitAt(p,options);if(orbit){if(select(orbit.id))contextAction(orbit.kind,orbit.id);return null;}const n=hit(p,options);return n&&select(n.id)?n.id:null;},focus});
+  pick:(p,options)=>{const orbit=orbitAt(p,options);if(orbit){if(select(orbit.id))contextAction(orbit.kind,orbit.id);return null;}const n=hit(p,options);if(!n){deselectStructure();return null;}return select(n.id)?n.id:null;},focus,deselect:deselectStructure});
+// WorkspacePanels handles Escape for an open menu or focused panel first.
+// A canvas/treegrid consumes its own Escape; other shell controls may clear
+// the active selection without sending a second request or stealing input.
+document.addEventListener('keydown',event=>{
+  if(event.key!=='Escape'||event.defaultPrevented||event.target?.closest?.('input,textarea,select,[contenteditable=true]'))return;
+  if(byId('atlas-stage').dataset.layer==='companies')deselectStructure();else atlas.deselect();
+  event.preventDefault();
+});
 byId('reset-layout').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for the current spatial layout?'))layoutAction('reset-all');});
 byId('dataset').addEventListener('change',()=>{
   if(!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=session.activeDataset;return;}
