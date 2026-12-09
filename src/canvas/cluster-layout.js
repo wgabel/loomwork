@@ -37,36 +37,59 @@ class Territories {
   }
 }
 
-/** Compact deterministic seed: variable-width shelves with staggered row
- * alignment. Put the parent among its children, not on a concentric ring.
- * The parent's anchor is subsequently translated back to zero. */
+/** Center-outward rectangular shelves. The parent stays at its actual
+ * anchor, not at an arbitrary slot in a linear packing order. Sibling
+ * territories alternate above/below a central left/right pair. */
 function seeds(items,center){
-  let area=0,maxWidth=0;
+  const result=new Map([[center,{x:0,y:0}]]),b=center.box;
+  const cx=(b.minX+b.maxX)/2,cy=(b.minY+b.maxY)/2;
+  const centered=(e,x,y)=>({x:x-(e.box.minX+e.box.maxX)/2,y:y-(e.box.minY+e.box.maxY)/2});
+  if(!items.length)return result;
+  const right=items[0],left=items[1];
+  result.set(right,centered(right,b.maxX+width(right.box)/2,cy));
+  if(!left)return result;
+  result.set(left,centered(left,b.minX-width(left.box)/2,cy));
+  // Three equal siblings form a balanced triangle instead of a lopsided row.
+  if(items.length===3){
+    const third=items[2],distance=height(b)/2+height(third.box)/2;
+    result.set(third,centered(third,cx,cy-distance));
+    for(const e of [right,left]){
+      const p=result.get(e);p.y+=distance/2;
+    }
+    // A wide third territory might intersect a side territory; pack() still
+    // checks every seed and uses its bounded collision fallback if needed.
+    return result;
+  }
+  const middleHeight=Math.max(height(b),height(right.box),height(left.box));
+  let area=width(b)*height(b),maxWidth=0;
   for(const e of items){area+=width(e.box)*height(e.box);maxWidth=Math.max(maxWidth,width(e.box));}
   const target=Math.max(Math.sqrt(area)*1.18,maxWidth);
-  const rows=[];let row=[],w=0,h=0;
-  for(const entry of items){
-    const ew=width(entry.box),eh=height(entry.box);
-    if(row.length&&w+ew>target){rows.push({row,w,h});row=[];w=0;h=0;}
-    row.push(entry);w+=ew;h=Math.max(h,eh);
+  function shelves(entries,direction){
+    let edge=cy+direction*middleHeight/2,row=[],w=0,h=0;
+    function flush(){
+      if(!row.length)return;
+      let x=cx-w/2;
+      for(const e of row){result.set(e,centered(e,x+width(e.box)/2,edge+direction*h/2));x+=width(e.box);}
+      edge+=direction*h;row=[];w=0;h=0;
+    }
+    for(const e of entries){
+      const ew=width(e.box),eh=height(e.box);
+      if(row.length&&w+ew>target)flush();
+      row.push(e);w+=ew;h=Math.max(h,eh);
+    }
+    flush();
   }
-  if(row.length)rows.push({row,w,h});
-  const result=new Map();let y=0;
-  for(let i=0;i<rows.length;i++){
-    const {row,w,h}=rows[i];let x=-w/2+(i%2?Math.min(12,(target-w)/2):0);
-    for(const entry of row){result.set(entry,{x:x-entry.box.minX,y:y+(h-height(entry.box))/2-entry.box.minY});x+=width(entry.box);}
-    y+=h;
-  }
-  const origin={...result.get(center)};
-  for(const point of result.values()){point.x-=origin.x;point.y-=origin.y;}
+  const above=[],below=[];
+  for(let i=2;i<items.length;i++)(i%2===0?above:below).push(items[i]);
+  shelves(above,-1);shelves(below,1);
   return result;
 }
 
 /** Place fixed territories first, then unchanged previous offsets, then
  * growing/new territories. No solver runs during pan, zoom or animation. */
 function pack(entries,center,previous){
-  const ordered=[...entries];ordered.splice(Math.floor(ordered.length/2),0,center);
-  const seed=seeds(ordered,center),sizes=ordered.map(e=>Math.max(width(e.box),height(e.box))).sort((a,b)=>a-b);
+  const ordered=[center,...entries];
+  const seed=seeds(entries,center),sizes=ordered.map(e=>Math.max(width(e.box),height(e.box))).sort((a,b)=>a-b);
   const occupancy=new Territories(sizes[Math.floor(sizes.length/2)]||32);
   const result=new Map();
   function place(e,point){result.set(e,point);occupancy.add(translate(e.box,point.x,point.y));}
@@ -95,8 +118,12 @@ function pack(entries,center,previous){
       }
       if(found)break;
     }
-    // Guaranteed non-overlap even in pathological wide/deep hierarchies.
-    place(e,found??{x:occupancy.bounds.maxX-e.box.minX+leafGap,y:preferred.y});
+    // Guaranteed free fallback; choose the nearest side rather than always
+    // extending right, which creates a systematic directional bias.
+    const b=occupancy.bounds;
+    const sides=[{x:b.maxX-e.box.minX+leafGap,y:preferred.y},{x:b.minX-e.box.maxX-leafGap,y:preferred.y},{x:preferred.x,y:b.maxY-e.box.minY+leafGap},{x:preferred.x,y:b.minY-e.box.maxY-leafGap}];
+    const distance=p=>Math.hypot(p.x-preferred.x,p.y-preferred.y);
+    place(e,found??sides.reduce((best,p)=>distance(p)<distance(best)?p:best));
   }
   return result;
 }
