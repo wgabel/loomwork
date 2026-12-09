@@ -1,0 +1,9 @@
+# R4d1 — One frame scheduling path per viewport
+
+Goal: reuse the existing FrameClock through ViewportRuntime for every canvas, including Structure projection morphs. Preserve separate layer poses and render policies; no global continuous render loop.
+
+1. Test first in test/folder-viewport.test.js: injected fake frame scheduler, one coalesced request per viewport, invalidation while drawing, continuation and idle, cancellation and independent clocks, replacement of active frame policy without stale morph work. Verify RED.
+2. Extend ViewportRuntime constructor options with optional draw callback and injected requestFrame/cancelFrame (browser defaults). Runtime owns one FrameClock when draw supplied; invalidate/cancelFrame delegate, pure camera-only callers need no scheduler. No automatic redraw on camera methods, so existing caller policies stay intact.
+3. AtlasMap supplies its existing draw callback to runtime and delegates invalidation. Structure supplies a frame callback that advances active morph or ordinary draw, not both. Replace numeric RAF handle with active morph callback (null at idle); cancel through same clock; return true from morph frame only while work remains; preserve metrics/event, geometry, camera interruption, folder behavior and redraw on completion. Keep current observer policies and fit/selection behavior.
+4. Full Node, benchmark, Pages build/syntax and Chromium verification. Existing browser scenarios cover morph interruption, reduced motion, large scenes, touch, independent poses and native folder. Add explicit idle/no duplicate frame evidence in next observer slice if absent; compare screenshots before claiming visual parity.
+Next R4d2: shared browser viewport observation and resize/invalidation wiring, then R4e simplify composition. No new dependencies/runtime modules; local checkout unavailable.

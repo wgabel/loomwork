@@ -103,3 +103,41 @@ test('viewport borrows live morph index and explicitly settles or restores a gri
  assert.equal(runtime.index.hit(300,50)?.id,'child');
  assert.equal(runtime.index.hit(500,50),null);
 });
+
+test('viewport owns a coalescing frame clock and stops when frame work is idle',()=>{
+ let next=0,pending=new Map(),draws=[];
+ const requestFrame=fn=>{pending.set(++next,fn);return next;};
+ const cancelFrame=id=>pending.delete(id);
+ const step=now=>{const [id,fn]=pending.entries().next().value;pending.delete(id);fn(now);};
+ const runtime=new ViewportRuntime(new Camera(),{requestFrame,cancelFrame,draw:now=>{
+  draws.push(now);
+  if(now===16){runtime.invalidate();runtime.invalidate();return true;}
+  return false;
+ }});
+ assert.equal(typeof runtime.invalidate,'function','shared viewport scheduling must exist');
+ assert.equal(pending.size,0);
+ runtime.invalidate();runtime.invalidate();assert.equal(pending.size,1);
+ step(16);assert.equal(pending.size,1);
+ step(32);assert.equal(pending.size,0);assert.deepEqual(draws,[16,32]);
+ runtime.invalidate();runtime.cancelFrame();assert.equal(pending.size,0);
+ runtime.invalidate();step(48);assert.equal(pending.size,0);
+});
+
+test('viewport frame policy can interrupt and replace morph work without affecting another viewport',()=>{
+ let next=0,pending=new Map(),draws=[];
+ const requestFrame=fn=>{pending.set(++next,fn);return next;};
+ const cancelFrame=id=>pending.delete(id);
+ let policy=()=>{draws.push('ordinary');return false;};
+ const a=new ViewportRuntime(new Camera(),{requestFrame,cancelFrame,draw:now=>policy(now)});
+ const b=new ViewportRuntime(new Camera(),{requestFrame,cancelFrame,draw:()=>{draws.push('other');return false;}});
+ assert.equal(typeof a.invalidate,'function');
+ a.invalidate();a.cancelFrame();
+ policy=()=>{draws.push('old morph');return true;};
+ a.invalidate();b.invalidate();assert.equal(pending.size,2);
+ const step=()=>{const [id,fn]=pending.entries().next().value;pending.delete(id);fn(16);};
+ step();assert.deepEqual(draws,['old morph']);assert.equal(pending.size,2);
+ a.cancelFrame();assert.equal(pending.size,1);
+ policy=()=>{draws.push('replacement morph');return false;};
+ a.invalidate();step();step();
+ assert.deepEqual(draws,['old morph','other','replacement morph']);assert.equal(pending.size,0);
+});

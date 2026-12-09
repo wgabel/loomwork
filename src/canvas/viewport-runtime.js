@@ -29,7 +29,7 @@ export class FrameClock {
 /** Shared camera manipulation and resize lifecycle; projection-specific focus
  * targets and drawing remain adapter responsibilities. */
 export class ViewportRuntime {
-  #scene=null;#index=null;
+  #scene=null;#index=null;#clock=null;
   get scene(){return this.#scene;}
   get index(){return this.#index;}
   /** Install settled geometry or borrow its explicitly supplied moving index. */
@@ -38,9 +38,13 @@ export class ViewportRuntime {
     this.#scene=scene;this.#index=nextIndex;
   }
   pick(point,options){return pickScene(this.#scene,this.#index,this.camera,point,options);}
-  constructor(camera=new Camera(),{onState=()=>{}}={}){
+  constructor(camera=new Camera(),{onState=()=>{},draw,requestFrame=fn=>requestAnimationFrame(fn),cancelFrame=id=>cancelAnimationFrame(id)}={}){
     this.camera=camera;this.motion=new CameraMotion(camera,onState);this.width=1;this.height=1;
+    if(draw)this.#clock=new FrameClock(requestFrame,cancelFrame,draw);
   }
+  /** Schedule at most one frame; the caller's draw policy decides continuation. */
+  invalidate(){this.#clock?.invalidate();}
+  cancelFrame(){this.#clock?.cancel();}
   resize(width,height,{preserve=true}={}){
     const w=Math.max(1,width),h=Math.max(1,height);
     const changed=w!==this.width||h!==this.height;
