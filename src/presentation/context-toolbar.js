@@ -39,9 +39,9 @@ function actionButton(action,activate){
  * existing editor/navigation ports. No domain mutation or camera motion here.
  */
 export class ContextToolbar {
-  #root;#key=null;#size=null;#activate;#fallback;#observer;
+  #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;
   constructor(surface,{activate,fallback,invalidate}){
-    this.#activate=activate;this.#fallback=fallback;
+    this.#surface=surface;this.#activate=activate;this.#fallback=fallback;
     this.#root=element('div',undefined,'context-toolbar');
     this.#root.id='context-toolbar';this.#root.setAttribute('role','group');
     this.#root.dataset.visible='false';this.#root.inert=true;
@@ -60,6 +60,13 @@ export class ContextToolbar {
     this.#root.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
     this.#measure();
   }
+  dock(container=null){
+    const parent=container??this.#surface;
+    if(this.#root.parentElement!==parent)parent.append(this.#root);
+    this.#root.dataset.docked=String(Boolean(container));
+    this.#measure();
+  }
+  presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
   hide(){
     if(this.#root.dataset.visible==='false')return;
     if(this.#root.contains(document.activeElement))this.#fallback();
