@@ -20,3 +20,8 @@ Prioritize professional contacts and responsibilities, project journals and cont
 ## Canvas-first inspection and semantic zoom
 
 The approved UI refinement sequence is tracked in [Canvas-first inspection roadmap](design/CANVAS_FIRST_ROADMAP.md). Prioritize contextual actions and explicit editor over automatic inspector opening, then semantic label detail, entity-specific context, real professional-memory data and spatial annotations. Preserve the existing atlas, stable positions and shared command contracts. See the roadmap for slice-level evidence and status.
+
+
+## Local-first persistence
+
+SQLite for laptop/server + IndexedDB for Pages, shared record/command boundary, transactional revisions, no runtime dependencies. Follow-ups: explicit versioned export/import between editions, consistent backups (including visual preferences if requested), storage quota/eviction recovery, actual journal and attachment storage. Do not add a cloud service merely to support Pages. The two editions have independent data until an explicit transfer/synchronization feature exists.
