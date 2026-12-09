@@ -9,12 +9,12 @@ import {Camera} from '../src/canvas/camera.js';
 import {visibleNode} from '../src/canvas/renderer.js';
 
 test('hierarchy validates parent references, roots and duplicate IDs',()=>{
-  const root={id:'c',kind:'company',name:'Company',parentId:null};
+  const root={id:'c',name:'Company',parentId:null};
   assert.throws(()=>new Organization([]));
   assert.throws(()=>new Organization([root,root]));
-  assert.equal(new Organization([root,{id:'x',kind:'person',name:'Person',parentId:'c'}]).get('x').parentId,'c');
-  assert.throws(()=>new Organization([root,{id:'x',kind:'company',name:'Other',parentId:null}]));
-  assert.throws(()=>new Organization([root,{id:'x',kind:'department',name:'Dept',parentId:'missing'}]));
+  assert.equal(new Organization([root,{id:'x',name:'Person',parentId:'c'}]).get('x').parentId,'c');
+  assert.deepEqual(new Organization([root,{id:'x',name:'Other',parentId:null}]).rootIds,['c','x']);
+  assert.throws(()=>new Organization([root,{id:'x',name:'Dept',parentId:'missing'}]));
   const org=createDemo(2,2,2);
   assert.equal(org.size,15);assert.equal(org.pathTo('p-0').length,4);
   assert.equal(org.childrenOf('company').length,2);
