@@ -61,9 +61,26 @@ try{
  const screenshotDir=process.env.LOOMWORK_SCREENSHOTS;
  if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'desktop-overview.png')});}
  // Navigation rail preserves the mounted organization viewport, and compresses previous layers.
+ // Count real Canvas2D work after the existing motion/observer events settle.
+ const verifyIdleCanvases=async label=>{
+  const counts=await page.evaluate(async()=>{
+   const ids=['canvas','project-canvas','history-canvas'];
+   const contexts=ids.map(id=>document.getElementById(id).getContext('2d'));
+   const originals=contexts.map(c=>c.fillRect),counts=[0,0,0];
+   const frames=async n=>{for(let i=0;i<n;i++)await new Promise(resolve=>requestAnimationFrame(resolve));};
+   // Allow label and shell transitions to settle before the idle sample.
+   await frames(40);
+   contexts.forEach((ctx,i)=>{ctx.fillRect=function(...args){counts[i]++;return originals[i].apply(this,args);};});
+   try{await frames(12);}finally{contexts.forEach((ctx,i)=>{ctx.fillRect=originals[i];});}
+   return counts;
+  });
+  assert.deepEqual(counts,[0,0,0],label+' idle canvases must not draw');
+  console.log('Idle Canvas2D fillRect calls '+label+': '+counts.join(','));
+ };
  const layer=name=>page.locator('[data-layer-target="'+name+'"]');
  const settle=async name=>{await page.waitForFunction(name=>document.querySelector('#atlas-stage').dataset.layer===name,name);await page.locator('[data-surface="'+name+'"]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});};
  // Drag a real department, verify persistent layout and unchanged organization data.
+ await verifyIdleCanvases('Structure');
  const layoutKey=layoutStorageKey('shared'),beforeLayout=await (await page.request.get(url+'/api/organization')).json();
  await page.click('#fit');
  const dragRect=await page.locator('#canvas').boundingBox();
@@ -216,6 +233,7 @@ try{
  await page.locator('[data-map="projects"][data-action="in"]').click();
  await page.waitForFunction(before=>document.querySelector('#project-zoom').textContent!==before,beforeProjectZoom);
  const savedProjectZoom=await page.locator('#project-zoom').textContent();
+ await verifyIdleCanvases('Projects');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-projects.png')});
  await layer('notes').click();await settle('notes');
  assert.equal(await page.locator('[data-landmark="projects"]').isVisible(),true);
@@ -238,6 +256,7 @@ try{
  assert.match(await page.locator('#atlas-details').textContent(),/Example note · not saved/);
  await page.click('#close-inspector');
 
+ await verifyIdleCanvases('History');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-history.png')});
  await page.locator('[data-landmark="projects"]').click();await settle('projects');
  assert.equal(await page.locator('#project-zoom').textContent(),savedProjectZoom);
