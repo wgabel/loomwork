@@ -15,9 +15,9 @@
 - Test invalid references, multiple matches, unrelated roots, old database upgrade, stale revision, refresh and empty views.
 
 ## Slice A — persistent context contracts
-- [ ] RED: test/context-history.test.js exercises shared queries, explicit participants, validated history commands and row roundtrip. Test API/CLI and database reopen.
-- [ ] GREEN: src/domain/history.js and Organization aggregate; extend existing WorkPortfolio with optional participantIds; application commands and atlas-query; workspace-state and workspace-rows; SQLite/IndexedDB additive tables; CLI options.
-- [ ] Verify npm test, check:architecture, benchmark, build:pages, benchmark:browser. No UI change required for this slice.
+- [x] RED: test/context-history.test.js exercises shared queries, explicit participants, validated history commands and row roundtrip. Test API/CLI and database reopen.
+- [x] GREEN: src/domain/history.js and Organization aggregate; extend existing WorkPortfolio with optional participantIds; application commands and atlas-query; workspace-state and workspace-rows; SQLite/IndexedDB additive tables; CLI options.
+- [ ] Verify final head npm test, check:architecture, benchmark, build:pages, benchmark:browser. No UI change required for this slice.
 
 ## Slice B — actual atlas context navigation and capture
 - [ ] Test explicit root vs All, direct Structure→History vs project/ticket→History, scope switch, stale selection and no fictional notes.
