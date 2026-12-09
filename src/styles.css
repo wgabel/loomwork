@@ -317,3 +317,9 @@ canvas.dragging { cursor:grabbing; }
 .atlas-stage[data-anchor-visible=true] .atlas-surface[data-position=active] .atlas-context-label {left:8px;top:56px;}
 .atlas-stage[data-anchor-visible=true] .atlas-surface[data-position=active] #project-scope {position:absolute;}
 @media(max-width:600px){.atlas-context-anchor{max-width:calc(100% - 64px);}}
+
+/* Context actions must retain their 44px targets even when new links are
+ * present. Wrap only the extended floating toolbar on narrow screens. */
+@media(max-width:600px){
+  .context-toolbar[data-extended=true][data-docked=false]{display:grid;grid-template-columns:repeat(3,minmax(44px,max-content));}
+}

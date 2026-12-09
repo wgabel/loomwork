@@ -69,7 +69,7 @@ export class ContextToolbar {
     const key=JSON.stringify([id,name,actions]);
     if(key===this.#key)return;
     if(this.#root.contains(document.activeElement))this.#fallback();
-    this.#key=key;this.#root.dataset.entityId=id;
+    this.#key=key;this.#root.dataset.entityId=id;this.#root.dataset.extended=String(actions.length>4);
     this.#root.setAttribute('aria-label','Actions for '+name);
     this.#root.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
     this.#measure();

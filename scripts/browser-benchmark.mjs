@@ -760,6 +760,8 @@ try{
   const mobileToolbar=mobile.locator('#context-toolbar');
   await mobile.waitForFunction(()=>{const canvas=document.querySelector('#canvas');return canvas.dataset.cameraTransition==='idle'&&canvas.dataset.transition==='idle';});
   await mobileToolbar.waitFor({state:'visible'});
+  assert.equal(await mobileToolbar.getByRole('button',{name:'Show related history'}).count(),1);
+  assert.equal(await mobileToolbar.getByRole('button',{name:'Show related projects'}).count(),1);
   const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
   assert.ok(bounds.x>=mapBounds.x&&bounds.x+bounds.width<=mapBounds.x+mapBounds.width);
   assert.ok(bounds.y>=mapBounds.y&&bounds.y+bounds.height<=mapBounds.y+mapBounds.height);
