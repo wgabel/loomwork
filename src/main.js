@@ -350,7 +350,10 @@ async function refreshShared(){
     workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{}));revision=snapshot.revision;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent=connectionLabel;
-  }catch{byId('connection').textContent='Workspace storage unavailable';}
+  }catch{
+    if(token!==loading||byId('dataset').value!=='shared')return;
+    byId('connection').textContent='Workspace storage unavailable';
+  }
 }
 setInterval(refreshShared,2500);
 window.addEventListener('focus',refreshShared);

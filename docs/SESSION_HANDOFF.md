@@ -86,3 +86,7 @@ PR #23 merged; main c65a45f successor 58bb95a8d2e3dec32b1c38a6b2787c8b1032a6a8 C
 
 ## Maintainability R0 — revision ordering follow-up
 PR #24 merged at 97cbc4b; PR CI 48276550345 green, 108/108 tests and Chromium characterization passed. Branch `test/r0-snapshot-ordering` adds actual browser/API scenarios for stale refresh after a local save and out-of-order server refreshes, reusing existing fixtures and runner. See R0 baseline document for evidence and outstanding checks. Source inspection identified an unconditional refreshShared catch status update at main.js:353: stale rejected GET can affect the newly selected demo status; reproduce red and fix separately before extracting shared synchronization. No runtime changes in this slice. Fresh PR CI, AST-aware reachability and visual review remain outstanding.
+
+
+## Maintainability R1 prerequisite — obsolete refresh failure
+PR #25 merged, CI 48279322709 green (108/108 and browser). Reviewed 17 actual desktop/mobile screenshots from artifact 16271600729; visual baseline recorded in R0 document. PR #26 test-only RED e9e218f failed exactly as expected in CI 48280486498: stale rejected refresh sets demo connection status to 'Workspace storage unavailable'. Minimal GREEN candidate 5513523 adds dataset-generation guard to refreshShared catch, keeping active error reporting unchanged. Final CI required. Next verify green, then narrow snapshot acceptance refactoring (R1); full AST-aware reachability remains outstanding, do not delete code based on inventory alone.
