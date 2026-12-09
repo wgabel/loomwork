@@ -24,7 +24,9 @@ function write(tx,before,snapshot){
 }
 
 /** Static-site adapter. IndexedDB transactions serialize writes across tabs.
- * Do not await unrelated asynchronous work inside a transaction. */
+ * Do not await unrelated asynchronous work inside a transaction.
+ * @implements {import('../application/workspace-state.js').WorkspaceClient}
+ */
 export class BrowserWorkspace {
   #factory;#name;#opening=null;
   constructor(factory=globalThis.indexedDB,name=WORKSPACE_DATABASE_NAME){
@@ -77,7 +79,13 @@ export class BrowserWorkspace {
       throw error;
     }
   }
+  /** @returns {Promise<import('../application/workspace-state.js').WorkspaceSnapshot>} */
   snapshot(){return this.#transaction('readonly');}
+  /**
+   * @param {import('../application/commands.js').Command} command
+   * @param {number} revision
+   * @returns {Promise<import('../application/workspace-state.js').WorkspaceSnapshot>}
+   */
   execute(command,revision){return this.#transaction('readwrite',command,revision);}
   async close(){
     const opening=this.#opening;this.#opening=null;
