@@ -73,3 +73,52 @@ test('cold expansion distributes sibling markers around the parent instead of in
   }
  }
 });
+
+function smallBranchFixture(){
+ const records=[{id:'root',name:'Root',parentId:null},{id:'parent',name:'Parent',parentId:'root'},
+  ...['A','B'].map(id=>({id,name:id,parentId:'parent'})),
+  ...['A','B'].flatMap(id=>[1,2,3].map(i=>({id:id+i,name:id+i,parentId:id})))];
+ return new Workspace(new Organization(records));
+}
+function childDistances(scene,id){
+ const parent=scene.byId.get(id);
+ return scene.edges.filter(e=>e.from===parent).map(e=>Math.hypot(e.to.x-parent.x,e.to.y-parent.y));
+}
+function assertCompactTriple(scene,id){
+ const distances=childDistances(scene,id);
+ assert.equal(distances.length,3);
+ assert.ok(Math.max(...distances)<=96,'long links: '+id+' '+distances);
+ assert.ok(Math.max(...distances)-Math.min(...distances)<1e-6,'uneven links: '+id+' '+distances);
+}
+test('small terminal branches expand with equal compact links in both spatial projections',()=>{
+ for(const view of ['radial','cluster'])for(const order of [['A','B'],['B','A']]){
+  const w=smallBranchFixture();let scene=project(w,view);
+  for(const id of order){
+   w.toggle(id);scene=project(w,view,{previousCluster:scene.packing});
+   assertCompactTriple(scene,id);assertClear(scene);
+  }
+  for(const id of order)assertCompactTriple(scene,id);
+  const same=project(w,view,{previousCluster:scene.packing});
+  assert.deepEqual(scene.nodes.map(pos),same.nodes.map(pos));
+ }
+});
+test('cluster replaces stretched automatic triple offsets but preserves explicit child pins',()=>{
+ const w=smallBranchFixture();w.toggle('A');
+ const first=project(w,'cluster'),stretched=new Map(first.packing),old=stretched.get('A1');
+ stretched.set('A1',{...old,x:old.x+500});
+ const compact=project(w,'cluster',{previousCluster:stretched});
+ assertCompactTriple(compact,'A');assertClear(compact);
+ w.layoutFor('cluster').set(placementFor(compact,w.organization,compact.byId.get('A1'),300,0));
+ const pinned=project(w,'cluster',{previousCluster:compact.packing}),parent=pinned.byId.get('A');
+ assert.equal(pinned.byId.get('A1').pinned,true);
+ assert.ok(Math.hypot(pinned.byId.get('A1').x-parent.x,pinned.byId.get('A1').y-parent.y)>96);
+ assertClear(pinned);
+});
+test('radial compact expansion respects a manually translated branch anchor',()=>{
+ const w=smallBranchFixture(),before=project(w,'radial'),a=before.byId.get('A');
+ w.layoutFor('radial').set(placementFor(before,w.organization,a,600,-600));
+ const pinned=project(w,'radial');w.toggle('A');
+ const expanded=project(w,'radial');
+ assert.deepEqual(pos(expanded.byId.get('A')),pos(pinned.byId.get('A')));
+ assertCompactTriple(expanded,'A');assertClear(expanded);
+});

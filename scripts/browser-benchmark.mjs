@@ -960,6 +960,9 @@ try{
  // so this does not change the selection baseline of earlier scenarios.
  const clearPage=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'reduce'});
  clearPage.on('pageerror',e=>errors.push(e.message));
+ // A reduced-motion focus reaches idle synchronously, before the next
+ // draw publishes the zoom readout. Sample after a complete paint instead.
+ const painted=target=>target.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
  async function blankPoint(target,selector){
   return target.locator(selector).evaluate(el=>{
    const rect=el.getBoundingClientRect(),ctx=el.getContext('2d'),dpr=el.width/el.clientWidth;
@@ -983,6 +986,7 @@ try{
   await clearPage.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
   const searchStructure=async()=>{await clearPage.fill('#search','Engineering');await clearPage.locator('#results button').filter({hasText:'Engineering'}).first().click();await clearPage.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');};
   await searchStructure();
+  await painted(clearPage);
   const zoom=await clearPage.locator('#zoom').textContent(),counts=await clearPage.locator('#counts').textContent();
   let point=await blankPoint(clearPage,'#canvas');
   await clearPage.mouse.click(point.x,point.y);
@@ -990,6 +994,7 @@ try{
   assert.equal(await clearPage.locator('#breadcrumbs [aria-current=location]').textContent(),'Structure');
   assert.equal(await clearPage.locator('#context-toolbar').getAttribute('data-visible'),'false');
   assert.equal(await clearPage.locator('.layer-portal:visible').count(),0);
+  await painted(clearPage);
   assert.equal(await clearPage.locator('#zoom').textContent(),zoom);
   assert.equal(await clearPage.locator('#counts').textContent(),counts);
   await searchStructure();
@@ -1011,18 +1016,22 @@ try{
   assert.equal(await clearPage.locator('#project-scope').textContent(),'All projects');
   await clearPage.locator('#atlas-navigation .nav-item').first().click();
   await clearPage.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+  await painted(clearPage);
   const projectZoom=await clearPage.locator('#project-zoom').textContent();
   point=await blankPoint(clearPage,'#project-canvas');await clearPage.mouse.click(point.x,point.y);
   assert.equal(await clearPage.locator('#atlas-details h2').textContent(),'Projects');
+  await painted(clearPage);
   assert.equal(await clearPage.locator('#project-zoom').textContent(),projectZoom);
   assert.equal(await clearPage.locator('#project-scope').textContent(),'All projects');
   await clearPage.locator('[data-layer-target=notes]').click();
   await clearPage.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes');
   await clearPage.locator('#atlas-navigation .nav-item').first().click();
   await clearPage.waitForFunction(()=>document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
+  await painted(clearPage);
   const historyZoom=await clearPage.locator('#history-zoom').textContent(),historyScope=await clearPage.locator('#history-scope').textContent();
   await clearPage.locator('#history-canvas').focus();await clearPage.keyboard.press('Escape');
   assert.equal(await clearPage.locator('#atlas-details h2').textContent(),'History');
+  await painted(clearPage);
   assert.equal(await clearPage.locator('#history-zoom').textContent(),historyZoom);
   assert.equal(await clearPage.locator('#history-scope').textContent(),historyScope);
   await clearPage.locator('[data-layer-target=companies]').click();
@@ -1041,9 +1050,11 @@ try{
   await touchClear.click('#toggle-navigation');await touchClear.fill('#search','Engineering');
   await touchClear.locator('#results button').filter({hasText:'Engineering'}).first().click();
   await touchClear.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
+  await painted(touchClear);
   const zoom=await touchClear.locator('#zoom').textContent(),point=await blankPoint(touchClear,'#canvas');
   await touchClear.touchscreen.tap(point.x,point.y);
   assert.equal(await touchClear.locator('#details h2').textContent(),'Structure');
+  await painted(touchClear);
   assert.equal(await touchClear.locator('#zoom').textContent(),zoom);
   assert.equal(await touchClear.locator('.layer-portal:visible').count(),0);
  }finally{await touchClear.close();}
