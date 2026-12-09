@@ -31,7 +31,7 @@ export class LayerPortals {
       if(item.key===key&&!control.hidden)continue;
       item.key=key;control.dataset.entityId=node.id;control.dataset.count=String(box.count);
       label.textContent=(box.count>999?'999+':box.count)+' '+noun;
-      control.setAttribute('aria-label','Open '+box.count+' related '+noun+' for '+node.name);
+      control.setAttribute('aria-label','Open '+(kind==='projects'?'Projects':'History')+' for '+node.name+' ('+box.count+' related '+noun+')');
       control.title=control.getAttribute('aria-label');
       control.style.transform='translate('+box.left+'px,'+box.top+'px)';control.hidden=false;
     }

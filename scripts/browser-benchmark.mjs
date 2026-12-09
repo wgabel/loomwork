@@ -47,7 +47,7 @@ try{
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    }finally{ctx.fillRect=original;}
    const map=canvas.getBoundingClientRect();
-   const controls=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, [data-surface=companies] .canvas-controls, #relationship-legend, #navigation-panel, #inspector-panel, #context-toolbar[data-visible=true]')].filter(el=>!el.hidden);
+   const controls=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, [data-surface=companies] .canvas-controls, #relationship-legend, #navigation-panel, #inspector-panel, #context-toolbar[data-visible=true], .layer-portal')].filter(el=>!el.hidden);
    const reserved=controls.map(el=>{
     const r=el.getBoundingClientRect();
     return {left:r.left-map.left,top:r.top-map.top,right:r.right-map.left,bottom:r.bottom-map.top};
@@ -580,6 +580,45 @@ try{
  await page.getByRole('button',{name:'Save changes',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details [role=status]')?.textContent==='Changes saved');
  await page.click('#close-inspector');
+ await layer('companies').click();await settle('companies');
+ // Explicitly select a populated branch; portals must use native controls and
+ // the same source identity and scope as the ordinary layer transition.
+ await page.fill('#search','Engineering');
+ await page.locator('#results button').filter({hasText:'Engineering'}).first().click();
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
+ const projectsPortal=page.locator('.layer-portal[data-kind=projects]'),historyPortal=page.locator('.layer-portal[data-kind=history]');
+ await projectsPortal.waitFor({state:'visible'});await historyPortal.waitFor({state:'visible'});
+ assert.equal(await projectsPortal.getAttribute('data-entity-id'),'d-0');
+ assert.equal(await historyPortal.getAttribute('data-entity-id'),'d-0');
+ assert.ok(Number(await projectsPortal.getAttribute('data-count'))>=1);
+ assert.ok(Number(await historyPortal.getAttribute('data-count'))>=1);
+ await verifyLabelExclusions(page);
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'structure-context-portals.png')});
+ await projectsPortal.focus();await page.keyboard.press('Enter');await settle('projects');
+ assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');
+ assert.match(await page.locator('#project-scope').textContent(),/Engineering/);
+ assert.equal(await projectsPortal.isVisible(),false);
+ await anchor.click();await settle('companies');
+ await historyPortal.waitFor({state:'visible'});
+ await historyPortal.click();await settle('notes');
+ assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');
+ assert.match(await page.locator('#history-scope').textContent(),/Engineering/);
+ await anchor.click();await settle('companies');
+ // Capture the rendered arc midpoint rather than guessing world coordinates.
+ const orbitPoint=await page.evaluate(async()=>{
+  const canvas=document.querySelector('#canvas'),ctx=canvas.getContext('2d'),original=ctx.arc,arcs=[];
+  ctx.arc=function(x,y,r,start,end,...rest){arcs.push({x,y,r,start,end,color:this.strokeStyle});return original.call(this,x,y,r,start,end,...rest);};
+  try{document.querySelector('#show-work').dispatchEvent(new Event('change'));await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));}finally{ctx.arc=original;}
+  const selected=arcs.find(a=>Math.abs(a.end-a.start-2*Math.PI)<1e-6&&a.color===getComputedStyle(document.documentElement).getPropertyValue('--accent-selection').trim());
+  // Selection stroke is normalized by Canvas2D; if not found by color, use
+  // the matching center of an actual project arc and its selection outline.
+  const orbit=arcs.find(a=>a.color==='#64d8b0'&&Math.abs(a.start-205*Math.PI/180)<1e-6&&(!selected||Math.abs(a.x-selected.x)<1e-6&&Math.abs(a.y-selected.y)<1e-6));
+  if(!orbit)return null;
+  const r=canvas.getBoundingClientRect(),angle=(orbit.start+orbit.end)/2;
+  return {x:r.left+orbit.x+Math.cos(angle)*orbit.r,y:r.top+orbit.y+Math.sin(angle)*orbit.r};
+ });
+ assert.ok(orbitPoint,'Expected a rendered orbital indicator');
+ await page.mouse.click(orbitPoint.x,orbitPoint.y);await settle('projects');
  await layer('companies').click();await settle('companies');
  await page.click('#root');
  await layer('projects').click();await settle('projects');

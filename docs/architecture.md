@@ -165,3 +165,6 @@ Context queries and cached node counts are application-layer contracts. Counts u
 
 ### Hybrid hierarchical packing
 The Structure projection registry also exposes Cluster. Its bottom-up visible subtree territories use deterministic staggered shelf seeds, prior valid parent-relative offsets, bounded local collision adjustment, and a fallback beyond occupied bounds. Cluster returns a view-local packing snapshot; no domain changes, render-time solver or extra frame clock. The same renderer, morph, picking and pin application contracts serve both spatial views. Each spatial projection maintains separate local pins and camera memory; folder stays native/virtual. Explicit conflicting pins may overlap; visual density and actual device performance remain measured acceptance criteria.
+
+### Orbital cross-layer affordances
+Pure screen-space geometry in canvas/context-portals.js supplies orbital paths and hit tests, plus bounded portal placement around the selected anchor. One LayerPortals presentation adapter owns two reusable native buttons; renderer reserves their rectangles after existing label and toolbar layout and draws connectors in its existing frame. No domain mutation or extra animation clock. Existing AtlasController owns navigation and scope, and the same cached nodeContextCounts drives all affordances.

@@ -106,7 +106,7 @@ const contextToolbar=new ContextToolbar(companySurface,{
     if(layer==='companies')invalidate();else atlas.maps[layer]?.invalidate();
   }
 });
-const layerPortals=new LayerPortals(companySurface,contextAction,()=>canvas.focus({preventScroll:true}));
+const layerPortals=new LayerPortals(companySurface,contextAction,()=>byId('toggle-inspector').focus({preventScroll:true}));
 function contextAction(action,id){
   if(byId('atlas-stage').dataset.layer!=='companies'){atlas.contextAction(action,id);return;}
   if(session.workspace?.selectedId!==id)return;
