@@ -1,4 +1,10 @@
 import {colorProperty} from './entity-color.js';
+/**
+ * @typedef {'todo'|'in-progress'|'done'} WorkStatus
+ * @typedef {Readonly<{id:string,title:string,ownerId:string,color?:string}>} ProjectRecord
+ * @typedef {Readonly<{id:string,title:string,projectId:string,assigneeId:string,status:WorkStatus,dependsOn:ReadonlyArray<string>,color?:string}>} WorkRecord
+ * @typedef {{projects:ProjectRecord[],items:WorkRecord[]}} WorkSnapshot
+ */
 export const workStatuses=Object.freeze(['todo','in-progress','done']);
 const validId=id=>typeof id==='string'&&Boolean(id.trim());
 const validTitle=title=>typeof title==='string'&&Boolean(title.trim())&&title.length<=200;
@@ -52,5 +58,6 @@ export class WorkPortfolio {
   inProject(id){return this.#byProject.get(id)??[];}
   openCount(id){return this.#openCounts.get(id)??0;}
   isBlocked(id){return Boolean(this.item(id)?.dependsOn.some(dep=>this.item(dep).status!=='done'));}
+  /** @returns {WorkSnapshot} */
   snapshot(){return {projects:this.projects,items:this.items};}
 }
