@@ -23,3 +23,7 @@ test('toolbar hides when anchor is offscreen or no placement fits',()=>{
   assert.equal(placeContextToolbar(anchor,{width:320,height:44},viewport),null);
   assert.equal(placeContextToolbar(anchor,size,viewport,[viewport]),null);
 });
+
+test('toolbar shifts horizontally beside a persistent narrow-screen rail',()=>{
+  assert.deepEqual(placeContextToolbar(anchor,size,viewport,[{left:225,top:0,right:320,bottom:400}]),{left:8,top:98});
+});

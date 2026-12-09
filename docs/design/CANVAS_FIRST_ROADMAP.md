@@ -12,8 +12,8 @@ One contextual toolbar for the selected entity, with Edit, Add, Focus and More w
 
 | Slice | Work | Evidence gate | Status |
 |---|---|---|---|
-| 1A.1 | Pure toolbar rectangle placement with anchor, measured toolbar, usable viewport, exclusions | Unit tests: above, edge, fallback, collision, offscreen | Implemented foundation; isolated tests passed; not wired |
-| 1A.2 | Single DOM toolbar, selected entity action adapter, lifecycle on camera motion, resize, drag, layer changes; Companies first, then common atlas adapter | Browser checks for button actions, camera attachment, focus, 320/390 px | Next |
+| 1A.1 | Pure toolbar rectangle placement with anchor, measured toolbar, usable viewport, exclusions | Unit tests: above, edge, fallback, collision, offscreen | Merged in PR #12; CI passed |
+| 1A.2 | Single DOM toolbar, selected entity action adapter, lifecycle on camera motion, resize, drag, layer changes; Companies first, then common atlas adapter | Browser checks for button actions, camera attachment, focus, 320/390 px | Companies adapter implemented; integration CI pending | 
 | 1A.3 | Explicit editor; contextual Add/More disclosures and focus; remove automatic opening, preserve dirty drafts and revision errors | Existing CLI sync, editing, search, folder, branch and mobile tests migrated without removing assertions | Pending |
 | 1B.1 | Semantic detail eligibility using screen-space radius, available area and density; stable position, selection separate | Unit tests for zoom thresholds, selection priority and stable scene | Pending |
 | 1B.2 | Label packing with company landmarks first, bounded text and readable ellipsis; selected context prioritized, reserve actual rail/toolbar bounds | Crowded data, long names, narrow screens, keyboard alternatives | Pending |
@@ -41,3 +41,9 @@ Identity is the name, shape and editable color; meaning is role/type/purpose whe
 ## Evidence and limitations
 
 Impeccable 4.13.1 Shape, Operate, Craft Floor and Superpowers planning/TDD guidance read from repository. Native launcher/subagent unavailable; no executable detector run. Isolated Node 22.16.0 placement tests ran against a missing module, then a null-returning stub (4 failures, 1 pass), then the implemented function (5/5 pass). Full repository checkout was blocked by network/DNS in the local execution environment; full suite, benchmarks, UI integration and rendered validation remain outstanding. This slice changes no visible UI and is not a finished contextual toolbar.
+
+## Phase 1A.2 progress
+
+The Companies view now has a single reusable DOM contextual toolbar: Edit and Add enter the existing inspector and focus the relevant field, Focus invokes the existing hierarchy navigation, More opens its action section. It appears after explicit entity selection; no toolbar on initial overview. It uses actual renderer selection/label bounds, viewport and rail/control/panel exclusions, constant CSS-pixel size, native accessible buttons, and 44px touch targets. It hides when the node leaves view, while branch dragging or when no placement fits; the existing header inspector is the fallback. No separate per-node DOM or independent animation loop. Read-only datasets expose navigation/details only. Legacy automatic inspector opening is deliberately retained in this slice to preserve the existing flows; 1A.3 will remove it and migrate tests. Projects/History adapter, action disclosures and semantic zoom are not yet implemented.
+
+Verification: ten isolated Node 22.16.0 tests passed (six placement and four action discovery); tested files' Git blob hashes match the branch. Chromium regression assertions added for desktop action focus and constant size, and phone 320/390 bounds and touch target size. Full repository clone remains blocked by DNS locally; full suite, actual rendered screenshots and benchmark results are pending CI. No native launcher or independent subagent review executed in this session. Tests authored before implementation, but full RED run not verified.

@@ -25,3 +25,7 @@ Keep this concise and current. Record latest relevant PR/commit, changed behavio
 ## Canvas-first refinement
 
 The user approved contextual node actions and requested semantic zoom refinement and implementation. See [Canvas-first inspection roadmap](design/CANVAS_FIRST_ROADMAP.md). First slice on `ui/canvas-first-toolbar-foundation` implements pure toolbar positioning with isolated Node tests (5/5 passing). It is not yet wired to the UI. Next: single selected-entity DOM toolbar and company camera integration, followed by explicit editor migration and browser regressions. Local full checkout blocked by DNS; full CI/rendered review remain required. Do not mark the visual feature complete.
+
+## Contextual node toolbar (phase 1A.2)
+
+PR #12 merged; PR CI run 48191613363 passed. Follow-up branch `ui/contextual-node-toolbar` adds one Companies contextual toolbar with Edit/Add/Focus/More, shared Inspector actions, selected renderer bounds and narrow-screen placement fallback. Ten isolated Node tests passed with matching Git blob hashes. Full Chromium regressions and benchmarks pending CI; local git clone blocked by DNS. Automatic inspector opening remains unchanged by design for this slice. Next: verify CI, migrate Companies to explicit editor (including dirty drafts/focus and mobile), then adapt Projects/History and implement semantic labels. See the [canvas-first roadmap](design/CANVAS_FIRST_ROADMAP.md).

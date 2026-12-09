@@ -23,6 +23,12 @@ export class CanvasRenderer {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
     c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
     c.fillStyle=theme.background; c.fillRect(0,0,this.#width,this.#height);
+    let selectedAnchor=null;
+    const include=(box)=>{
+      if(!selectedAnchor)return;
+      selectedAnchor={left:Math.min(selectedAnchor.left,box.left),top:Math.min(selectedAnchor.top,box.top),
+        right:Math.max(selectedAnchor.right,box.right),bottom:Math.max(selectedAnchor.bottom,box.bottom)};
+    };
     const bounds=camera.bounds(this.#width,this.#height);
     const pad=4/scale;
     const edgeBounds={minX:bounds.minX-pad,minY:bounds.minY-pad,maxX:bounds.maxX+pad,maxY:bounds.maxY+pad};
@@ -72,6 +78,8 @@ export class CanvasRenderer {
       const p=camera.worldToScreen(n.x,n.y),r=Math.max(n.radius*scale,2*opacity(n));
       c.globalAlpha=opacity(n);
       if (n.id===selectedId) {
+        if(p.x>=0&&p.x<=this.#width&&p.y>=0&&p.y<=this.#height)
+          selectedAnchor={left:p.x-r-7,top:p.y-r-7,right:p.x+r+7,bottom:p.y+r+7};
         c.beginPath(); c.strokeStyle=theme.selection; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
       }
       if(n.pinned&&table<.5&&r>=5){
@@ -95,7 +103,10 @@ export class CanvasRenderer {
       }
       if (table>0.5&&p.y>=-20&&p.y<=this.#height+20&&(scale>=0.35||n.id===selectedId)) {
         c.font=theme.font;c.fillStyle=theme.label;c.textAlign=table>0.5?'left':'center';
-        c.fillText(n.name+(showWork&&n.openWork?' · '+n.openWork+' open':''),p.x+(r+7)*table,p.y+(r+5)*(1-table)-6*table,table>0.5?300:160);
+        const text=n.name+(showWork&&n.openWork?' · '+n.openWork+' open':'');
+        const x=p.x+(r+7)*table,y=p.y+(r+5)*(1-table)-6*table;
+        c.fillText(text,x,y,300);
+        if(n.id===selectedId)include({left:x-2,top:y-2,right:x+Math.min(300,c.measureText(text).width)+4,bottom:y+16});
       }
     }
     c.globalAlpha=1;
@@ -107,8 +118,10 @@ export class CanvasRenderer {
         c.fillRect(label.box.left,label.box.top,label.box.right-label.box.left,label.box.bottom-label.box.top);
         c.fillStyle=label.selected?theme.selection:theme.label;
         c.fillText(label.text??label.node.name,label.x,label.y,160);
+        if(label.selected)include(label.box);
       }
       c.globalAlpha=1;
     }
+    return selectedAnchor;
   }
 }

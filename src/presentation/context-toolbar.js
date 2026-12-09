@@ -1,0 +1,75 @@
+import {element,button} from './dom.js';
+import {placeContextToolbar} from './context-toolbar-position.js';
+
+/** Action availability comes from the same entity query consumed by Inspector.
+ * These are presentation affordances, not authorization or domain commands.
+ */
+export function contextActions(model,writable){
+  const actions=[];
+  if(writable){
+    actions.push('edit');
+    if(model.actions.length||model.canAddExternal)actions.push('add');
+  }
+  if(model.node.kind!=='person')actions.push('focus');
+  actions.push('more');
+  return actions;
+}
+
+const definitions={
+  edit:['Edit','Edit selected entity','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
+  add:['Add','Add to selected entity','M12 5v14M5 12h14'],
+  focus:['Focus','Focus selected hierarchy','M8 4H4v4M16 4h4v4M4 16v4h4M20 16v4h-4'],
+  more:['More','More selected entity actions','M5 12h.01M12 12h.01M19 12h.01']
+};
+const ns='http://www.w3.org/2000/svg';
+function actionButton(action,activate){
+  const [label,name,path]=definitions[action];
+  const control=button(undefined,activate,'context-action');
+  control.title=name;control.setAttribute('aria-label',name);
+  control.dataset.action=action;
+  const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');
+  svg.setAttribute('aria-hidden','true');
+  const shape=document.createElementNS(ns,'path');shape.setAttribute('d',path);
+  svg.append(shape);control.append(svg,element('span',label));
+  return control;
+}
+
+/** One screen-space toolbar, independent of graph size. The owner supplies a
+ * rendered anchor, viewport and occlusion rectangles; actions go to the
+ * existing editor/navigation ports. No domain mutation or camera motion here.
+ */
+export class ContextToolbar {
+  #root;#key=null;#size=null;#activate;#fallback;#observer;
+  constructor(surface,{activate,fallback,invalidate}){
+    this.#activate=activate;this.#fallback=fallback;
+    this.#root=element('div',undefined,'context-toolbar');
+    this.#root.id='context-toolbar';this.#root.setAttribute('role','group');
+    this.#root.dataset.visible='false';this.#root.inert=true;
+    surface.append(this.#root);
+    this.#observer=new ResizeObserver(()=>{this.#measure();invalidate();});
+    this.#observer.observe(this.#root);
+  }
+  #measure(){this.#size={width:this.#root.offsetWidth,height:this.#root.offsetHeight};}
+  setEntity(model,writable){
+    const {id,name}=model.node,actions=contextActions(model,writable);
+    const key=JSON.stringify([id,name,actions]);
+    if(key===this.#key)return;
+    if(this.#root.contains(document.activeElement))this.#fallback();
+    this.#key=key;this.#root.dataset.entityId=id;
+    this.#root.setAttribute('aria-label','Actions for '+name);
+    this.#root.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
+    this.#measure();
+  }
+  hide(){
+    if(this.#root.dataset.visible==='false')return;
+    if(this.#root.contains(document.activeElement))this.#fallback();
+    this.#root.dataset.visible='false';this.#root.inert=true;
+  }
+  layout(anchor,viewport,reserved=[]){
+    if(!anchor||!this.#key||!this.#size){this.hide();return;}
+    const position=placeContextToolbar(anchor,this.#size,viewport,reserved);
+    if(!position){this.hide();return;}
+    this.#root.style.transform='translate('+position.left+'px,'+position.top+'px)';
+    this.#root.dataset.visible='true';this.#root.inert=false;
+  }
+}
