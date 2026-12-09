@@ -4,7 +4,7 @@ import {project,ease} from './canvas/projections.js';
 import {SceneMorph} from './canvas/morph.js';
 import {Organization} from './domain/organization.js';
 import {OrganizationClient} from './application/organization-client.js';
-import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
+import {BrowserWorkspace,WORKSPACE_STORAGE_KEY} from './infrastructure/browser-workspace.js';
 import {SpatialIndex} from './canvas/spatial.js';
 import {Camera} from './canvas/camera.js';
 import {CanvasRenderer,visibleNode} from './canvas/renderer.js';
@@ -353,7 +353,7 @@ async function refreshShared(){
   }catch{byId('connection').textContent='Local API disconnected';}
 }
 if(!staticHosting)setInterval(refreshShared,2500);
-else window.addEventListener('storage',e=>{if(e.key==='loomwork:demo:v1')refreshShared();});
+else window.addEventListener('storage',e=>{if(e.key===WORKSPACE_STORAGE_KEY)refreshShared();});
 function hit(point,options={}){
   return pickScene(scene,index,camera,point,{...options,target:transitionTarget,eligible:n=>(scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
