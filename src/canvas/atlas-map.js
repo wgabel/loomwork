@@ -14,7 +14,7 @@ export class AtlasMap {
     this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;
     this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{onState:state=>{canvas.dataset.cameraTransition=state;}});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
     this.scene=null;this.selectedId=null;this.initial=true;
-    this.clock=new FrameClock(requestAnimationFrame,cancelAnimationFrame,now=>this.draw(now));
+    this.clock=new FrameClock(fn=>requestAnimationFrame(fn),id=>cancelAnimationFrame(id),now=>this.draw(now));
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.surface=canvas.closest('.atlas-surface');
     this.exclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, #inspector-panel, .atlas-landmarks [data-landmark]'),...this.surface.querySelectorAll('.canvas-controls, .atlas-context-label')];
