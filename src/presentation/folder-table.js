@@ -3,6 +3,8 @@ import {virtualRows,scrollForRow,folderRowHeight,FOLDER_HEADER_HEIGHT,FOLDER_FOO
 function typeName(n){return n.root?'Root':n.childCount?'Branch':'Leaf';}
 function context(n,showWork){
   const parts=[n.childCount+' '+(n.childCount===1?'child':'children')];
+  if(n.contextCounts?.projects)parts.push(n.contextCounts.projects+' project'+(n.contextCounts.projects===1?'':'s'));
+  if(n.contextCounts?.history)parts.push(n.contextCounts.history+' history');
   if(showWork&&n.openWork)parts.push(n.openWork+' open');
   return parts.join(' · ');
 }

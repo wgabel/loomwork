@@ -200,6 +200,9 @@ try{
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'context-toolbar.png')});
  await page.click('#close-inspector');
 
+ // Example maps are available only in explicitly selected read-only demos.
+ await setDataset('small');
+ await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Read-only synthetic demo'));
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  const beforeAtlasZoom=await page.locator('#zoom').textContent();
  await page.click('#zoom-in');
@@ -480,6 +483,67 @@ try{
  assert.ok(snapshot.relationships.some(l=>l.externalId===vendor.id&&l.internalId==='d-0-t-0'));
  assert.ok(snapshot.records.some(n=>n.id==='browser-sync'&&n.name==='Renamed in browser'));
  assert.ok(snapshot.records.some(n=>n.name==='Browser department'));
+ // Actual history: direct Structure entry, project entry, deduplicated reference
+ // and explicit All scope. Never display fictional entries in a writable workspace.
+ await page.fill('#search','Engineering');
+ await page.locator('#results button').filter({hasText:'Engineering'}).first().click();
+ await layer('notes').click();await settle('notes');
+ assert.match(await page.locator('#history-scope').textContent(),/Engineering/);
+ const anchor=page.locator('#atlas-context-anchor');
+ assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');
+ assert.equal(await anchor.getAttribute('data-entity-type'),'node');
+ assert.equal(await anchor.isVisible(),true);
+ assert.equal(await anchor.locator('.anchor-name').textContent(),'Engineering');
+ await page.waitForFunction(()=>document.querySelector('#atlas-context-anchor').dataset.motion==='idle');
+ assert.equal(await page.locator('#history-empty').isVisible(),true);
+ assert.equal(await page.locator('#atlas-navigation .nav-item').count(),0);
+ await page.click('#history-new');
+ await page.locator('[name=history-title]').fill('Engineering meeting');
+ await page.locator('[name=history-content]').fill('Decision: review API');
+ assert.match(await page.locator('.history-references').textContent(),/Engineering/);
+ await page.getByRole('combobox',{name:'Reference type',exact:true}).selectOption('project');
+ await page.getByRole('searchbox',{name:'Find reference'}).fill('Browser project');
+ await page.getByRole('button',{name:'Add reference',exact:true}).click();
+ await page.getByRole('button',{name:'Save entry',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Engineering meeting');
+ const journal=await (await page.request.get(url+'/api/organization')).json();
+ const entry=journal.history.find(n=>n.title==='Engineering meeting');
+ assert.equal(entry.references.length,2);
+ assert.equal(entry.references[0].id,'d-0');
+ assert.equal(entry.references[1].type,'project');
+ assert.equal(await page.locator('#atlas-navigation .nav-item').count(),1);
+ await page.locator('[name=history-content]').fill('Revised decision');
+ await page.getByRole('button',{name:'Save changes',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details [role=status]')?.textContent==='Changes saved');
+ await page.click('#close-inspector');
+ await layer('companies').click();await settle('companies');
+ await page.click('#root');
+ await layer('projects').click();await settle('projects');
+ await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
+ await layer('notes').click();await settle('notes');
+ assert.equal(await page.locator('#history-scope').textContent(),'Browser project');
+ assert.equal(await anchor.getAttribute('data-entity-id'),entry.references[1].id);
+ assert.equal(await anchor.getAttribute('data-entity-type'),'project');
+ await page.waitForFunction(()=>document.querySelector('#atlas-context-anchor').dataset.motion==='idle');
+ assert.equal(await page.locator('#atlas-navigation .nav-item').count(),1);
+ const priorProjectZoom=await page.locator('#project-zoom').textContent();
+ await anchor.click();await settle('projects');
+ await page.waitForFunction(()=>document.querySelector('#atlas-context-anchor').dataset.motion==='idle');
+ assert.equal(await page.locator('#project-zoom').textContent(),priorProjectZoom);
+ assert.equal(await anchor.getAttribute('data-entity-type'),'node');
+ await layer('notes').click();await settle('notes');
+ await page.emulateMedia({reducedMotion:'reduce'});
+ await layer('companies').click();await settle('companies');
+ assert.equal(await anchor.isVisible(),false);
+ await layer('projects').click();await settle('projects');
+ assert.equal(await anchor.getAttribute('data-motion'),'idle');
+ await layer('notes').click();await settle('notes');
+ assert.equal(await anchor.getAttribute('data-motion'),'idle');
+ await page.emulateMedia({reducedMotion:'no-preference'});
+ await page.selectOption('#atlas-context-scope','all');
+ assert.equal(await page.locator('#history-scope').textContent(),'All history');
+ assert.equal(await anchor.isVisible(),false);
+ await layer('companies').click();await settle('companies');
  // R0 characterization: an in-flight shared snapshot must not overwrite
  // a newer dataset selection. Hold the real HTTP response, not a sleep.
  const racePage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
@@ -695,7 +759,18 @@ try{
   assert.equal(await mobile.locator('#navigation-panel').isVisible(),false);
   const mobileToolbar=mobile.locator('#context-toolbar');
   await mobile.waitForFunction(()=>{const canvas=document.querySelector('#canvas');return canvas.dataset.cameraTransition==='idle'&&canvas.dataset.transition==='idle';});
-  await mobileToolbar.waitFor({state:'visible'});
+  // A freshly loaded radial toolbar must already have the floating layout
+  // state; changing views must not be required for responsive rules to apply.
+  const initialToolbar=await mobileToolbar.evaluate(el=>({docked:el.dataset.docked,extended:el.dataset.extended,display:getComputedStyle(el).display,width:el.offsetWidth,height:el.offsetHeight,buttons:el.children.length}));
+  assert.equal(initialToolbar.docked,'false',JSON.stringify({viewport:width,...initialToolbar}));
+  assert.equal(initialToolbar.extended,'true',JSON.stringify(initialToolbar));
+  assert.equal(initialToolbar.display,'grid',JSON.stringify(initialToolbar));
+  try{await mobileToolbar.waitFor({state:'visible'});}catch(error){
+    const geometry=await mobile.evaluate(()=>{const canvas=document.querySelector('#canvas'),toolbar=document.querySelector('#context-toolbar');return {canvas:canvas.getBoundingClientRect().toJSON(),toolbar:toolbar.getBoundingClientRect().toJSON(),rail:document.querySelector('.atlas-rail').getBoundingClientRect().toJSON(),zoom:document.querySelector('#zoom').textContent,buttons:[...toolbar.children].map(el=>({action:el.dataset.action,width:el.offsetWidth,height:el.offsetHeight}))};});
+    throw new Error('Mobile contextual toolbar hidden: '+JSON.stringify({viewport:width,...geometry}),{cause:error});
+  }
+  assert.equal(await mobileToolbar.getByRole('button',{name:'Show related history'}).count(),1);
+  assert.equal(await mobileToolbar.getByRole('button',{name:'Show related projects'}).count(),1);
   const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
   assert.ok(bounds.x>=mapBounds.x&&bounds.x+bounds.width<=mapBounds.x+mapBounds.width);
   assert.ok(bounds.y>=mapBounds.y&&bounds.y+bounds.height<=mapBounds.y+mapBounds.height);

@@ -23,7 +23,9 @@ function semanticDetails(node,level,showWork){
   const count=Number.isInteger(node.childCount)?node.childCount:null;
   const context=count===null?'':count+' '+(count===1?'child':'children');
   const deep=level>=3?[node.parentName,showWork&&node.openWork?`${node.openWork} open`:null].filter(Boolean).join(' · '):'';
-  return [context,deep].filter(Boolean);
+  const related=node.contextCounts;
+  const links=related?[related.projects?related.projects+' project'+(related.projects===1?'':'s'):null,related.history?related.history+' history':null].filter(Boolean).join(' · '):'';
+  return [context,links,deep].filter(Boolean);
 }
 
 // Include the actually drawn selection/external outline, with a small safety margin.
@@ -37,6 +39,14 @@ function markerRadius(node,camera,selectedId){
   return r+(node.id===selectedId?6:node.secondaryRoot?5:1);
 }
 
+/** Quiet presence marks: square for projects, circle for history. Counts
+ * themselves use the existing semantic label budget at detail zoom. */
+export function contextMarkerBounds(node,point,radius){
+  if(!node.contextCounts||radius<5)return [];
+  const kinds=['projects','history'].filter(kind=>node.contextCounts[kind]);
+  return kinds.map((kind,i)=>({kind,left:point.x+radius+4,top:point.y-5+i*11,right:point.x+radius+12,bottom:point.y+3+i*11}));
+}
+
 /** All visible markers, including those without an eligible name, are obstacles. */
 export function labelObstacles(nodes,camera,selectedId){
   const boxes=[];
@@ -46,6 +56,7 @@ export function labelObstacles(nodes,camera,selectedId){
     boxes.push({left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r});
     const pin=pinMarkerBounds(node,p,Math.max(node.radius*camera.scale,2*(node.opacity??1)));
     if(pin)boxes.push(pin);
+    if(node.contextCounts)boxes.push(...contextMarkerBounds(node,p,Math.max(node.radius*camera.scale,2*(node.opacity??1))));
   }
   return boxes;
 }

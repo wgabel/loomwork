@@ -17,14 +17,14 @@
 ## Slice A — persistent context contracts
 - [x] RED: test/context-history.test.js exercises shared queries, explicit participants, validated history commands and row roundtrip. Test API/CLI and database reopen.
 - [x] GREEN: src/domain/history.js and Organization aggregate; extend existing WorkPortfolio with optional participantIds; application commands and atlas-query; workspace-state and workspace-rows; SQLite/IndexedDB additive tables; CLI options.
-- [ ] Verify final head npm test, check:architecture, benchmark, build:pages, benchmark:browser. No UI change required for this slice.
+- [x] Verify final head npm test, check:architecture, benchmark, build:pages, benchmark:browser. No UI change required for this slice.
 
 ## Slice B — actual atlas context navigation and capture
-- [ ] Test explicit root vs All, direct Structure→History vs project/ticket→History, scope switch, stale selection and no fictional notes.
-- [ ] Adapt atlas-controller, atlas-layout, shared inspector/editor session, history capture and reference editing. Use actual timestamps and local calendar dates; retain explicit all-scope escape. Empty state offers capture.
-- [ ] Test saved edits/refresh/reopen through actual browser and API, both storage adapters; update docs.
+- [x] Test explicit root vs All, direct Structure→History vs project/ticket→History, scope switch, stale selection and no fictional notes.
+- [x] Adapt atlas-controller, atlas-layout, shared inspector/editor session, history capture and reference editing. Use actual timestamps and local calendar dates; retain explicit all-scope escape. Empty state offers capture.
+- [x] Test saved edits/refresh/reopen through actual browser and API, both storage adapters; update docs.
 
 ## Slice C — motion and visual cues
-- [ ] Browser tests for stable anchor identity and camera restoration across forward/back, rapid reversals, mobile and reduced motion.
-- [ ] Use existing LayerDeck motion and viewport runtime, single contextual anchor (not duplicate domain record). Position in reserved side strip, mobile top; interrupt from current geometry. Shared project/history count query and zoom-aware canvas/folder indicators. No new framework.
-- [ ] Validate keyboard, long names, collision/occlusion, 10k node benchmark, actual screenshots and mobile. Document measured evidence.
+- [x] Browser tests for stable anchor identity and camera restoration across forward/back, rapid reversals, mobile and reduced motion.
+- [x] Use existing LayerDeck motion and viewport runtime, single contextual anchor (not duplicate domain record). Position in reserved side strip, mobile top; interrupt from current geometry. Shared project/history count query and zoom-aware canvas/folder indicators. No new framework.
+- [ ] Validate final head CI, keyboard, long names, collision/occlusion, 10k node benchmark, actual screenshots and mobile. Document measured evidence.

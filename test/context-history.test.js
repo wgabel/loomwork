@@ -56,3 +56,52 @@ test('history and participants survive ordered row roundtrip; unrelated edits pr
  assert.deepEqual(next.history,s.history);
  assert.deepEqual(workspaceChanges(workspaceRows(s),workspaceRows(next)).flatMap(c=>c.upsert.map(r=>[c.table,r.id])),[['nodes','sam']]);
 });
+
+test('layer navigation distinguishes direct Structure history from project or ticket history',()=>{
+ const org=hydrateWorkspace(make()),node={type:'node',id:'team'},project={type:'project',id:'p'},ticket={type:'ticket',id:'t'};
+ assert.deepEqual(query.historyAnchorForLayer(org,'companies',node,ticket),node);
+ assert.deepEqual(query.historyAnchorForLayer(org,'projects',node,ticket),ticket);
+ assert.deepEqual(query.historyAnchorForLayer(org,'projects',node,project),project);
+ assert.deepEqual(query.historyAnchorForLayer(org,'projects',node,{type:'project',id:'missing'}),node);
+ assert.equal(query.defaultContextScope(org,node),'branch');
+ assert.equal(query.defaultContextScope(org,{type:'node',id:'alex'}),'direct');
+ assert.equal(query.defaultContextScope(org,ticket),'direct');
+ assert.equal(query.defaultContextScope(org,project),'branch');
+ assert.equal(query.defaultContextScope(org,null),'all');
+});
+test('reference search returns typed stable identities and bounded results',()=>{
+ const org=hydrateWorkspace(make());
+ assert.deepEqual(query.searchContextReferences(org,'sam').map(r=>r.reference),[{type:'node',id:'sam'}]);
+ assert.deepEqual(query.searchContextReferences(org,'build').map(r=>r.reference),[{type:'project',id:'p'}]);
+ assert.deepEqual(query.searchContextReferences(org,'task').map(r=>r.reference),[{type:'ticket',id:'t'}]);
+ assert.equal(query.searchContextReferences(org,'',2).length,2);
+});
+
+test('real history projection converts UTC timestamp to local calendar and preserves stable identity',async()=>{
+ const {buildHistoryMap}=await import('../src/canvas/atlas-layout.js');
+ const date=new Date(timestamp),pad=n=>String(n).padStart(2,'0');
+ const day=date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate());
+ const entry={id:'n',title:'Meeting',timestamp,kind:'meeting',content:'Notes',references:[]};
+ const scene=buildHistoryMap([entry]);
+ assert.equal(scene.byId.get('n').record.day,day);
+ assert.equal(scene.byId.get('n').record.body,'Notes');
+ assert.equal(scene.byId.get('n').record.timestamp,timestamp);
+});
+
+test('Structure indicators agree with default context queries and deduplicate references',()=>{
+ let s=make();
+ s=run(s,{type:'project-update',id:'p',participantIds:['alex','sam']});
+ s=run(s,note('n',[{type:'node',id:'alex'},{type:'project',id:'p'},{type:'ticket',id:'t'}]));
+ s=run(s,note('general',[]));s=run(s,note('other-note',[{type:'node',id:'other'}]));
+ const org=hydrateWorkspace(s);
+ for(const node of org.values()){
+   const ref={type:'node',id:node.id},scope=query.defaultContextScope(org,ref);
+   assert.deepEqual(query.nodeContextCounts(org,node.id),{
+     projects:query.projectsInContext(org,node.id,scope).length,
+     history:query.historyInContext(org,ref,scope).length
+   });
+ }
+ assert.deepEqual(query.nodeContextCounts(org,'team'),{projects:1,history:1});
+ assert.deepEqual(query.nodeContextCounts(org,'sam'),{projects:1,history:0});
+ assert.deepEqual(query.nodeContextCounts(org,'other'),{projects:1,history:1});
+});
