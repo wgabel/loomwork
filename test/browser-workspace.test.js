@@ -125,3 +125,67 @@ test('deferred older snapshot cannot revert an already accepted newer response',
  assert.equal(name,'New name');
  assert.equal(sync.revision,1);
 });
+
+const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});return {promise,resolve,reject};};
+async function makeSession(client){
+ const {WorkspaceSession}=await import('../src/application/workspace.js');
+ assert.equal(typeof WorkspaceSession,'function','workspace session coordinator must exist');
+ return new WorkspaceSession(client,{initialMode:'shared',createDemo:mode=>mode==='partners'?createPartnerDemo():createDemo(1,1,1),loadLayout:()=>undefined});
+}
+
+test('session installs only current dataset and handles active initialization failure',async()=>{
+ const slow=deferred(),session=await makeSession({snapshot:()=>slow.promise});
+ const loaded=[];
+ const pending=session.load('shared',result=>loaded.push(result.mode));
+ assert.equal(session.writable,false);
+ await session.load('partners',result=>loaded.push(result.mode));
+ slow.resolve(initialWorkspace(createDemo(1,1,1)));
+ await pending;
+ assert.deepEqual(loaded,['partners']);assert.equal(session.activeDataset,'partners');assert.equal(session.writable,false);
+ assert.equal(session.workspace.organization.rootIds.length>1,true);
+ const failure=await makeSession({snapshot:async()=>{throw Error('offline');}});
+ await failure.load('shared',result=>{assert.equal(result.mode,'small');assert.equal(result.error.message,'offline');});
+ assert.equal(failure.activeDataset,'small');assert.equal(failure.revision,null);assert.equal(failure.writable,false);
+});
+
+test('session applies commands and preserves selection and revision conflict semantics',async()=>{
+ let snapshot=initialWorkspace(createDemo(1,1,1));
+ const session=await makeSession({snapshot:async()=>snapshot,execute:async(command,revision)=>snapshot=executeWorkspace(snapshot,command,revision)});
+ await session.load('shared',()=>{});
+ assert.equal(session.revision,0);assert.equal(session.writable,true);
+ session.workspace.select('d-0-t-0');
+ assert.equal(session.workspace.isCollapsed('d-0-t-0'),true);
+ await session.execute({type:'add',id:'child',name:'Child',parentId:'d-0-t-0'},0,result=>assert.equal(result.organizationAdded,false));
+ assert.equal(session.workspace.selectedId,'child');assert.equal(session.workspace.isCollapsed('d-0-t-0'),false);
+ assert.equal(session.revision,1);
+ await assert.rejects(session.execute({type:'rename',id:'child',name:'Conflict'},0,()=>assert.fail('conflict applied')),RevisionConflict);
+ await session.execute({type:'add',id:'external',name:'External',parentId:null},1,result=>assert.equal(result.organizationAdded,true));
+ assert.equal(session.workspace.selectedId,'external');assert.equal(session.workspace.isOverview,true);assert.equal(session.revision,2);
+ await session.load('small',()=>{});
+ await assert.rejects(session.execute({type:'rename',id:'d-0',name:'Forbidden'},2,()=>{}),/Choose Local workspace/);
+});
+
+test('session rechecks refresh guards and ignores stale refresh success and error',async()=>{
+ const initial=initialWorkspace(createDemo(1,1,1)),next=executeWorkspace(initial,{type:'rename',id:'d-0',name:'New'},0);
+ let source=Promise.resolve(initial),allowed=true,updates=0,errors=0;
+ const session=await makeSession({snapshot:()=>source});
+ await session.load('shared',()=>{});
+ const refresh=()=>session.refresh(()=>allowed,()=>updates++,()=>errors++);
+ const slow=deferred();source=slow.promise;const pending=refresh();allowed=false;slow.resolve(next);await pending;
+ assert.equal(session.revision,0);assert.equal(updates,0);
+ allowed=true;source=Promise.resolve(next);await refresh();await refresh();
+ assert.equal(session.revision,1);assert.equal(updates,1);
+ const stale=deferred();source=stale.promise;const obsolete=refresh();
+ const broken=deferred();source=broken.promise;const obsoleteError=refresh();
+ await session.load('small',()=>{});stale.resolve(next);broken.reject(Error('obsolete'));await Promise.all([obsolete,obsoleteError]);
+ assert.equal(session.revision,null);assert.equal(updates,1);assert.equal(errors,0);
+});
+
+test('session rejects successful command reply from an obsolete dataset',async()=>{
+ const initial=initialWorkspace(createDemo(1,1,1)),next=executeWorkspace(initial,{type:'rename',id:'d-0',name:'New'},0),slow=deferred();
+ const session=await makeSession({snapshot:async()=>initial,execute:()=>slow.promise});
+ await session.load('shared',()=>{});
+ const pending=session.execute({type:'rename',id:'d-0',name:'New'},0,()=>assert.fail('obsolete command applied'));
+ await session.load('small',()=>{});slow.resolve(next);await pending;
+ assert.equal(session.activeDataset,'small');assert.equal(session.revision,null);assert.notEqual(session.workspace.organization.get('d-0').name,'New');
+});
