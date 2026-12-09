@@ -138,3 +138,12 @@ export function packLabels(candidates,width,height,measure,{reserved=[],obstacle
   }
   return accepted;
 }
+
+/** A contextual overlay may reclaim space from other labels. Preserve only a
+ * contiguous prefix of each label, so no detail remains without its identity.
+ */
+export function labelLinesOutside(label,overlay){
+  if(!overlay)return label.lines;
+  const blocked=label.lines.findIndex(({box})=>box.left<overlay.right&&box.right>overlay.left&&box.top<overlay.bottom&&box.bottom>overlay.top);
+  return blocked<0?label.lines:label.lines.slice(0,blocked);
+}
