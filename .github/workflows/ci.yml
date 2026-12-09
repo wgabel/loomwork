@@ -13,17 +13,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: actions/upload-artifact@v4
-        if: github.head_ref == 'refactor/r5-symbol-inventory'
-        with:
-          name: r5-current-source-audit
-          path: |
-            src
-            scripts
-            test
-            package.json
-            index.html
-          retention-days: 1
       - run: npm test
       - run: npm run check:architecture
       - run: npm run benchmark
