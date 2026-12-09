@@ -1,5 +1,5 @@
 import {LayoutPreferences} from '../application/layout-preferences.js';
-export const layoutStorageKey=dataset=>'loomwork:layout:radial:v1:'+dataset;
+export const layoutStorageKey=dataset=>'loomwork:layout:structure:v1:'+dataset;
 export function loadLayout(storage,dataset){
   try{return new LayoutPreferences(JSON.parse(storage.getItem(layoutStorageKey(dataset))??'[]'));}
   catch{return new LayoutPreferences();}
