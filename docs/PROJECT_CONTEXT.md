@@ -350,3 +350,8 @@ The user has repeatedly emphasized context, visual recognition and low informati
 ## Agent tooling update
 
 The user subsequently requested Find Skills, Superpowers, Claude-Mem and Impeccable for all future project agents. The repository vendors upstream skill packages for Find Skills, Superpowers and Impeccable, with pinned versions and explicit routing in AGENTS.md. Claude-Mem requires actual host installation and user setup; use the repository session handoff as the portable memory baseline. See docs/AGENT_SKILLS.md and docs/agent-skill-sources.json. Do not treat host memory or hooks as activated until verified.
+
+
+### 2026-12-09 user-directed folder/atlas consistency
+
+Folder mode must behave as a native hierarchical table, not a pannable canvas: vertical wheel/touch scroll, no canvas zoom, compact/normal/comfortable density, fixed header, selection without camera movement, existing expansion and explicit inspector. Keep the morph between radial and folder projections and independent viewport state. The user also requested unifying the code and behavior of all three atlas layers. Shared interaction runtime and one contextual action component should be used wherever possible; Companies, Projects and History keep distinct meaningful geometry. Do not create a new domain store, infer unsupported actions or make example history writable. See [canvas-first roadmap](design/CANVAS_FIRST_ROADMAP.md).
