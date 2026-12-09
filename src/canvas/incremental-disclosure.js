@@ -35,7 +35,7 @@ function nearestTranslation(group,index,hit,gap,limit){
  * expand/collapse, not arbitrary reparenting, edits or cold layout. Inputs
  * are immutable; the caller owns the last settled scene, not global state.
  * Bounded search failure is reported rather than silently reflowing. */
-export function incrementalDisclosure(previous,target,{gap=16}={}){
+export function incrementalDisclosure(previous,target,{gap=16,mode='radial'}={}){
  const current=new Map(),parents=new Map(target.edges.map(e=>[e.to.id,e.from.id])),pending=new Map(),conflicts=[],conflictKeys=new Set();
  for(const n of target.nodes){
   const old=previous.byId.get(n.id);
@@ -56,7 +56,7 @@ export function incrementalDisclosure(previous,target,{gap=16}={}){
   const children=pending.get(template.id);if(!children?.length)continue;
   const parent=current.get(template.id),ancestor=current.get(parents.get(template.id));
   const {groups,fixed}=groupsFor(current,target.nodes,parents,parent);
-  const fresh=placeChildren(parent,ancestor,children,template,fixed,gap);
+  const fresh=placeChildren(parent,ancestor,children,template,fixed,gap,mode);
   const obstacles=new Map();
   let index=new SpatialIndex([...current.values()]);
   for(const n of fresh.nodes){

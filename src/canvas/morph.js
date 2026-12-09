@@ -1,6 +1,7 @@
 import {interpolateCameraPose} from './camera-motion.js';
 import {ease} from './projections.js';
 import {EndpointPD} from './endpoint-pd.js';
+import {LiveDisclosureMotion} from './live-disclosure-motion.js';
 
 /** Prepared transition. Matches stable IDs, including entering and exiting branches.
  * Endpoints are never mutated. Intermediate geometry is borrowed until the next sample.
@@ -52,6 +53,52 @@ export class SceneMorph {
     this.scene={nodes:this.nodes,byId:this.byId,edges:this.edges,relationships:this.relationships,bounds:this.bounds,table:this.fromTable};
     this.index=new MovingIndex(this.nodes);
   }
+  /** Follow live logical survivors directly (interpolate only between
+   * adjacent fixed ticks); reveal/exit use the existing contextual poses.
+   * A coherent last-painted-to-desired cap preserves rigid translations.
+   * Logical settling and presentation settling are deliberately separate.
+   */
+  sampleLive(frame,scale,survivors){
+    if(!this.liveDesired){
+      this.sample(0);
+      this.liveDesired=this.starts.map(a=>[...a]);
+    }
+    const blend=(a,b,t)=>t===0?a:t===1?b:a+(b-a)*t;
+    let distance=0,opacityDistance=0;
+    for(let i=0;i<this.nodes.length;i++){
+      const n=this.nodes[i],a=this.starts[i],b=this.ends[i],p=this.liveDesired[i];
+      const logical=frame.logical.byId.get(n.id),previous=frame.previous.byId.get(n.id);
+      if(logical&&survivors.has(n.id)){
+        p[0]=blend(previous?.x??logical.x,logical.x,frame.alpha);
+        p[1]=blend(previous?.y??logical.y,logical.y,frame.alpha);
+      }else{
+        p[0]=blend(a[0],logical?.x??b[0],frame.reveal);
+        p[1]=blend(a[1],logical?.y??b[1],frame.reveal);
+      }
+      p[2]=blend(a[2],b[2],frame.reveal);p[3]=blend(a[3],b[3],frame.reveal);
+      distance=Math.max(distance,Math.hypot(n.x-p[0],n.y-p[1]),Math.abs(n.radius-p[2]));
+      opacityDistance=Math.max(opacityDistance,Math.abs(opacity(n)-p[3]));
+    }
+    const fraction=frame.capPx===0?0:distance===0?1:Math.min(1,frame.capPx/(distance*scale));
+    if(frame.ready&&distance*scale<=.25&&opacityDistance<=.001&&fraction===1)return true;
+    if(fraction>0){
+      const bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
+      for(let i=0;i<this.nodes.length;i++){
+        const n=this.nodes[i],p=this.liveDesired[i];
+        n.x=blend(n.x,p[0],fraction);n.y=blend(n.y,p[1],fraction);n.radius=blend(n.radius,p[2],fraction);
+        const o=blend(opacity(n),p[3],fraction);if(o===1)delete n.opacity;else n.opacity=o;
+        bounds.minX=Math.min(bounds.minX,n.x-n.radius);bounds.minY=Math.min(bounds.minY,n.y-n.radius);
+        bounds.maxX=Math.max(bounds.maxX,n.x+n.radius);bounds.maxY=Math.max(bounds.maxY,n.y+n.radius);
+      }
+      if(this.nodes.length)Object.assign(this.bounds,bounds);
+      for(const e of this.edges){
+        e.minX=Math.min(e.from.x,e.to.x);e.minY=Math.min(e.from.y,e.to.y);
+        e.maxX=Math.max(e.from.x,e.to.x);e.maxY=Math.max(e.from.y,e.to.y);
+      }
+    }
+    this.scene.relaxation=frame.logical.relaxation;
+    return false;
+  }
   sample(t){
     t=Math.max(0,Math.min(1,t));
     if(t===1)return this.to;
@@ -92,22 +139,48 @@ export class ProjectionTransition {
   }
   get active(){return this.#session!==null;}
   get target(){return this.#session?.to??null;}
-  start(to,target,{duration=450,onComplete=this.onComplete,strategy='smoothstep'}={}){
+  start(to,target,{duration=450,onComplete=this.onComplete,strategy='smoothstep',previous,mode='radial'}={}){
     const from=this.viewport.scene;
     const {x,y,scale}=this.viewport.camera;
+    if(!['smoothstep','endpoint-pd','live-pd'].includes(strategy))throw new Error('Unknown transition strategy: '+strategy);
+    const live=strategy==='live-pd'?new LiveDisclosureMotion(previous??from,to,from,{mode,now:this.now}):null;
+    if(live)to=live.current;
     const morph=new SceneMorph(from,to);
-    if(strategy!=='smoothstep'&&strategy!=='endpoint-pd')throw new Error('Unknown transition strategy: '+strategy);
     const pd=strategy==='endpoint-pd'&&duration!==0?new EndpointPD({distance:morph.maxTravel}):null;
-    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,pd,
+    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,pd,live,
       started:this.now(),manualCamera:false,previous:null,intervals:[],cpu:[],discardedMs:0,maxSteps:0};
   }
-  resetMotionClock(){this.#session?.pd?.resetClock();}
+  resetMotionClock(){this.#session?.pd?.resetClock();this.#session?.live?.resetClock();}
+  finishImmediately(){if(this.#session){this.#session.duration=0;this.#session.pd=null;}}
   cancel(){this.#session=null;}
   releaseCamera(){if(this.#session)this.#session.manualCamera=true;}
+  advanceLive(session,now,tick){
+    const {live,morph,target,fromPose,cpu,intervals,started}=session;
+    const scale=session.manualCamera?this.viewport.camera.scale:Math.max(this.viewport.camera.scale,target.scale);
+    let done,progress;
+    if(session.duration===0){
+      session.to=live.finish();done=true;progress=1;
+    }else{
+      const frame=live.advance(now);session.to=frame.logical;
+      session.discardedMs+=frame.discardedMs;session.maxSteps=Math.max(session.maxSteps,frame.steps);
+      done=morph.sampleLive(frame,scale,live.survivors);progress=frame.reveal;
+    }
+    if(session.previous!==null)intervals.push(now-session.previous);
+    session.previous=now;
+    this.viewport.setScene(done?session.to:morph.scene,done?undefined:morph.index);
+    if(!session.manualCamera)interpolateCameraPose(this.viewport.camera,fromPose,target,progress);
+    this.draw(now);cpu.push(this.now()-tick);
+    if(!done)return true;
+    this.#session=null;
+    session.onComplete({frames:cpu.length,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),started,
+      discardedMs:session.discardedMs,maxSteps:session.maxSteps,relaxation:session.to.relaxation});
+    return false;
+  }
   advance(now){
     const session=this.#session;if(!session)return false;
     const {to,target,fromPose,morph,duration,started,intervals,cpu}=session;
     const tick=this.now();
+    if(session.live)return this.advanceLive(session,now,tick);
     const scale=session.manualCamera?this.viewport.camera.scale:Math.max(this.viewport.camera.scale,target.scale);
     const frame=session.pd?.advance(now,scale);
     const progress=frame?frame.progress:duration===0?1:Math.max(0,Math.min(1,(now-started)/duration));

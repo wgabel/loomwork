@@ -77,8 +77,8 @@ try{
    if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-motion-'+(mobile?'mobile':'desktop')+'.png')});
   }finally{await lab.close();}
  }
- // Stall-safe endpoint PD: sample actual marker draw positions at fixed camera.
- for(const mobile of [false,true]){
+ // Stall-safe endpoint and live PD: sample actual marker draw positions at fixed camera.
+ for(const strategy of ['endpoint-pd','live-pd'])for(const mobile of [false,true]){
   const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
@@ -86,7 +86,7 @@ try{
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    await lab.selectOption('#scenario','collision');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
-   await lab.selectOption('#motion-strategy','endpoint-pd');
+   await lab.selectOption('#motion-strategy',strategy);
    await lab.evaluate(()=>{
     const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc;
     window.pdSamples=[];window.pdStalled=false;
@@ -108,8 +108,44 @@ try{
    for(let i=1;i<points.length;i++)assert.ok(Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1])<=12.01,'post-stall marker jump');
    assert.ok(parseFloat(await lab.locator('#motion-time').textContent())>400,'excess time must be discarded');
    assert.ok(Number(await lab.locator('#motion-steps').textContent())<=2);
-   if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-pd-'+(mobile?'mobile':'desktop')+'.png')});
+   if(strategy==='live-pd'){
+    assert.equal(await lab.locator('#solver-state').textContent(),'settled');
+    assert.equal(await lab.locator('#conflicts').textContent(),'0');
+    // Interrupt successive reversals while their exiting markers are
+    // still visible. The final semantic intent is collapsed.
+    await lab.evaluate(async()=>{
+     const control=document.querySelector('#disclose');
+     for(let i=0;i<5;i++){
+      control.click();
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     }
+    });
+    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+    assert.equal(await control.textContent(),'Expand');
+    assert.equal(await lab.locator('#visible').textContent(),'5');
+   }
+   if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-'+strategy+'-'+(mobile?'mobile':'desktop')+'.png')});
    assert.deepEqual(labErrors,[]);
+  }finally{await lab.close();}
+ }
+ // All three strategies consume identical directional child-placement rules
+ // in the unobstructed fixture; reduced motion still completes logical work.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   for(const mode of ['horizontal','vertical','radial'])for(const strategy of ['smoothstep','endpoint-pd','live-pd']){
+    await lab.selectOption('#layout-policy',mode);await lab.selectOption('#motion-strategy',strategy);
+    await lab.locator('#reset').click();
+    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+    const control=lab.locator('#disclose');if(mobile)await control.tap();else await control.click();
+    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+    assert.equal(await lab.locator('#visible').textContent(),'6');
+    assert.equal(await lab.locator('#moved').textContent(),'0');
+    assert.equal(await lab.locator('#conflicts').textContent(),'0');
+    if(strategy==='live-pd')assert.equal(await lab.locator('#solver-state').textContent(),'settled');
+   }
   }finally{await lab.close();}
  }
  const page=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'no-preference'});
