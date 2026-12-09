@@ -81,7 +81,13 @@ export class SqliteWorkspace {
     }
     this.#db.prepare("INSERT INTO metadata(id,revision) VALUES ('workspace',?) ON CONFLICT(id) DO UPDATE SET revision=excluded.revision").run(snapshot.revision);
   }
+  /** @returns {import('../application/workspace-state.js').WorkspaceSnapshot} */
   snapshot(){return this.#transaction(false,()=>workspaceSnapshot(this.#revision(),this.#rows()));}
+  /**
+   * @param {import('../application/commands.js').Command} command
+   * @param {number} revision
+   * @returns {import('../application/workspace-state.js').WorkspaceSnapshot}
+   */
   execute(command,revision){
     return this.#transaction(true,()=>{
       const before=this.#rows(),current=workspaceSnapshot(this.#revision(),before);
