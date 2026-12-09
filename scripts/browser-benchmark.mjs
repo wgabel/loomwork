@@ -821,6 +821,8 @@ try{
   await mobile.locator('#results button').filter({hasText:'Engineering'}).first().click();
   assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
   assert.equal(await mobile.locator('#navigation-panel').isVisible(),false);
+  // Portals are a fixed pair of native controls, never per-node DOM.
+  assert.equal(await mobile.locator('.layer-portal').count(),2);
   const mobileToolbar=mobile.locator('#context-toolbar');
   await mobile.waitForFunction(()=>{const canvas=document.querySelector('#canvas');return canvas.dataset.cameraTransition==='idle'&&canvas.dataset.transition==='idle';});
   // A freshly loaded radial toolbar must already have the floating layout
