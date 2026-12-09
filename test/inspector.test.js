@@ -6,7 +6,7 @@ import {applyCommand} from '../src/application/commands.js';
 test('inspector discovers child commands from domain containment rules',()=>{
  const org=createDemo(2,2,2);
  for(const id of ['company','d-0','d-0-t-0','p-0']){
-  const m=describeEntity(org,id);assert.deepEqual(m.actions,[{type:'add',kind:'node',parentId:id}]);
+  const m=describeEntity(org,id);assert.deepEqual(m.actions,[{type:'add',parentId:id}]);
   assert.equal(applyCommand(org,{...m.actions[0],id:'new',name:'New'}).get('new').parentId,id);
  }
  assert.equal(describeEntity(org,'p-0').candidates.length,14);
