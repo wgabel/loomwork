@@ -13,7 +13,7 @@ export class AtlasMap {
   constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true){
     this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;
     this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{onState:state=>{canvas.dataset.cameraTransition=state;}});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
-    this.scene=null;this.selectedId=null;this.initial=true;
+    this.scene=null;this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
     this.clock=new FrameClock(fn=>requestAnimationFrame(fn),id=>cancelAnimationFrame(id),now=>this.draw(now));
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.surface=canvas.closest('.atlas-surface');
@@ -67,10 +67,13 @@ export class AtlasMap {
   draw(now){
     this.motion.advance(now);
     const active=this.active;
-    const reserved=active&&this.kind==='projects'?readCanvasExclusions(this.canvas,this.width,this.height,this.exclusions)??[]:[];
+    const reserved=active?readCanvasExclusions(this.canvas,this.width,this.height,this.exclusions):null;
+    let overlay=null;
     drawAtlas(this.ctx,this.scene,this.index,this.camera,this.selectedId,this.width,this.height,this.dpr,this.theme,this.kind,{
-      motion:this.labelMotion,now,reducedMotion:this.reducedMotion.matches||!active,reserved
+      motion:this.labelMotion,now,reducedMotion:this.reducedMotion.matches||!active,reserved:reserved??[],
+      resolveOverlay:active&&reserved!==null&&this.resolveOverlay?(anchor,labels)=>overlay=this.resolveOverlay(anchor,labels,reserved):null
     });
+    if(active)this.presentOverlay?.(overlay);
     this.output.textContent=Math.round(this.camera.scale*1000)/10+'%';
     return this.motion.active||(active&&this.labelMotion.active);
   }
