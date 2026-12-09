@@ -5,6 +5,6 @@ export function readCanvasTheme(root){
   return Object.freeze({
     background:read('--surface-canvas'),edge:read('--canvas-edge'),row:read('--canvas-row'),
     label:read('--canvas-label'),muted:read('--text-secondary'),selection:read('--accent-selection'),
-    symbol:read('--accent-ink'),font:'12px system-ui, sans-serif',symbolFont:'bold 11px system-ui'
+    symbol:read('--accent-ink'),font:'12px system-ui, sans-serif',identityFont:'14px system-ui, sans-serif',detailFont:'12px system-ui, sans-serif',symbolFont:'bold 11px system-ui'
   });
 }

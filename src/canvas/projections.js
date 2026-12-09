@@ -23,7 +23,11 @@ export function project(workspace,view) {
   if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
   const scene=registry[view](workspace);
   if(view==='radial')applyManualLayout(scene,workspace);
-  for(const node of scene.nodes){const count=workspace.organization.work.openCount(node.id);if(count)node.openWork=count;}
+  const org=workspace.organization;
+  for(const node of scene.nodes){
+    const count=org.work.openCount(node.id);if(count)node.openWork=count;
+    const parent=org.get(org.get(node.id)?.parentId);if(parent)node.parentName=parent.name;
+  }
   return scene;
 }
 const lerp=(a,b,t)=>a+(b-a)*t;

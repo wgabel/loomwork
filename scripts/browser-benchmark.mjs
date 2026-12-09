@@ -84,6 +84,19 @@ try{
  assert.ok(parseFloat(await page.locator('#zoom').textContent())>beforeCompanyZoom);
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering');
  assert.equal(await page.locator('#counts').textContent(),organizationScene.nodes.length+' visible / 19 total nodes');
+ // Capture real Canvas2D text calls for one on-demand frame, outside timed benchmarks.
+ const renderedLabels=()=>page.evaluate(async()=>{
+  const ctx=document.querySelector('#canvas').getContext('2d'),original=ctx.fillText,rows=[];
+  ctx.fillText=function(...args){rows.push({text:args[0],font:this.font,argCount:args.length});return original.apply(this,args);};
+  try{
+   document.querySelector('#show-work').dispatchEvent(new Event('change'));
+   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+   return rows;
+  }finally{ctx.fillText=original;}
+ });
+ const nearLabels=await renderedLabels();
+ assert.ok(nearLabels.some(r=>r.text==='Engineering'&&r.font.includes('14px')&&r.argCount===3));
+ assert.ok(nearLabels.some(r=>r.text==='Department · 2 teams'&&r.font.includes('12px')&&r.argCount===3));
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'company-focus.png')});
  // Contextual toolbar is a single screen-space surface for the selected department.
  const toolbar=page.locator('#context-toolbar');
@@ -97,6 +110,9 @@ try{
  const zoomedToolbar=await toolbar.boundingBox();
  assert.equal(zoomedToolbar.width,toolbarSize.width);
  assert.equal(zoomedToolbar.height,toolbarSize.height);
+ const deepLabels=await renderedLabels();
+ assert.ok(deepLabels.some(r=>r.text==='Loomwork Company'&&r.font.includes('12px')&&r.argCount===3));
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'semantic-zoom-detail.png')});
  await toolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
  assert.equal(await page.locator('#inspector-panel').isVisible(),true);
  assert.equal(await page.locator('#details input[name="entity-name"]').evaluate(el=>el===document.activeElement),true);
