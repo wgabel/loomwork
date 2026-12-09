@@ -60,8 +60,8 @@ export class AtlasMap {
     const node=this.scene?.byId.get(id);if(!node||!this.canSelect(id))return false;this.selectedId=id;this.onSelect(node);if(center)this.center(node,true);this.invalidate();return true;
   }
   pick(point,options={}){
-    if(!this.scene)return null;const p=this.camera.screenToWorld(point.x,point.y),scale=this.camera.scale;
-    const node=this.index.hit(p.x,p.y,(options.touch?14:7)/scale,n=>this.kind==='notes'||n.kind==='project'||scale>=.18);
+    const node=this.viewport.pick(point,{touch:options.touch,mouseTolerance:7,touchTolerance:14,minOpacity:null,
+      eligible:n=>this.kind==='notes'||n.kind==='project'||this.camera.scale>=.18});
     if(node&&!this.select(node.id,{center:true}))return null;return node;
   }
   invalidate(){this.clock.invalidate();}
