@@ -160,7 +160,7 @@ test('session applies commands and preserves selection and revision conflict sem
  assert.equal(session.revision,1);
  await assert.rejects(session.execute({type:'rename',id:'child',name:'Conflict'},0,()=>assert.fail('conflict applied')),RevisionConflict);
  await session.execute({type:'add',id:'external',name:'External',parentId:null},1,result=>assert.equal(result.organizationAdded,true));
- assert.equal(session.workspace.selectedId,'external');assert.equal(session.workspace.isOverview,true);assert.equal(session.revision,2);
+ assert.equal(session.workspace.selectedId,'external');assert.ok(session.workspace.visibleRoots.includes('external'));assert.equal(session.revision,2);
  await session.load('small',()=>{});
  await assert.rejects(session.execute({type:'rename',id:'d-0',name:'Forbidden'},2,()=>{}),/Choose Local workspace/);
 });

@@ -4,14 +4,12 @@ import {WorkspaceSync} from './workspace-state.js';
 export class Workspace {
   #organization;
   #collapsed = new Set();
-  #focusId;
   #selectedId;
   #searchIndex;
-  #overview=true;
   constructor(organization,layout=new LayoutPreferences()) {
     this.layout=layout;layout.prune(organization);
     this.#organization = organization;
-    this.#focusId = this.#selectedId = organization.rootId;
+    this.#selectedId = organization.rootId;
     this.#searchIndex = Array.from(organization.values(), node => ({node, key: node.name.toLowerCase()}));
     this.collapseDeepBranches();
   }
@@ -19,14 +17,11 @@ export class Workspace {
     this.#organization=organization;this.layout.prune(organization);
     this.#searchIndex=Array.from(organization.values(),node=>({node,key:node.name.toLowerCase()}));
     for(const id of this.#collapsed) if(!organization.get(id)) this.#collapsed.delete(id);
-    if(!organization.get(this.#focusId)) this.#focusId=organization.rootId;
-    if(!organization.get(this.#selectedId)) this.#selectedId=this.#focusId;
+    if(!organization.get(this.#selectedId)) this.#selectedId=organization.rootId;
   }
   get organization() { return this.#organization; }
-  get focusId() { return this.#focusId; }
-  get isOverview(){return this.#overview;}
-  get visibleRoots(){return this.#overview?this.#organization.rootIds:[this.#focusId];}
-  overview(){this.#overview=true;this.#focusId=this.#selectedId=this.#organization.rootId;return true;}
+  get visibleRoots(){return this.#organization.rootIds;}
+  overview(){return this.select(this.#organization.rootId);}
   get selectedId() { return this.#selectedId; }
   isCollapsed(id) { return this.#collapsed.has(id); }
   visibleChildren(id) { return this.isCollapsed(id) ? [] : this.#organization.childrenOf(id); }
@@ -35,12 +30,15 @@ export class Workspace {
     this.#selectedId = id;
     return true;
   }
+  /** Reveal the selected branch in the same forest. Only its ancestor path
+   * and the target itself open; unrelated disclosure state is untouched. */
   focus(id) {
     if (!this.select(id)) return false;
-    this.#overview=false;
-    this.#focusId = id;
-    this.#collapsed.delete(id);
-    return true;
+    let projectionChanged=false;
+    for(const node of this.#organization.pathTo(id)){
+      if(this.#collapsed.delete(node.id))projectionChanged=true;
+    }
+    return {projectionChanged};
   }
   toggle(id) {
     if (!this.#organization.childrenOf(id).length) return false;
@@ -52,15 +50,6 @@ export class Workspace {
   collapseDeepBranches() {
     this.#collapsed.clear();
     for (const node of this.#organization.values()) if (this.#organization.depthOf(node.id)>=2&&this.#organization.childrenOf(node.id).length) this.#collapsed.add(node.id);
-    this.#collapsed.delete(this.#focusId);
-  }
-  /** Reveal a search result by focusing its immediate container if needed. */
-  reveal(id) {
-    const node = this.#organization.get(id);
-    if (!node) return false;
-    this.focus(node.parentId!==null&&!this.#organization.childrenOf(id).length ? node.parentId : id);
-    this.select(id);
-    return true;
   }
   search(query, limit = 30) {
     const key = query.trim().toLowerCase();

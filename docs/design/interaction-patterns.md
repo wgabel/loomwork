@@ -1,6 +1,6 @@
 # Interaction patterns
 
-Selection opens the contextual inspector without navigating away. Selection, focus scope, and collapsed state are distinct. Double-click/focus enters a subtree; breadcrumbs return to ancestors. Search can reveal an entity; offer explicit return to overview. Keep selection stable across projections. Keyboard and touch must reach the same actions.
+Selection changes the active entity and animates the radial detail camera without changing disclosure. Double-click, explicit Focus, ancestor breadcrumbs and search use one contextual focus operation: reveal the ancestor path and direct children without replacing the forest. The radial camera frames the selected node with its parent and immediate children; expanded branches need only camera motion. The folder view uses native row disclosure and scroll-to-selection rather than camera motion. The Structure breadcrumb returns to the overview. Keep selection stable across projections. Keyboard and touch can invoke explicit Focus.
 
 Inspector: name and useful parent/context first; separate properties, actions and children. Stable ID/type read-only; advanced ID can be copied. Use a single shared component and discovery from application contracts. Edits are saved explicitly; preserve dirty drafts through layout changes and warn/offer discard on selection change. Async save disables duplicate submission only; display success/failure/conflict recovery. Do not silently overwrite another revision.
 

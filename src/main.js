@@ -19,7 +19,7 @@ import {ViewportRuntime} from './canvas/viewport-runtime.js';
 import {bindViewportControls} from './presentation/viewport-controls.js';
 import {FolderTable} from './presentation/folder-table.js';
 import {folderCamera} from './presentation/folder-geometry.js';
-import {organizationFocusCamera} from './canvas/organization-focus.js';
+import {organizationFocusCamera,organizationContextCamera} from './canvas/organization-focus.js';
 import {BranchDrag,placementFor} from './canvas/manual-layout.js';
 import {loadLayout,saveLayout} from './infrastructure/layout-storage.js';
 
@@ -57,7 +57,7 @@ const folder=new FolderTable(byId('folder-table'),{
   select,toggle,openEditor:()=>contextAction('more',session.workspace.selectedId),
   densityChanged:()=>{if(session.workspace&&view()==='folder')rebuild({refit:false});}
 });
-let radialPose=null;
+let radialPose=null,contextFocus=false;
 const pose=()=>({center:camera.screenToWorld(width/2,height/2),scale:camera.scale});
 function restoreRadialPose(target){
   if(radialPose){target.scale=radialPose.scale;target.center(radialPose.center.x,radialPose.center.y,width,height);}
@@ -124,12 +124,17 @@ const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>sessi
   if(folder.visible&&folder.scene)showFolder();else invalidate();
 },onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:session.revision,writable:isWritable()})});
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition.active){transition.cancel();viewport.cancelFrame();}canvas.dataset.transition='idle';}
-function beginManipulation(){cameraMotion.cancel();transition.releaseCamera();}
-function zoomToSelection(id){
+function beginManipulation(){contextFocus=false;cameraMotion.cancel();transition.releaseCamera();}
+function contextCamera(scene,id){
+  const node=scene?.byId.get(id);
+  return node?organizationContextCamera(scene,node,session.workspace.organization,width,height,camera):null;
+}
+function zoomToSelection(id,context=false){
+  contextFocus=context;
   if(view()==='folder'){showFolder({reveal:true});return;}
   const targetScene=transition.target??viewport.scene,node=targetScene?.byId.get(id);if(!node)return;
   transition.releaseCamera();
-  const target=organizationFocusCamera(targetScene,node,width,height,camera);
+  const target=context?contextCamera(targetScene,id):organizationFocusCamera(targetScene,node,width,height,camera);
   viewport.focus(target,performance.now(),reducedMotion.matches);invalidate();
 }
 function drawNow(now=performance.now()){
@@ -155,10 +160,11 @@ function fitCamera(target,forView) {
 function animateProjection(reason,anchorId=null){
   if(!viewport.scene)return;
   cancelTransition();
+  if(reason!=='focus'&&reason!=='view')contextFocus=false;
   // Native table expansion is immediate: scroll and row focus are preserved.
   if(folder.visible&&view()==='folder'&&reason!=='view'){
     if(reason==='overview')radialPose=null;
-    viewport.setScene(makeScene());updatePanels();showFolder();return;
+    viewport.setScene(makeScene());updatePanels();showFolder({reveal:reason==='focus'});return;
   }
   if(reason==='view'&&view()==='folder'&&(viewport.scene.table??0)===0)radialPose=pose();
   if(folder.visible){
@@ -166,8 +172,13 @@ function animateProjection(reason,anchorId=null){
     setFolderMode(false);hideFolder();
   }
   setFolderMode(view()==='folder');
-  const to=makeScene(),target=fitCamera(to,view());
-  if(reason==='view'&&view()==='radial')restoreRadialPose(target);
+  const to=makeScene();
+  let target=reason==='focus'&&view()==='radial'?contextCamera(to,anchorId):null;
+  if(!target)target=fitCamera(to,view());
+  if(reason==='view'&&view()==='radial'){
+    if(radialPose)restoreRadialPose(target);
+    else if(contextFocus)target=contextCamera(to,session.workspace.selectedId)??target;
+  }
   transition.start(to,target,{duration:reducedMotion.matches?0:450,onComplete:metrics=>{
     updatePanels();canvas.dataset.transition='idle';
     if(view()==='folder')showFolder();
@@ -184,7 +195,7 @@ const inspector=new Inspector(byId('details'),{
   execute:executeCommand,focus,toggle,
   collapsed:id=>session.workspace.isCollapsed(id),
   name:id=>session.workspace.organization.get(id).name,
-  select:id=>viewport.scene.byId.has(id)?select(id):reveal(id),
+  select:id=>viewport.scene.byId.has(id)?select(id):focus(id),
   refresh:()=>{updatePanels();refreshShared();},layout:layoutAction
 });
 function canChangeLayer(){
@@ -196,7 +207,7 @@ function canChangeLayer(){
   return true;
 }
 function layoutEnabled(id){
-  return Boolean(session.workspace&&view()==='radial'&&!transition.active&&viewport.scene?.byId.has(id)&&(session.workspace.isOverview||id!==session.workspace.focusId));
+  return Boolean(session.workspace&&view()==='radial'&&!transition.active&&viewport.scene?.byId.has(id));
 }
 function persistLayout(){
   const ok=saveLayout(localStorage,session.activeDataset,session.workspace.layout);
@@ -237,8 +248,7 @@ function beginLayoutDrag(candidate){
 function canChangeSelection(id){return !session.workspace||id===session.workspace.selectedId||inspector.canLeave();}
 function navigateOrganization(id){
   if(!session.workspace)return false;
-  if(id===null){if(!canChangeSelection(session.workspace.organization.rootId))return false;if(view()==='folder')radialPose=null;session.workspace.overview();contextSelected=false;contextToolbar.hide();panels.revealSelection();animateProjection('overview');return true;}
-  if(!session.workspace.organization.childrenOf(id).length)return reveal(id);
+  if(id===null){if(!canChangeSelection(session.workspace.organization.rootId))return false;if(view()==='folder')radialPose=null;contextFocus=false;session.workspace.overview();contextSelected=false;contextToolbar.hide();panels.revealSelection();animateProjection('overview');return true;}
   return focus(id);
 }
 function isWritable(){return session.writable;}
@@ -252,7 +262,7 @@ function executeCommand(command,expectedRevision){
   });
 }
 function invalidate(){if(!transition.active&&!folder.visible)viewport.invalidate();}
-function fit(){if(!session.workspace||view()==='folder')return;cancelTransition();viewport.setScene(makeScene());viewport.fit(viewport.scene.bounds);invalidate();}
+function fit(){if(!session.workspace||view()==='folder')return;contextFocus=false;cancelTransition();viewport.setScene(makeScene());viewport.fit(viewport.scene.bounds);invalidate();}
 function rebuild({refit=true}={}) {
   cancelTransition();viewport.setScene(makeScene());
   if(view()==='folder'){updatePanels();showFolder({reveal:refit});return;}
@@ -261,15 +271,21 @@ function rebuild({refit=true}={}) {
   updatePanels();invalidate();
 }
 function select(id) { if(!canChangeSelection(id))return false;if(session.workspace?.select(id)){contextSelected=true;panels.revealSelection();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
-function focus(id) { if(!canChangeSelection(id))return false;if(session.workspace?.focus(id)){contextSelected=true;if(view()==='folder')radialPose=null;panels.revealSelection();rebuild();return true;}return false; }
-function reveal(id) { if(!canChangeSelection(id))return false;if(session.workspace?.reveal(id)) {contextSelected=true;if(view()==='folder')radialPose=null;panels.revealSelection();rebuild(); const n=viewport.scene.byId.get(id);if(view()==='radial'&&n&&id!==session.workspace.focusId){camera.center(n.x,n.y,width,height);invalidate();}return true;}return false; }
+function focus(id) {
+  if(!canChangeSelection(id))return false;
+  const result=session.workspace?.focus(id);if(!result)return false;
+  contextSelected=true;contextFocus=true;if(view()==='folder')radialPose=null;panels.revealSelection();
+  if(result.projectionChanged)animateProjection('focus',id);
+  else {updatePanels(transition.target??viewport.scene);zoomToSelection(id,true);invalidate();}
+  return true;
+}
 function toggle(id) { if(session.workspace.toggle(id))animateProjection('branch',id); }
 function updatePanels(targetScene=viewport.scene) {
   const org=session.workspace.organization;
   const node=org.get(session.workspace.selectedId);
-  byId('scope').textContent=session.workspace.isOverview&&org.rootIds.length>1?'Workspace overview':org.get(session.workspace.focusId).name;
-  byId('relationship-legend').hidden=view()==='folder'||!session.workspace.isOverview||!org.relationships.length;
-  const companies=org.rootIds.map(id=>button(org.get(id).name,()=>{if(viewport.scene.byId.has(id))select(id);else reveal(id);},'nav-item'));
+  byId('scope').textContent=org.rootIds.length>1?'Workspace overview':org.get(org.rootId).name;
+  byId('relationship-legend').hidden=view()==='folder'||!org.relationships.length;
+  const companies=org.rootIds.map(id=>button(org.get(id).name,()=>{if(viewport.scene.byId.has(id))select(id);else focus(id);},'nav-item'));
   byId('companies').replaceChildren(...companies);
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
   const model=describeEntity(org,node.id),writable=isWritable();
@@ -282,7 +298,7 @@ function updateSearch() {
   if(!session.workspace)return;
   const matches=session.workspace.search(byId('search').value);
   const items=matches.map(node=>{
-    const b=button(node.name,()=>{if(reveal(node.id)){byId('search').value='';updateSearch();}},'result');
+    const b=button(node.name,()=>{if(focus(node.id)){byId('search').value='';updateSearch();}},'result');
     const small=document.createElement('small');small.textContent=session.workspace.organization.pathTo(node.id).slice(0,-1).map(n=>n.name).join(' / ')||'Root';b.append(small);return b;
   });
   if(!items.length&&byId('search').value.trim()){const message=document.createElement('p');message.className='muted';message.textContent='No matches';items.push(message);}
@@ -290,7 +306,7 @@ function updateSearch() {
 }
 function loadDemo(){
   renderer.resetLabels();
-  folder.reset();radialPose=null;
+  folder.reset();radialPose=null;contextFocus=false;
   cancelLayoutDrag();
   const mode=byId('dataset').value;
   contextSelected=false;contextToolbar.hide();panels.close('inspector');inspector.reset();
@@ -319,7 +335,7 @@ function hit(point,options={}){
 dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>byId('atlas-stage').dataset.layer==='companies'&&view()==='radial'&&!folder.visible,
   dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,
-  pick:(p,options)=>{const n=hit(p,options);if(n)select(n.id);},focus:p=>{const n=hit(p);if(n)focus(n.id);}});
+  pick:(p,options)=>{const n=hit(p,options);return n&&select(n.id)?n.id:null;},focus});
 byId('reset-layout').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for every node in this workspace?'))layoutAction('reset-all');});
 byId('dataset').addEventListener('change',()=>{
   if(!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=session.activeDataset;return;}
@@ -341,14 +357,14 @@ bindViewportControls(byId('organization-canvas-controls'),{fit,zoom:factor=>{
 const resize=()=>{
   const rect={width:canvas.clientWidth,height:canvas.clientHeight};
   const first=width===1&&height===1;
-  const changed=rect.width!==width||rect.height!==height,retarget=changed&&cameraMotion.active;
+  const changed=rect.width!==width||rect.height!==height,retarget=changed&&(cameraMotion.active||(contextFocus&&transition.active&&view()==='radial'));
   if(changed){cancelLayoutDrag();transition.releaseCamera();}
   viewport.resize(rect.width,rect.height,{preserve:view()==='radial'});
   width=viewport.width;height=viewport.height;
   renderer.resize(width,height,window.devicePixelRatio);
   if(viewport.scene){
     if(folder.visible){showFolder();return;}
-    if(first)fit();else if(retarget)zoomToSelection(session.workspace.selectedId);
+    if(first)fit();else if(retarget)zoomToSelection(session.workspace.selectedId,contextFocus);
     invalidate();
   }
 };

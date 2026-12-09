@@ -35,5 +35,5 @@ test('shared commands are immutable and enforce acyclic containment',()=>{
   assert.throws(()=>applyCommand(moved,{type:'move',id:'d-1',parentId:'person-x'}),/cycle/i);
   assert.throws(()=>applyCommand(moved,{type:'add',id:'person-x',name:'Duplicate',parentId:'d-0-t-0'}));
   const workspace=new Workspace(original);workspace.focus('d-0-t-0');workspace.replaceOrganization(added);
-  assert.equal(workspace.focusId,'d-0-t-0');assert.ok(project(workspace,'folder').byId.has('person-x'));
+  assert.equal(workspace.selectedId,'d-0-t-0');assert.ok(project(workspace,'folder').byId.has('person-x'));
 });

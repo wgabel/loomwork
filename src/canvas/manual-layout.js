@@ -14,7 +14,7 @@ export function applyManualLayout(scene,workspace){
   for(const n of scene.nodes){
     const record=org.get(n.id),parent=scene.byId.get(record.parentId),p=workspace.layout.get(n.id,record.parentId);
     const original=base.get(n.id),parentBase=parent&&base.get(parent.id),pa=parent&&anchor(parent);
-    const canAnchor=parent||record.parentId===null&&workspace.isOverview;
+    const canAnchor=parent||record.parentId===null;
     const automatic=parent?{x:pa.x+original.x-parentBase.x,y:pa.y+original.y-parentBase.y}:original;
     const position=p?.anchor&&canAnchor?(parent?{x:pa.x+p.anchor.x,y:pa.y+p.anchor.y}:p.anchor):automatic;
     n.anchorX=position.x;n.anchorY=position.y;n.x=position.x+(p?.self?.x??0);n.y=position.y+(p?.self?.y??0);

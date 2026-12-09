@@ -33,7 +33,7 @@ test('organization focus centers every node kind without changing hierarchy or c
    assert.ok(target.scale>c.scale);const p=target.worldToScreen(n.x,n.y);
    assert.ok(Math.abs(p.x-370)<1e-8&&Math.abs(p.y-300)<1e-8);
  }
- assert.equal(w.selectedId,'company');assert.equal(w.isOverview,true);assert.equal(w.isCollapsed('d-0-t-0'),false);
+ assert.equal(w.selectedId,'company');assert.deepEqual(w.visibleRoots,w.organization.rootIds);assert.equal(w.isCollapsed('d-0-t-0'),false);
  const table=project(w,'folder'),n=table.byId.get('d-0-t-0'),row=table.nodes.indexOf(n);
  const scroll=scrollForRow(row,0,72,36,table.nodes.length),target=folderCamera(36,scroll);
  assert.equal(target.x,0);assert.equal(target.scale,1);
