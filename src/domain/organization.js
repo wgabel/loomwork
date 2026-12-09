@@ -74,6 +74,8 @@ export class Organization {
   depthOf(id){return this.#depths.get(id);}
   get size(){return this.#nodes.size;}
   get(id){return this.#nodes.get(id);}
+  /** Number of descendants, excluding the entity itself; constant-time indexed query. */
+  descendantCount(id){const interval=this.#intervals.get(id);return interval?interval.end-interval.start-1:0;}
   childrenOf(id){return this.#children.get(id)??[];}
   *values(){yield* this.#nodes.values();}
   pathTo(id){
