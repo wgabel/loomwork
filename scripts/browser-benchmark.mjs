@@ -355,6 +355,7 @@ try{
  await page.locator('#details input[name="external-name"]').fill('External browser vendor');
  await page.getByRole('button',{name:'Add root node',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='External browser vendor');
+ await page.getByLabel('Find link target',{exact:true}).fill('');
  await page.locator('#details select[name="collaboration-target"]').selectOption('d-0-t-0');
  await page.getByRole('button',{name:'Link to node',exact:true}).click();
  await page.getByRole('button',{name:'Remove link',exact:true}).waitFor();
@@ -659,6 +660,47 @@ try{
  await mobile.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before*1.5,beforeZoom);
  assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
  await cdp.detach();await mobile.close();
+ // Large editable fixture: real domain commands over intercepted HTTP,
+ // separate from the real SQLite save scenario above.
+ const largeLinkPage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+ largeLinkPage.on('pageerror',e=>errors.push(e.message));
+ try{
+  const {initialWorkspace,executeWorkspace}=await import('../src/application/workspace-state.js');
+  const {applyCommand}=await import('../src/application/commands.js');
+  let largeOrg=createDemo(16,16,40);
+  largeOrg=applyCommand(largeOrg,{type:'add',id:'large-vendor',name:'Large search vendor',parentId:null});
+  largeOrg=applyCommand(largeOrg,{type:'add',id:'far-target',name:'ZZZ searchable collaboration target',parentId:largeOrg.rootId});
+  let fixture=initialWorkspace(largeOrg);
+  await largeLinkPage.route(url+'/api/organization',route=>route.fulfill({json:fixture}));
+  await largeLinkPage.route(url+'/api/organization/commands',route=>{
+   const {command,revision}=route.request().postDataJSON();
+   fixture=executeWorkspace(fixture,command,revision);
+   return route.fulfill({json:fixture});
+  });
+  await largeLinkPage.goto(url);
+  await largeLinkPage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')&&document.querySelector('#counts').textContent.includes('10,515 total nodes'));
+  await largeLinkPage.fill('#search','Large search vendor');
+  await largeLinkPage.locator('#results button').first().click();
+  await largeLinkPage.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Large search vendor');
+  await largeLinkPage.click('#toggle-inspector');
+  const target=largeLinkPage.locator('#details select[name="collaboration-target"]');
+  const search=largeLinkPage.getByLabel('Find link target',{exact:true});
+  assert.equal(await target.locator('option').count(),30,'large editable link selector must render only 30 choices');
+  assert.equal(await target.isEnabled(),true);
+  await search.fill('ZZZ searchable');
+  assert.equal(await target.locator('option').count(),2);
+  await target.focus();await target.press('End');
+  assert.equal(await target.inputValue(),'far-target');
+  await search.fill('no matching node');
+  assert.equal(await target.locator('option').count(),1);
+  assert.equal(await target.inputValue(),'far-target');
+  if(screenshotDir)await largeLinkPage.screenshot({path:join(screenshotDir,'desktop-bounded-link-search.png')});
+  await largeLinkPage.getByRole('button',{name:'Link to node',exact:true}).click();
+  await largeLinkPage.getByRole('button',{name:'Remove link',exact:true}).waitFor();
+  assert.ok(fixture.relationships.some(l=>l.externalId==='large-vendor'&&l.internalId==='far-target'));
+  await search.fill('ZZZ searchable');
+  assert.equal(await target.locator('option[value="far-target"]').count(),0);
+ }finally{await largeLinkPage.close();}
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{

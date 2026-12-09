@@ -41,3 +41,37 @@ test('both projections contain the same forest and separate collaboration edges'
  w.focus('ext-studio');assert.equal(project(w,'radial').nodes.length,6);
  w.overview();assert.equal(project(w,'radial').nodes.length,w.organization.size);
 });
+
+test('collaboration discovery bounds large choices and preserves selected eligible target',()=>{
+ const records=[{id:'primary',name:'Primary',parentId:null},{id:'external',name:'External',parentId:null},{id:'wrong',name:'Wrong',parentId:'external'}];
+ for(let i=0;i<10000;i++)records.push({id:'node-'+i,name:'Node '+i,parentId:'primary'});
+ const org=new Organization(records,[{id:'already',externalId:'external',internalId:'node-0'}]);
+ const pathTo=org.pathTo.bind(org);let paths=0;
+ org.pathTo=id=>{paths++;return pathTo(id);};
+ const model=describeEntity(org,'external');
+ assert.equal(model.linkCandidates.length,30,'initial link choices must be bounded');
+ assert.equal(paths,30,'only returned link choices need hierarchy labels');
+ assert.equal(model.linkCandidates[0].id,'primary');
+ assert.equal(typeof model.findLinkTargets,'function');
+ assert.deepEqual(model.findLinkTargets(' NODE 9999 ').map(n=>n.id),['node-9999']);
+ assert.deepEqual(model.findLinkTargets('no match','node-9999').map(n=>n.id),['node-9999']);
+ assert.deepEqual(model.findLinkTargets('Node 0','node-0'),[]);
+ assert.deepEqual(model.findLinkTargets('Wrong','wrong'),[]);
+ const linked=applyCommand(org,{type:'link',id:'new-link',externalId:'external',internalId:'node-9999'});
+ assert.deepEqual(describeEntity(linked,'external').findLinkTargets('Node 9999'),[]);
+ assert.throws(()=>applyCommand(linked,{type:'link',id:'duplicate',externalId:'external',internalId:'node-9999'}),/Invalid or duplicate collaboration link/);
+});
+
+test('collaboration eligibility matches accepted commands and exhausted choices',()=>{
+ const org=new Organization([{id:'p',name:'Primary',parentId:null},{id:'a',name:'A',parentId:'p'},{id:'e',name:'External',parentId:null},{id:'x',name:'Child',parentId:'e'}],[{id:'link-p',externalId:'e',internalId:'p'}]);
+ assert.equal(typeof org.canLinkTo,'function','shared domain link rule must exist');
+ for(const source of ['p','a','e','x','missing'])for(const target of ['p','a','e','x','missing']){
+  let valid=true;try{applyCommand(org,{type:'link',id:'new',externalId:source,internalId:target});}catch{valid=false;}
+  assert.equal(org.canLinkTo(source,target),valid,source+' -> '+target);
+ }
+ assert.deepEqual(describeEntity(org,'e').linkCandidates.map(n=>n.id),['a']);
+ const linked=applyCommand(org,{type:'link',id:'link-a',externalId:'e',internalId:'a'});
+ assert.deepEqual(describeEntity(linked,'e').linkCandidates,[]);
+ assert.deepEqual(describeEntity(linked,'e').findLinkTargets('', 'a'),[]);
+ assert.deepEqual(describeEntity(linked,'p').findLinkTargets(),[]);
+});
