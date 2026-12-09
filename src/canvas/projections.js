@@ -7,14 +7,15 @@ import {projectRelationships} from './relationships.js';
 export function folderProjection(workspace,{rowHeight=36}={}) {
   const org=workspace.organization,nodes=[],edges=[],byId=new Map();
   const colors=organizationColors(org);
-  function visit(id,depth,parentId) {
-    const node=org.get(id);
-    const item={id,kind:node.kind,name:node.name,depth,x:24+depth*28,y:24+nodes.length*rowHeight,radius:8,color:colors.get(id),...(node.kind==='company'?{organizationType:node.organizationType}:{}),childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
+  const stack=workspace.visibleRoots.map(id=>({id,depth:0,parentId:null})).reverse();
+  while(stack.length){
+    const {id,depth,parentId}=stack.pop(),node=org.get(id);
+    const item={id,kind:node.kind,name:node.name,depth,root:node.parentId===null,secondaryRoot:node.parentId===null&&id!==org.rootId,x:24+Math.min(depth,12)*28,y:24+nodes.length*rowHeight,radius:8,color:colors.get(id),...(node.organizationType?{organizationType:node.organizationType}:{}),childCount:org.childrenOf(id).length,collapsed:workspace.isCollapsed(id)};
     nodes.push(item);byId.set(id,item);
-    if(parentId!==null) edges.push(edge(byId.get(parentId),item));
-    for(const child of workspace.visibleChildren(id)) visit(child,depth+1,id);
+    if(parentId!==null)edges.push(edge(byId.get(parentId),item));
+    const children=workspace.visibleChildren(id);
+    for(let i=children.length-1;i>=0;i--)stack.push({id:children[i],depth:depth+1,parentId:id});
   }
-  for(const root of workspace.visibleRoots)visit(root,0,null);
   return {nodes,edges,byId,relationships:projectRelationships(org,byId),bounds:{minX:0,minY:0,maxX:570,maxY:nodes.length*rowHeight+12},table:1};
 }
 function edge(from,to) {return {from,to,minX:Math.min(from.x,to.x),minY:Math.min(from.y,to.y),maxX:Math.max(from.x,to.x),maxY:Math.max(from.y,to.y)};}
