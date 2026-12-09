@@ -17,6 +17,8 @@ const base=[
   {id:'front',name:'Frontend',x:-145,y:125,parent:'eng',color:colors[0]},
   {id:'back',name:'Backend',x:145,y:125,parent:'eng',color:colors[0]},
   {id:'infra',name:'Infrastructure',x:0,y:181,parent:'eng',color:colors[0]},
+  {id:'api',name:'API',x:195,y:220,parent:'back',color:colors[0]},
+  {id:'storage',name:'Storage',x:95,y:230,parent:'back',color:colors[0]},
   {id:'design',name:'Design',x:-230,y:-22,parent:'root',color:colors[1]},
   {id:'product',name:'Product',x:230,y:-22,parent:'root',color:colors[2]}
 ];
@@ -44,7 +46,7 @@ function fit(){
 }
 function accommodatedPose(n,target,focus=false,rings=false,center=false){
   const l=layout(focus?1:0),point=target.worldToScreen(n.x,n.y);
-  const desired=focus?Math.max(target.scale,3.2):target.scale,extra=rings?18:0;
+  const desired=focus?Math.max(target.scale,3.2):target.scale,extra=rings&&children(n.id).length?18:0;
   let p=fitSubject(point,l,visualRadius(desired)+extra,focus);
   const scale=Math.min(desired,Math.max(.25,(p.radius-extra)/16));
   const destination=center?{x:l.viewportWidth/2,y:l.viewportHeight/2}:point;
@@ -142,8 +144,9 @@ function rebuild(){
     const dot=element('span',undefined,'lab-dot'),label=element('span',n.name,'lab-label'),meta=element('span',undefined,'lab-meta');
     const ring=document.createElementNS(svgNS,'svg');ring.setAttribute('class','lab-ring');ring.setAttribute('aria-hidden','true');
     const track=circle(40,'#40516a'),portion=circle(40,'#64d8b0');portion.setAttribute('transform','rotate(-90)');
-    ring.append(track,portion);control.append(dot,ring,label,meta);nodes.append(control);
-    rendered.set(n.id,{control,label,meta,ring,track,portion});
+    const orbit=document.createElementNS(svgNS,'g');
+    ring.append(track,portion,orbit);control.append(dot,ring,label,meta);nodes.append(control);
+    rendered.set(n.id,{control,label,meta,ring,track,portion,orbit});
     if(n.parent){const line=document.createElementNS(svgNS,'line');edges.append(line);lines.set(n.id,line);}
   }
   invalidate();
@@ -190,7 +193,7 @@ function content(n,level){
   const actionList=element('div',undefined,'lab-action-list');
   actionList.append(button('Rename',()=>editAction('rename')),button('+ Add child',()=>editAction('add')),button('Color',()=>editAction('color')));
   detail.replaceChildren(title,element('p',parent?'Parent: '+parent.name:'Root node','muted'),stats,actionList);
-  if(withRings&&total)detail.append(element('p','Ring: direct children / all descendants · '+count+' / '+total,'muted'));
+  if(withRings&&total)detail.append(element('p','Outer ring: direct children / all descendants · '+count+' / '+total+'. Inner dots: '+Math.min(12,count)+(count>12?' of '+count:'')+' direct children','muted'));
   if((focused||level>=4)&&count){
     const list=element('div',undefined,'lab-related');
     list.append(element('p','Explore children','muted'));
@@ -203,8 +206,8 @@ function content(n,level){
 function draw(now){
   frame=0;motion.advance(now);
   for(const m of [reveal,focusMotion,ringMotion,editMotion])m.advance(now);
-  if(!focused&&!focusMotion.active&&focusMotion.value===0)savedCamera=null;
-  if(pendingSelection!==undefined&&reveal.value===0&&!reveal.active&&!focusMotion.active){
+  if(!focused&&!focusMotion.active&&focusMotion.value===0&&!motion.active)savedCamera=null;
+  if(pendingSelection!==undefined&&reveal.value===0&&!reveal.active&&!focusMotion.active&&!ringMotion.active){
     const next=pendingSelection;beginSelection(next);
   }
   const {width,height}=dimensions(),l=layout(),geometry=new Map();
@@ -215,8 +218,9 @@ function draw(now){
     const wx=parent?parent.x+(n.x-parent.x)*ep:n.x,wy=parent?parent.y+(n.y-parent.y)*ep:n.y;
     const p=camera.worldToScreen(wx,wy),r=visualRadius(camera.scale)*Math.max(.15,ep);
     const active=n.id===selected,level=detailLevel(r,active,levels.get(n.id));levels.set(n.id,level);
-    const {control,label,meta,ring,track,portion}=rendered.get(n.id);
-    const rp=active?ringProgress:0,ringSpace=rp*18;
+    const {control,label,meta,ring,track,portion,orbit}=rendered.get(n.id);
+    const direct=children(n.id).length;
+    const rp=active&&direct?ringProgress:0,ringSpace=rp*18;
     control.style.left=p.x+'px';control.style.top=p.y+'px';control.style.setProperty('--diameter',2*r+'px');control.style.setProperty('--identity',n.color);control.style.setProperty('--ring-space',ringSpace+'px');
     control.style.opacity=String(ep*(active?1:1-.72*focus));
     control.inert=focused&&!active;
@@ -226,7 +230,13 @@ function draw(now){
     const rr=r+ringSpace,diameter=2*(rr+4);
     ring.style.width=diameter+'px';ring.style.height=diameter+'px';ring.setAttribute('viewBox',[-rr-4,-rr-4,diameter,diameter].join(' '));
     ring.style.opacity=String(rp);track.setAttribute('r',rr);portion.setAttribute('r',rr);
-    if(rp>0){const total=descendants(n.id),direct=children(n.id).length,perimeter=2*Math.PI*rr;portion.setAttribute('stroke-dasharray',(total?perimeter*direct/total:0)+' '+perimeter);}
+    if(rp>0){
+      const total=descendants(n.id),perimeter=2*Math.PI*rr;portion.setAttribute('stroke-dasharray',(total?perimeter*direct/total:0)+' '+perimeter);
+      const count=Math.min(12,direct);
+      while(orbit.children.length>count)orbit.lastChild.remove();
+      while(orbit.children.length<count){const dot=circle(2.5,'none');dot.setAttribute('fill','#a9c1ff');orbit.append(dot);}
+      [...orbit.children].forEach((dot,i)=>{const a=i*2*Math.PI/count-Math.PI/2,rad=r+ringSpace*.45;dot.setAttribute('cx',Math.cos(a)*rad);dot.setAttribute('cy',Math.sin(a)*rad);});
+    }
     const extent=r+ringSpace;
     const anchor={x:p.x,y:p.y,halfWidth:Math.max(90,extent+5),halfHeight:extent+46};
     geometry.set(n.id,{p,anchor,level});
