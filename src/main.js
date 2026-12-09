@@ -2,7 +2,7 @@ import {createDemo,createPartnerDemo} from './infrastructure/demo.js';
 import {Workspace} from './application/workspace.js';
 import {project,ease} from './canvas/projections.js';
 import {SceneMorph} from './canvas/morph.js';
-import {Organization} from './domain/organization.js';
+import {WorkspaceSync} from './application/workspace-state.js';
 import {OrganizationClient} from './application/organization-client.js';
 import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
 import {SpatialIndex} from './canvas/spatial.js';
@@ -28,7 +28,8 @@ import {loadLayout,saveLayout} from './infrastructure/layout-storage.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
-let workspace,scene,index,width=1,height=1,transition=0,revision=null,loading=0;
+let workspace,scene,index,width=1,height=1,transition=0;
+const sync=new WorkspaceSync();
 let transitionTarget=null,manualCamera=false;
 let dragBinding=null,activeDrag=null,contextSelected=false;
 function cancelLayoutDrag(){dragBinding?.cancelDrag();}
@@ -120,9 +121,9 @@ for(const id of ['inspector-panel','navigation-panel'])overlayObserver.observe(b
 companySurface.addEventListener('transitionend',event=>{if(event.target===companySurface)invalidate();});
 const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{
   contextToolbar.mount(companySurface);
-  if(workspace){const model=describeEntity(workspace.organization,workspace.selectedId);contextToolbar.setEntity(model,revision!==null&&byId('dataset').value==='shared');}
+  if(workspace){const model=describeEntity(workspace.organization,workspace.selectedId);contextToolbar.setEntity(model,isWritable());}
   if(folder.visible&&folder.scene)showFolder();else invalidate();
-},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
+},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:sync.revision,writable:isWritable()})});
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
 function beginManipulation(){cameraMotion.cancel();if(transition)manualCamera=true;}
 function zoomToSelection(id){
@@ -260,13 +261,14 @@ function navigateOrganization(id){
   if(!workspace.organization.childrenOf(id).length)return reveal(id);
   return focus(id);
 }
+function isWritable(){return sync.revision!==null&&byId('dataset').value==='shared';}
+function isCurrentShared(token){return sync.isCurrent(token)&&byId('dataset').value==='shared';}
+function replaceOrganization(organization){workspace.replaceOrganization(organization);}
 async function executeCommand(command,expectedRevision){
-  if(byId('dataset').value!=='shared'||revision===null)throw new Error('Choose Local workspace to edit');
-  const token=loading,selected=workspace.selectedId;
+  if(!isWritable())throw new Error('Choose Local workspace to edit');
+  const token=sync.generation,selected=workspace.selectedId;
   const snapshot=await client.execute(command,expectedRevision);
-  if(token!==loading||byId('dataset').value!=='shared')return;
-  if(snapshot.revision<revision)return;
-  workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{}));revision=snapshot.revision;
+  if(!isCurrentShared(token)||!sync.accept(token,snapshot,replaceOrganization,{allowEqual:true}))return;
   if(command.type==='add'&&workspace.selectedId===selected&&selected===command.parentId){
     if(workspace.isCollapsed(selected))workspace.toggle(selected);
     workspace.select(command.id);
@@ -296,10 +298,10 @@ function updatePanels(targetScene=scene) {
   const companies=org.rootIds.map(id=>button(org.get(id).name,()=>{if(scene.byId.has(id))select(id);else reveal(id);},'nav-item'));
   byId('companies').replaceChildren(...companies);
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
-  const model=describeEntity(org,node.id),writable=revision!==null&&byId('dataset').value==='shared';
+  const model=describeEntity(org,node.id),writable=isWritable();
   if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.setEntity(model,writable);
   if(folder.visible&&view()==='folder'&&!transitionTarget)showFolder();
-  inspector.render(model,{writable,revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(workspace.layout.get(node.id,node.parentId)),radial:view()==='radial'}});
+  inspector.render(model,{writable,revision:sync.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(workspace.layout.get(node.id,node.parentId)),radial:view()==='radial'}});
   atlas.update();
 }
 function updateSearch() {
@@ -316,17 +318,16 @@ async function loadDemo() {
   renderer.resetLabels();
   folder.reset();radialPose=null;
   cancelLayoutDrag();
-  const token=++loading,mode=byId('dataset').value;
-  contextSelected=false;contextToolbar.hide();panels.close('inspector');inspector.reset();revision=null;
+  const token=sync.beginDataset(),mode=byId('dataset').value;
+  contextSelected=false;contextToolbar.hide();panels.close('inspector');inspector.reset();
   let org;
   if(mode==='shared'){
     try {
       const snapshot=await client.snapshot();
-      if(token!==loading)return;
-      org=new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{});revision=snapshot.revision;
+      if(!sync.accept(token,snapshot,organization=>{org=organization;}))return;
       byId('connection').textContent=connectionLabel;
     } catch(error) {
-      if(token!==loading)return;
+      if(!sync.isCurrent(token))return;
       console.error('Workspace initialization failed:',error);
       byId('dataset').value='small';
       byId('connection').textContent='Workspace unavailable: '+error.message+'; showing read-only demo.';
@@ -336,22 +337,22 @@ async function loadDemo() {
     org=mode==='large'?createDemo(16,16,40):mode==='partners'?createPartnerDemo():createDemo();
     byId('connection').textContent='Read-only synthetic demo';
   }
-  if(token!==loading)return;
+  if(!sync.isCurrent(token))return;
   activeDataset=byId('dataset').value;
   workspace=new Workspace(org,loadLayout(localStorage,activeDataset));atlas.reset();
   byId('search').value='';updateSearch();rebuild();
 }
+function canRefreshShared(){return isWritable()&&!transition&&!activeDrag&&!cameraMotion.active&&!inspector.busy&&!atlas.busy;}
 async function refreshShared(){
-  if(byId('dataset').value!=='shared'||revision===null||transition||activeDrag||cameraMotion.active||inspector.busy||atlas.busy)return;
-  const token=loading;
+  if(!canRefreshShared())return;
+  const token=sync.generation;
   try {
     const snapshot=await client.snapshot();
-    if(token!==loading||byId('dataset').value!=='shared'||snapshot.revision<=revision||transition||activeDrag||cameraMotion.active||inspector.busy||atlas.busy)return;
-    workspace.replaceOrganization(new Organization(snapshot.records,snapshot.relationships??[],snapshot.work??{}));revision=snapshot.revision;
+    if(!isCurrentShared(token)||!canRefreshShared()||!sync.accept(token,snapshot,replaceOrganization))return;
     updateSearch();rebuild({refit:false});
     byId('connection').textContent=connectionLabel;
   }catch{
-    if(token!==loading||byId('dataset').value!=='shared')return;
+    if(!isCurrentShared(token))return;
     byId('connection').textContent='Workspace storage unavailable';
   }
 }
