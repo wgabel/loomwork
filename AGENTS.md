@@ -3,10 +3,10 @@
 Read [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) first for the complete product direction, user requirements, approved interactions, implementation history and unresolved work. Then read docs/architecture.md and docs/roadmap.md before changing features. The context handoff records a dated baseline; verify current code and CI rather than assuming its implementation status is still current.
 
 - Keep domain rules independent of browser, UI, transport and persistence. Use explicit types/contracts (JSDoc in the dependency-free first slice) and stable opaque IDs; never encode business rules in rendering.
-- Keep organization containment separate from work assignment and cross-team membership. A canvas projection is not a database.
+- Keep generic node containment separate from work assignment and other relationships. A canvas projection is not a database.
 - Modules have one reason to change. Depend on narrow interfaces at boundaries; prefer composition and pure functions. Do not introduce a framework, plugin framework or abstractions without a concrete need.
 - Keep rendering, scene construction, spatial queries, camera and user interaction separate. Never attach a DOM element to every graph node. Never recompute layout while panning or zooming.
-- Reuse shared UI and commands; add new node types through explicit domain rules and scene styling rather than copy/paste UI. Do not use global mutable state.
+- Reuse shared UI and commands; do not introduce predefined semantic node types or fixed hierarchy depths in Structure. Do not use global mutable state.
 - Layout and data generation must be deterministic. Benchmark before changing render technology. Canvas2D is a baseline, not a guarantee of performance.
 - Test invariants, invalid input, camera math, scene generation and interaction regressions. Run npm test and npm run benchmark; report actual results, never assume success. Keep CI green before merge.
 - Keep secrets, actual employee records, access tokens and customer data out of demo fixtures and public deployments.
@@ -16,9 +16,9 @@ Read [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) first for the complete p
 
 - Every operation belongs to the application command/query boundary, never to a renderer, DOM handler or CLI parser. All future actions must be callable without a GUI; expose them through CLI and transport adapters with equivalent validation.
 - All presentation implementations must consume shared domain/application contracts. Keep stable IDs, selection and containment across projections. View changes must morph geometry rather than replace entities or re-fetch data. Respect reduced motion; measure transition performance on 10k+ nodes.
-- Never confuse a person record with an authenticated user identity. The local prototype API is not production-ready or authenticated.
+- Never confuse a named structure node with an authenticated user identity. The local prototype API is not production-ready or authenticated.
 
-- Node inspector actions must be discovered from shared application/domain contracts; reuse one inspector and common controls across node kinds. Never duplicate containment rules in presentation code. All mutations must use the same revisioned API as CLI; keep view-specific state out of the domain.
+- Node inspector actions must be discovered from shared application/domain contracts; reuse one inspector and common controls across all generic nodes. Never duplicate containment rules in presentation code. All mutations must use the same revisioned API as CLI; keep view-specific state out of the domain.
 
 - Expansion, collapse and view changes share the projection transition engine. Preserve stable IDs, animate entering/exiting geometry, respect reduced motion, and avoid rebuilding spatial indexes each frame.
 
@@ -36,3 +36,7 @@ Loomwork serves users including autistic people and people with cognitive disabi
 ## Installed upstream agent skills and session continuity
 
 Read [docs/AGENT_SKILLS.md](docs/AGENT_SKILLS.md) and [docs/SESSION_HANDOFF.md](docs/SESSION_HANDOFF.md) at the start of substantive work. The upstream Find Skills, Superpowers library and Impeccable skill are vendored under .agents/skills (pinned in docs/agent-skill-sources.json), alongside the existing Loomwork-authored design adapters. Invoke or read using-superpowers and the relevant process skill before nontrivial work; use writing-plans, systematic-debugging, test-driven-development, review and verification-before-completion as appropriate. For UI work read Impeccable and the matching reference together with PRODUCT.md, DESIGN.md and the existing Loomwork design skills. Project/user requirements take precedence over generic skill advice. Use Find Skills when a specialized capability is missing; inspect source and ask before adding additional packages. Do not automatically execute installers, downloaded engines or lifecycle hooks in CI. Claude-Mem requires separate host activation and user setup; use repository memory as the cross-host baseline and update SESSION_HANDOFF.md at the end of substantive sessions. Never publish sensitive session or client data. Report unavailable tools, actual test evidence and remaining uncertainty.
+
+## POC schema policy
+
+Structure records have only `id`, `name`, `parentId` and optional `color`. Root, branch, leaf, depth and child count are derived, not semantic types. Every node can contain other nodes and own or receive work. Do not retain obsolete typed schemas, migration adapters or compatibility aliases during this POC unless explicitly requested. Use fresh demo storage instead of destructive migration. Projects and History retain their own meaningful records. Preserve the existing structural root boundary and separate links until the user requests changes to those policies.
