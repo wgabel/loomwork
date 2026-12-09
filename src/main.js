@@ -14,7 +14,6 @@ import {ContextToolbar} from './presentation/context-toolbar.js';
 import {button,readCanvasExclusions} from './presentation/dom.js';
 import {WorkspacePanels} from './presentation/panels.js';
 import {readCanvasTheme} from './presentation/theme.js';
-import {pickScene} from './canvas/picking.js';
 import {AtlasController} from './presentation/atlas-controller.js';
 import {organizationColor} from './presentation/entity-colors.js';
 import {ViewportRuntime,FrameClock} from './canvas/viewport-runtime.js';
@@ -356,7 +355,7 @@ async function refreshShared(){
 setInterval(refreshShared,2500);
 window.addEventListener('focus',refreshShared);
 function hit(point,options={}){
-  return pickScene(viewport.scene,viewport.index,camera,point,{...options,target:transitionTarget,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
+  return viewport.pick(point,{...options,target:transitionTarget,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
 dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>byId('atlas-stage').dataset.layer==='companies'&&view()==='radial'&&!folder.visible,
   dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},

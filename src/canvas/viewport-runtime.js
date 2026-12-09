@@ -1,6 +1,7 @@
 import {Camera,MAX_SCALE} from './camera.js';
 import {CameraMotion,FOCUS_DURATION} from './camera-motion.js';
 import {SpatialIndex} from './spatial.js';
+import {pickScene} from './picking.js';
 
 /** Shared CSS-pixel to backing-store sizing. Avoid resetting an unchanged canvas. */
 export function resizeCanvasBackingStore(canvas,width,height,dpr=1){
@@ -36,6 +37,7 @@ export class ViewportRuntime {
     const nextIndex=scene===null?null:index??new SpatialIndex(scene.nodes);
     this.#scene=scene;this.#index=nextIndex;
   }
+  pick(point,options){return pickScene(this.#scene,this.#index,this.camera,point,options);}
   constructor(camera=new Camera(),{onState=()=>{}}={}){
     this.camera=camera;this.motion=new CameraMotion(camera,onState);this.width=1;this.height=1;
   }
