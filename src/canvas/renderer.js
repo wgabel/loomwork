@@ -1,3 +1,4 @@
+import {pinMarkerBounds,drawPinMarker} from './pin-marker.js';
 import {labelCandidates,labelObstacles} from './labels.js';
 import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 import {LabelMotion} from './label-motion.js';
@@ -86,9 +87,10 @@ export class CanvasRenderer {
           selectedAnchor={left:p.x-r-7,top:p.y-r-7,right:p.x+r+7,bottom:p.y+r+7};
         c.beginPath(); c.strokeStyle=theme.selection; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
       }
-      if(n.pinned&&table<.5&&r>=5){
-        c.strokeStyle=theme.label;c.lineWidth=1.2;c.beginPath();
-        const x=p.x+r+4,y=p.y-r-4;c.moveTo(x-3,y-3);c.lineTo(x+3,y-3);c.lineTo(x,y+1);c.lineTo(x,y+5);c.stroke();
+      const pin=pinMarkerBounds(n,p,r,table);
+      if(pin){
+        drawPinMarker(c,pin,theme.muted);
+        if(n.id===selectedId)include(pin);
       }
       if(n.organizationType&&n.organizationType!=='internal'&&table<.5){
         c.strokeStyle='#e5b763';c.lineWidth=1.5;c.setLineDash([3,3]);
