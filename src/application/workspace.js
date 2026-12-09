@@ -1,4 +1,5 @@
 import {LayoutPreferences} from './layout-preferences.js';
+import {WorkspaceSync} from './workspace-state.js';
 /** Navigation state and commands; no DOM or canvas dependencies. */
 export class Workspace {
   #organization;
@@ -70,5 +71,68 @@ export class Workspace {
       if (matches.length >= limit) break;
     }
     return matches;
+  }
+}
+
+/** Coordinates browser workspace sessions without depending on DOM, timers or
+ * storage implementations. The supplied callbacks apply presentation effects
+ * synchronously after a current response is accepted. */
+export class WorkspaceSession {
+  #sync=new WorkspaceSync();
+  #workspace=null;
+  #mode;
+  #activeDataset;
+  constructor(client,{createDemo,loadLayout,initialMode}){
+    this.client=client;this.createDemo=createDemo;this.loadLayout=loadLayout;
+    this.#mode=this.#activeDataset=initialMode;
+  }
+  get workspace(){return this.#workspace;}
+  get revision(){return this.#sync.revision;}
+  get activeDataset(){return this.#activeDataset;}
+  get writable(){return this.revision!==null&&this.#mode==='shared';}
+  #isCurrentShared(token){return this.#sync.isCurrent(token)&&this.#mode==='shared';}
+  async load(mode,onLoaded){
+    const token=this.#sync.beginDataset();
+    this.#mode=mode;
+    let organization,error=null;
+    if(mode==='shared'){
+      try{
+        const snapshot=await this.client.snapshot();
+        if(!this.#sync.accept(token,snapshot,org=>{organization=org;}))return;
+      }catch(failure){
+        if(!this.#sync.isCurrent(token))return;
+        error=failure;this.#mode=mode='small';organization=this.createDemo(mode);
+      }
+    }else organization=this.createDemo(mode);
+    if(!this.#sync.isCurrent(token))return;
+    this.#activeDataset=mode;
+    this.#workspace=new Workspace(organization,this.loadLayout(mode));
+    onLoaded({mode,error});
+  }
+  async execute(command,revision,onAccepted){
+    if(!this.writable)throw new Error('Choose Local workspace to edit');
+    const token=this.#sync.generation,selected=this.#workspace.selectedId;
+    const snapshot=await this.client.execute(command,revision);
+    if(!this.#isCurrentShared(token)||!this.#sync.accept(token,snapshot,org=>this.#workspace.replaceOrganization(org),{allowEqual:true}))return;
+    const workspace=this.#workspace;
+    if(command.type==='add'&&workspace.selectedId===selected&&selected===command.parentId){
+      if(workspace.isCollapsed(selected))workspace.toggle(selected);
+      workspace.select(command.id);
+    }
+    const organizationAdded=command.type==='add'&&command.parentId===null;
+    if(organizationAdded){workspace.overview();workspace.select(command.id);}
+    onAccepted({organizationAdded});
+  }
+  async refresh(canRefresh,onAccepted,onError){
+    if(!this.writable||!canRefresh())return;
+    const token=this.#sync.generation;
+    try{
+      const snapshot=await this.client.snapshot();
+      if(!this.#isCurrentShared(token)||!this.writable||!canRefresh()||
+        !this.#sync.accept(token,snapshot,org=>this.#workspace.replaceOrganization(org)))return;
+      onAccepted();
+    }catch(error){
+      if(this.#isCurrentShared(token))onError(error);
+    }
   }
 }
