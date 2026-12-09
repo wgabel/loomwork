@@ -37,3 +37,8 @@ test('shared commands are immutable and enforce acyclic containment',()=>{
   const workspace=new Workspace(original);workspace.focus('d-0-t-0');workspace.replaceOrganization(added);
   assert.equal(workspace.selectedId,'d-0-t-0');assert.ok(project(workspace,'folder').byId.has('person-x'));
 });
+
+test('independent reference interpolator is not exposed by production projections',async()=>{
+ const production=await import('../src/canvas/projections.js');
+ assert.equal(Object.hasOwn(production,'interpolateScene'),false,'test oracle must not be a production export');
+});
