@@ -53,7 +53,7 @@ function actionButton(action,activate){
  * existing editor/navigation ports. No domain mutation or camera motion here.
  */
 export class ContextToolbar {
-  #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#focused=false;#fixed=false;
+  #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#summaryLines=[];#focused=false;#fixed=false;
   constructor(surface,{activate,fallback,invalidate}){
     this.#surface=surface;this.#activate=activate;this.#fallback=fallback;
     this.#root=element('div',undefined,'context-toolbar');
@@ -64,9 +64,9 @@ export class ContextToolbar {
     this.#observer.observe(this.#root);
   }
   #measure(){this.#size={width:this.#root.offsetWidth,height:this.#root.offsetHeight};}
-  setEntity(model,writable){
+  setEntity(model,writable,{explore=true}={}){
     const actions=contextActions(model,writable);
-    if(this.#surface.dataset.surface==='companies')actions.splice(actions.length-1,0,'explore');
+    if(explore&&this.#surface.dataset.surface==='companies')actions.splice(actions.length-1,0,'explore');
     this.setActions(model.node,actions);
   }
   setActions(node,actions){
@@ -78,25 +78,46 @@ export class ContextToolbar {
     this.#root.setAttribute('aria-label','Actions for '+name);
     this.#root.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
     this.#summary=element('div',undefined,'context-focus-summary');
-    this.#summary.hidden=!this.#focused;this.#root.append(this.#summary);
+    this.#summary.hidden=!this.#fixed;this.#summary.inert=!this.#focused;this.#root.append(this.#summary);
+    this.#renderSummary();
     this.#syncExplore();
     this.#measure();
   }
-  mount(surface){this.#surface=surface;this.#focused=false;this.dock();this.#syncExplore();}
+  mount(surface){this.#surface=surface;this.setFocus(false);this.dock();}
   dock(container=null){
     const parent=container??this.#surface;
     if(this.#root.parentElement!==parent)parent.append(this.#root);
     this.#root.dataset.docked=String(Boolean(container));
     this.#fixed=!container&&this.#surface.dataset.surface==='companies';
     this.#root.dataset.fixed=String(this.#fixed);
+    if(this.#summary)this.#summary.hidden=!this.#fixed;
+    if(!this.#fixed){this.#root.style.removeProperty('max-width');this.#root.style.removeProperty('max-height');}
     this.#measure();
   }
   get size(){return this.#size;}
+  configureViewport(viewport){
+    if(!this.#fixed)return;
+    const side=viewport.side??(viewport.right-viewport.left>=600?'right':'bottom');
+    this.#root.dataset.side=side;
+    const maxWidth=Math.max(1,viewport.right-viewport.left-16);
+    const maxHeight=Math.max(1,viewport.bottom-viewport.top-16);
+    this.#root.style.maxWidth=maxWidth+'px';this.#root.style.maxHeight=maxHeight+'px';
+    this.#measure();
+  }
+  targetSize(focused=this.#focused){
+    if(!this.#size)return null;
+    const current=this.#summary?.offsetHeight??0;
+    const expanded=this.#summary?Math.min(144,this.#summary.scrollHeight+16):0;
+    return {width:this.#size.width,height:this.#size.height-current+(focused?expanded:0)};
+  }
   get fixed(){return this.#fixed;}
   #syncExplore(){const b=this.#root.querySelector('[data-action=explore]');if(b){b.querySelector('span').textContent=this.#focused?'Exit':'Explore';b.setAttribute('aria-label',this.#focused?'Exit entity focus':'Explore selected entity');}}
+  #renderSummary(){if(this.#summary){this.#summary.replaceChildren(...this.#summaryLines.map((line,i)=>element(i===0?'strong':'p',line)));this.#summary.inert=!this.#focused;}}
   setFocus(focused,summary=[]){
+    const changed=JSON.stringify(summary)!==JSON.stringify(this.#summaryLines);
     this.#focused=focused;this.#root.dataset.focused=String(focused);this.#syncExplore();
-    if(this.#summary){this.#summary.hidden=!focused;this.#summary.replaceChildren(...summary.map((line,i)=>element(i===0?'strong':'p',line)));}
+    if(focused&&changed){this.#summaryLines=summary;this.#renderSummary();}
+    if(this.#summary)this.#summary.inert=!focused;
     this.#measure();
   }
   presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
