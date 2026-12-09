@@ -7,6 +7,7 @@ import {createPartnerDemo,createDemo} from '../src/infrastructure/demo.js';
 import {project} from '../src/canvas/projections.js';
 import {BranchDrag,placementFor,avoidOverlap} from '../src/canvas/manual-layout.js';
 import {SpatialIndex} from '../src/canvas/spatial.js';
+import {pinMarkerBounds} from '../src/canvas/pin-marker.js';
 const pos=n=>({x:n.x,y:n.y});
 const close=(a,b)=>{assert.ok(Math.abs(a.x-b.x)<1e-8);assert.ok(Math.abs(a.y-b.y)<1e-8);};
 test('branch placement translates descendants, preserves fixed nodes and nested pins',()=>{
@@ -64,4 +65,18 @@ test('layout storage is dataset scoped, validated, and does not survive reparent
  const invalid=new LayoutPreferences([{id:'d-0',parentId:'invalid',anchor:{x:1,y:2}},{id:'missing',parentId:null,anchor:{x:3,y:4}}]);
  invalid.prune(org);assert.equal(invalid.size,0);
  assert.throws(()=>invalid.set({id:'bad',parentId:null,anchor:{x:Infinity,y:0}}));
+});
+
+test('only explicitly pinned nodes have pin markers, not descendants moved with a branch',()=>{
+ const w=new Workspace(createDemo(2,2,3));w.expandAll();
+ const org=w.organization;
+ const markers=scene=>scene.nodes.filter(n=>pinMarkerBounds(n,n,n.radius,scene.table)).map(n=>n.id);
+ const original=project(w,'radial');
+ assert.deepEqual(markers(original),[]);
+ w.layout.set(placementFor(original,org,original.byId.get('d-0'),100,50));
+ const moved=project(w,'radial');
+ assert.deepEqual(markers(moved),['d-0']);
+ assert.deepEqual(markers(project(w,'folder')),[]);
+ w.layout.remove('d-0');
+ assert.deepEqual(markers(project(w,'radial')),[]);
 });

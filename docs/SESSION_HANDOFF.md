@@ -61,3 +61,8 @@ User explicitly approved a non-pannable, vertically scrollable table with densit
 ### PR #19 CI correction
 
 Run 48255756587: test job (npm test, benchmark, Pages build, syntax) passed; browser job failed at History selection with `TypeError: anchor is not a function`. Root cause: `drawAtlas`'s History loop declared a timeline coordinate named `anchor`, shadowing the newly added selected toolbar anchor setter. Renamed both to `timelinePoint` and `setSelectedAnchor`. Added `test/history-renderer.test.js` exercising actual History rendering for selected meeting, decision and note, plus unselected state. Isolated V8 regression harness reproduced exact exception in two tests (one passed); all three passed with the correction. Full Chromium verification of corrected head still required. Existing browser assertions retained. No feature or timeout changes.
+
+
+## Pin marker refinement
+
+The previous three-segment marker could resemble a 7. Use a muted, symmetric outline pushpin with a separate needle, drawn in fixed CSS pixels. `pinMarkerBounds` is the common visibility and bounds contract for the radial renderer and collision packing; selected toolbar anchors also include the icon. Only strict `pinned === true` placements at a readable marker radius receive the icon; folder mode and automatically positioned branch descendants do not. Existing stored placements are preserved. Tests: 17 targeted pin, label-placement and manual-layout cases passed in an isolated V8 harness. No reproduction of every node being pinned was found in the deterministic projection; actual user screenshot/browser state not available. Full CI and rendered review pending.

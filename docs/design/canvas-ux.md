@@ -21,3 +21,8 @@ Radial labels use fixed 14px identity and 12px metadata, packed in screen space.
 ## Collision-aware label placement
 
 Radial label packing reserves visible node marker bounds and real shell/control rectangles in CSS pixels. Try at most four nearby placements (below, above, left, right), preserving selected/company priority and one name for coincident anchors. Optional rows cannot overlap accepted identities or reserved regions. A contextual overlay resolver prefers a position clear of accepted labels, then reclaims only necessary other label rows if no fully clear position exists; the selected anchor and shell remain hard exclusions. Above-node labels carry identity only. No world-space rearrangement, new render loop or per-node DOM. Conservative rectangular obstacles and fixed candidate order are intentionally provisional until browser performance and density are evaluated. Hysteresis, clustered landmarks and other atlas layers are later slices.
+
+
+## Pin marker refinement
+
+The previous three-segment marker could resemble a 7. Use a muted, symmetric outline pushpin with a separate needle, drawn in fixed CSS pixels. `pinMarkerBounds` is the common visibility and bounds contract for the radial renderer and collision packing; selected toolbar anchors also include the icon. Only strict `pinned === true` placements at a readable marker radius receive the icon; folder mode and automatically positioned branch descendants do not. Existing stored placements are preserved. Tests: 17 targeted pin, label-placement and manual-layout cases passed in an isolated V8 harness. No reproduction of every node being pinned was found in the deterministic projection; actual user screenshot/browser state not available. Full CI and rendered review pending.

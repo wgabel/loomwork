@@ -1,3 +1,4 @@
+import {pinMarkerBounds} from './pin-marker.js';
 import {semanticLevel} from './label-motion.js';
 import {workStatusText} from '../presentation/work-status.js';
 
@@ -46,8 +47,8 @@ export function labelObstacles(nodes,camera,selectedId){
     if((node.opacity??1)<.45&&node.id!==selectedId)continue;
     const p=camera.worldToScreen(node.x,node.y),r=markerRadius(node,camera,selectedId);
     boxes.push({left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r});
-    const radius=node.radius*camera.scale;
-    if(node.pinned&&radius>=5)boxes.push({left:p.x+radius,top:p.y-radius-8,right:p.x+radius+8,bottom:p.y-radius+2});
+    const pin=pinMarkerBounds(node,p,Math.max(node.radius*camera.scale,2*(node.opacity??1)));
+    if(pin)boxes.push(pin);
   }
   return boxes;
 }
