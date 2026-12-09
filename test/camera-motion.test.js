@@ -1,3 +1,4 @@
+import * as motionApi from '../src/canvas/camera-motion.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {Camera} from '../src/canvas/camera.js';
@@ -37,4 +38,22 @@ test('organization focus centers every node kind without changing hierarchy or c
  const scroll=scrollForRow(row,0,72,36,table.nodes.length),target=folderCamera(36,scroll);
  assert.equal(target.x,0);assert.equal(target.scale,1);
  assert.ok(target.worldToScreen(n.x,n.y).y>=36&&target.worldToScreen(n.x,n.y).y<=108);
+});
+
+test('focus and morph share pose interpolation with independent cameras',()=>{
+ assert.equal(typeof motionApi.interpolateCameraPose,'function','shared pose interpolation must exist');
+ const a=new Camera(),b=new Camera(),from={x:10,y:-30,scale:.25},target={x:90,y:50,scale:4};
+ motionApi.interpolateCameraPose(a,from,target,0);
+ assert.deepEqual({...a},from);
+ motionApi.interpolateCameraPose(a,from,target,.5);
+ assert.deepEqual({...a},{x:50,y:10,scale:1});
+ assert.deepEqual({...b},{x:0,y:0,scale:1});
+ motionApi.interpolateCameraPose(a,from,target,1);
+ assert.deepEqual({...a},target);
+ assert.deepEqual(from,{x:10,y:-30,scale:.25});
+ assert.deepEqual(target,{x:90,y:50,scale:4});
+ const motion=new CameraMotion(b);Object.assign(b,from);
+ motion.start(target,0);motion.advance(160);
+ motionApi.interpolateCameraPose(a,from,target,.5);
+ assert.deepEqual({...b},{...a});
 });

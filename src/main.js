@@ -19,6 +19,7 @@ import {pickScene} from './canvas/picking.js';
 import {AtlasController} from './presentation/atlas-controller.js';
 import {organizationColor} from './presentation/entity-colors.js';
 import {ViewportRuntime,FrameClock} from './canvas/viewport-runtime.js';
+import {interpolateCameraPose} from './canvas/camera-motion.js';
 import {bindViewportControls} from './presentation/viewport-controls.js';
 import {FolderTable} from './presentation/folder-table.js';
 import {folderCamera} from './presentation/folder-geometry.js';
@@ -184,10 +185,7 @@ function animateProjection(reason,anchorId=null){
     if(previous!==null)intervals.push(now-previous);previous=now;
     if(progress===1)setScene(to);
     else {scene=morph.sample(t);index=morph.index;}
-    if(!manualCamera){
-      camera.x=start.x+(target.x-start.x)*t;camera.y=start.y+(target.y-start.y)*t;
-      camera.scale=Math.exp(Math.log(start.scale)+(Math.log(target.scale)-Math.log(start.scale))*t);
-    }
+    if(!manualCamera)interpolateCameraPose(camera,start,target,t);
     drawNow(now);cpu.push(performance.now()-tick);
     if(progress<1)transition=requestAnimationFrame(animate);
     else {

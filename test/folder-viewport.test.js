@@ -1,3 +1,4 @@
+import * as runtimeApi from '../src/canvas/viewport-runtime.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {virtualRows,scrollForRow,folderCamera,folderRowHeight} from '../src/presentation/folder-geometry.js';
@@ -40,4 +41,18 @@ test('shared runtime preserves world center on resize and cancels focus on manua
  assert.equal(camera.scale,2.6);
  runtime.focus(target,100,true);assert.equal(runtime.motion.active,false);
  assert.deepEqual(camera.screenToWorld(200,150),{x:100,y:50});
+});
+
+test('shared backing-store resize normalizes CSS dimensions and DPR without redundant resets',()=>{
+ assert.equal(typeof runtimeApi.resizeCanvasBackingStore,'function','shared backing-store sizing must exist');
+ let width=300,height=150,writes=0;
+ const canvas={get width(){return width;},set width(value){width=value;writes++;},get height(){return height;},set height(value){height=value;writes++;}};
+ assert.deepEqual(runtimeApi.resizeCanvasBackingStore(canvas,401,301,3),{width:401,height:301,dpr:2});
+ assert.deepEqual([width,height,writes],[802,602,2]);
+ assert.deepEqual(runtimeApi.resizeCanvasBackingStore(canvas,401,301,3),{width:401,height:301,dpr:2});
+ assert.equal(writes,2);
+ assert.deepEqual(runtimeApi.resizeCanvasBackingStore(canvas,401,301,1.25),{width:401,height:301,dpr:1.25});
+ assert.deepEqual([width,height],[501,376]);
+ assert.deepEqual(runtimeApi.resizeCanvasBackingStore(canvas,0,0,.5),{width:1,height:1,dpr:1});
+ assert.deepEqual([width,height],[1,1]);
 });
