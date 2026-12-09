@@ -26,8 +26,9 @@ test('workspace focuses, searches, reveals and toggles',()=>{
   assert.equal(w.search('x-not-present').length,0);
   assert.equal(w.toggle('d-0-t-0'),true);
   assert.equal(buildScene(w).nodes.length,9);
-  w.reveal('p-2');assert.equal(w.focusId,'d-0-t-1');assert.equal(w.selectedId,'p-2');
-  assert.equal(buildScene(w).nodes.length,3);
+  assert.deepEqual(w.focus('p-2'),{projectionChanged:true});assert.equal(w.selectedId,'p-2');
+  assert.equal(buildScene(w).nodes.length,11);
+  assert.ok(buildScene(w).byId.has('d-0-t-1'));
   assert.equal(w.focus('invalid'),false);
 });
 test('scene is deterministic, finite, has one edge per non-root and handles 10k nodes',()=>{

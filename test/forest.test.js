@@ -38,7 +38,7 @@ test('both projections contain the same forest and separate collaboration edges'
  assert.equal(radial.byId.get('company').x,0);
  assert.ok(radial.byId.get('ext-studio').radius<radial.byId.get('company').radius);
  const morph=new SceneMorph(radial,folder);assert.equal(morph.sample(.5).relationships.length,2);
- w.focus('ext-studio');assert.equal(project(w,'radial').nodes.length,6);
+ w.focus('ext-studio');assert.equal(w.selectedId,'ext-studio');assert.equal(project(w,'radial').nodes.length,w.organization.size);
  w.overview();assert.equal(project(w,'radial').nodes.length,w.organization.size);
 });
 

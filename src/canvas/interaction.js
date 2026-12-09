@@ -3,7 +3,7 @@
  */
 export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulation=()=>{},enabled=()=>true,dragCandidate=()=>null,beginNodeDrag=()=>null}) {
   const pointers=new Map();
-  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null;
+  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null,pendingMouse=null,firstPick=null;
   const position=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.clientWidth/Math.max(1,r.width),y:(e.clientY-r.top)*canvas.clientHeight/Math.max(1,r.height)};};
   const pair=()=>{
     const [a,b]=pointers.values();
@@ -24,7 +24,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulatio
     if(!enabled()||e.button!==0||pointers.has(e.pointerId)||pointers.size>=2)return;
     const p=position(e);
     if(!pointers.size){
-      dragged=false;wasPinch=false;
+      dragged=false;wasPinch=false;pendingMouse=null;
       candidate=dragCandidate(p,{touch:e.pointerType==='touch',single:e.shiftKey});
       if(candidate&&e.pointerType==='touch')hold=setTimeout(()=>{hold=null;if(pointers.size===1&&!dragged)startNodeDrag();},380);
     }
@@ -56,7 +56,10 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulatio
     clearHold();candidate=null;
     canvas.classList.remove('dragging','moving-node');
     if(nodeDrag){const session=nodeDrag;nodeDrag=null;if(e.type==='pointerup')session.finish();else session.cancel();invalidate();return;}
-    if(enabled()&&!dragged&&!wasPinch&&e.type==='pointerup')pick(position(e),{touch:e.pointerType==='touch'});
+    if(enabled()&&!dragged&&!wasPinch&&e.type==='pointerup'){
+      if(e.pointerType==='mouse')pendingMouse=position(e);
+      else pick(position(e),{touch:e.pointerType==='touch'});
+    }
   };
   const wheel=e=>{
     if(!enabled())return;
@@ -64,7 +67,17 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulatio
     const p=position(e),delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1);
     camera.zoomAt(p.x,p.y,Math.exp(Math.max(-2,Math.min(2,-delta*0.0015))));invalidate();
   };
-  const dbl=e=>{if(enabled()&&!dragged)focus(position(e));};
+  // A native mouse click count identifies the first click before its camera
+  // tween moves the node. Never re-pick screen coordinates on the second click.
+  const click=e=>{
+    const point=pendingMouse;pendingMouse=null;
+    if(!enabled()||!point){if(e.detail===1)firstPick=null;return;}
+    if(e.detail<=1)firstPick=pick(point,{touch:false})??null;
+  };
+  const dbl=()=>{
+    if(enabled()&&!dragged&&firstPick!==null)focus(firstPick);
+    firstPick=null;
+  };
   const keys=e=>{
     if(!enabled())return;
     if(e.key==='Escape'&&(nodeDrag||candidate)){cancelNodeDrag();e.preventDefault();return;}
@@ -74,7 +87,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,beginManipulatio
     else return;
     e.preventDefault();invalidate();
   };
-  const listeners=[['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up],['lostpointercapture',up],['wheel',wheel,{passive:false}],['dblclick',dbl],['keydown',keys]];
+  const listeners=[['pointerdown',down],['pointermove',move],['pointerup',up],['pointercancel',up],['lostpointercapture',up],['wheel',wheel,{passive:false}],['click',click],['dblclick',dbl],['keydown',keys]];
   for(const [type,fn,options] of listeners)canvas.addEventListener(type,fn,options);
   const dispose=()=>{cancelNodeDrag();for(const [type,fn,options] of listeners)canvas.removeEventListener(type,fn,options);pointers.clear();canvas.classList.remove('dragging');};
   dispose.cancelDrag=cancelNodeDrag;return dispose;
