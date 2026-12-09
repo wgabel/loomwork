@@ -410,6 +410,10 @@ try{
   assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'projects');
  }finally{releaseProjectSave();}
  await page.waitForFunction(()=>document.querySelector('#breadcrumbs [aria-current=location]').style.getPropertyValue('--crumb-color')==='#8459dd');
+ // The accepted revision has rerendered both inspectors. Announce success
+ // in the editor where the save originated, not in the hidden Structure panel.
+ assert.equal(await page.locator('#atlas-details [role="status"]').textContent(),'Changes saved','Project save must announce success in its own inspector');
+ assert.notEqual(await page.locator('#details [role="status"]').textContent(),'Changes saved','Project save must not announce success in the hidden Structure inspector');
  await page.click('#root');await settle('companies');
  const snapshot=await (await page.request.get(url+'/api/organization')).json();
  assert.equal(snapshot.records.find(n=>n.id==='browser-sync').color,'#ab12cd');
