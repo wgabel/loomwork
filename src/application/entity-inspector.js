@@ -1,4 +1,4 @@
-import {describeWork} from './work-query.js';
+import {describeWork,entityPathLabel} from './work-query.js';
 
 /** Presentation-neutral inspector model. Discovery is not authorization. */
 export function describeEntity(organization,id){
@@ -7,10 +7,8 @@ export function describeEntity(organization,id){
   const parent=node.parentId===null?null:organization.get(node.parentId);
   // Bound DOM-facing choices even when every node is a valid potential parent.
   // Search matches names; paths are materialized only for returned choices.
-  const excluded=new Set([id]),stack=[id];
-  while(stack.length){for(const child of organization.childrenOf(stack.pop())){excluded.add(child);stack.push(child);}}
-  const eligible=n=>!excluded.has(n.id)&&organization.rootOf(n.id)===organization.rootOf(id);
-  const choice=n=>({id:n.id,name:organization.pathTo(n.id).map(p=>p.name).join(' / ')});
+  const eligible=n=>organization.canMoveTo(id,n.id);
+  const choice=n=>({id:n.id,name:entityPathLabel(organization,n.id)});
   const findParents=(query='',include=parent?.id)=>{
     if(!parent)return [];
     const key=query.trim().toLowerCase(),matches=[];
