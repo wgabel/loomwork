@@ -68,7 +68,7 @@ function leaveEdit(){
 }
 function closeEdit(){
   if(!editState)return;
-  editState=null;animate(editMotion,0,180);detail.inert=false;
+  editState=null;animate(editMotion,0,180);detail.inert=false;detail.style.visibility='visible';
   detail.querySelector('button')?.focus({preventScroll:true});
 }
 function openMenu(center=false){
@@ -86,7 +86,7 @@ function exitFocus({keepMenu=savedMenuOpen}={}){
   const target=savedCamera;
   if(target)travel(target,440);
   if(!keepMenu){menuOpen=false;animate(reveal,0,220);}
-  detailKey='';return true;
+  return true;
 }
 function closeMenu(){
   if(!leaveEdit())return false;
@@ -97,7 +97,7 @@ function enterFocus(){
   const n=get(selected);if(!n||focused||pendingSelection!==undefined||!leaveEdit())return;
   if($('variant').value==='quick')$('variant').value='focus';
   if(!savedCamera){savedCamera=pose();savedMenuOpen=menuOpen;}
-  focused=true;withRings=$('variant').value==='rings';menuOpen=true;detailKey='';
+  focused=true;withRings=$('variant').value==='rings';menuOpen=true;
   animate(reveal,1,440);animate(focusMotion,1,440);animate(ringMotion,withRings?1:0,440);
   const target=new Camera();Object.assign(target,camera);
   travel(accommodatedPose(n,target,true,withRings),440);
@@ -162,7 +162,7 @@ function editAction(kind){
   const cancel=button('Cancel',closeEdit);
   const controls=element('div',undefined,'buttons');controls.append(cancel,save);
   edit.replaceChildren(element('h2',title),element('p',n.name,'muted'),field(kind==='color'?'Color':'Name',input),controls);
-  edit.inert=false;detail.inert=true;animate(editMotion,1,180);
+  edit.inert=false;edit.style.visibility='visible';detail.inert=true;animate(editMotion,1,180);
   input.focus({preventScroll:true});if(input.type==='text')input.select();
 }
 edit.addEventListener('submit',e=>{
@@ -185,23 +185,37 @@ edit.addEventListener('submit',e=>{
   }
   detailKey='';closeEdit();invalidate();
 });
-function content(n,level){
+function content(n){
   const parent=get(n.parent),count=children(n.id).length,total=descendants(n.id);
-  const key=JSON.stringify([n.id,n.name,n.color,level,count,total,parent?.name,focused,withRings]);
+  const key=JSON.stringify([n.id,n.name,n.color,count,total,parent?.name,children(n.id).map(c=>c.name)]);
   if(key===detailKey)return;detailKey=key;
-  const title=element('h2',n.name),stats=element('p',count+' direct '+(count===1?'child':'children')+(focused?' · '+total+' descendants':''));
+  const title=element('h2',n.name),stats=element('p',count+' direct '+(count===1?'child':'children'));
   const actionList=element('div',undefined,'lab-action-list');
   actionList.append(button('Rename',()=>editAction('rename')),button('+ Add child',()=>editAction('add')),button('Color',()=>editAction('color')));
-  detail.replaceChildren(title,element('p',parent?'Parent: '+parent.name:'Root node','muted'),stats,actionList);
-  if(withRings&&total)detail.append(element('p','Outer ring: direct children / all descendants · '+count+' / '+total+'. Inner dots: '+Math.min(12,count)+(count>12?' of '+count:'')+' direct children','muted'));
-  if((focused||level>=4)&&count){
+  const explore=button('Explore entity',focusToggle,'quiet');explore.id='shell-focus';
+  const extra=element('div',undefined,'lab-focus-extra');extra.id='focus-extra';
+  extra.append(element('p',total+' descendants','muted'));
+  if(total){
+    const legend=element('p','Outer ring: direct children / all descendants · '+count+' / '+total+'. Inner dots: '+Math.min(12,count)+(count>12?' of '+count:'')+' direct children','muted');
+    legend.id='ring-legend';extra.append(legend);
+  }
+  if(count){
     const list=element('div',undefined,'lab-related');
     list.append(element('p','Explore children','muted'));
     for(const child of children(n.id).slice(0,3))list.append(button(child.name,()=>select(child.id),'quiet'));
     if(count>3)list.append(element('p','+'+(count-3)+' more on the map','muted'));
-    detail.append(list);
+    extra.append(list);
   }
-  detail.append(button(focused?'Exit focus':'Explore entity',focusToggle,'quiet'));
+  detail.replaceChildren(title,element('p',parent?'Parent: '+parent.name:'Root node','muted'),stats,actionList,explore,extra);
+}
+/** Keep focus information in the same shell and reveal its actual height and
+ * opacity continuously. No replacement of content when crossing zoom thresholds. */
+function revealContent(control,value,interactive){
+  if(!control)return;
+  control.style.maxHeight=(value*control.scrollHeight)+'px';
+  control.style.opacity=String(value);
+  control.style.visibility=value===0?'hidden':'visible';
+  control.inert=!interactive;
 }
 function draw(now){
   frame=0;motion.advance(now);
@@ -255,7 +269,10 @@ function draw(now){
   for(const id of ['in','out','fit'])$(id).disabled=focused;
   shell.inert=!menuOpen||reveal.value===0;
   if(n&&reveal.value>0){
-    content(n,g.level);
+    content(n);
+    $('shell-focus').textContent=focused?'Exit focus':'Explore entity';
+    revealContent($('ring-legend'),ringProgress,focused&&withRings);
+    revealContent($('focus-extra'),focus,focused);
     const box=anchoredRect(g.anchor,l),v=reveal.value;
     Object.assign(shell.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px',visibility:'visible',
       clipPath:l.side==='right'?'inset(0 '+(100*(1-v))+'% 0 0)':'inset(0 0 '+(100*(1-v))+'% 0)',opacity:String(v)});
@@ -273,7 +290,7 @@ $('scenario').addEventListener('change',reset);
 $('variant').addEventListener('change',()=>{
   if(!focused)return;
   if($('variant').value==='quick'){exitFocus();return;}
-  withRings=$('variant').value==='rings';detailKey='';animate(ringMotion,withRings?1:0,440);
+  withRings=$('variant').value==='rings';animate(ringMotion,withRings?1:0,440);
   const n=get(selected),target=new Camera();Object.assign(target,camera);travel(accommodatedPose(n,target,true,withRings),440);
 });
 function motionPreference(){document.body.dataset.reduce=String(reduced());if(reduced()){motion.finishImmediately();for(const m of [reveal,focusMotion,ringMotion,editMotion,...entries.values()])m.finishImmediately();}invalidate();}
