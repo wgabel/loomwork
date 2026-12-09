@@ -29,3 +29,6 @@ CI on main after PR #62 [48403647710](https://github.com/wgabel/loomwork/actions
 - Unresolved marker clearance is surfaced rather than silently globally rotating the graph. Preexisting overlaps, label/edge crossings, canceled drag restoration, native Folder row transitions and Projects/History transitions remain separate limitations/audit scope. No universal R02 compliance claim. Actual physical-device validation of the finished production update remains useful after deployment.
 
 No runtime dependency added, no storage migration. The existing lab remains available for future policy experiments.
+
+
+PR #64 extends the selected incremental solver with exclusive local sibling territories and atomic blocked-disclosure handling; see [Sibling territories](SIBLING_TERRITORIES.md). The live experiment remains the historical marker-only comparison.

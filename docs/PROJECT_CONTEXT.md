@@ -380,3 +380,7 @@ User approved hybrid hierarchical packing as an alternative to Radial. Add Clust
 
 ### Orbital layer context
 User approved orbital indicators and cross-layer portals (options 1 and 6). Replace abstract presence marks with fixed-angle mint/gold arcs. Selected Structure node reveals up to two temporary, count-bearing Projects/History portal controls, using current contextual scope and the existing layer transitions. These are navigation affordances, never actual nodes or ownership relationships. Keep layout stable and fall back to toolbar when crowded.
+
+
+### Exclusive sibling territories (PR #64)
+User reported two expanded neighboring families visually intermingling despite no marker overlap. New Structure disclosure invariant: an expanded parent and its immediate visible children have an exclusive, invisible local island. Unrelated families/markers may not invade a newly disclosed island, even in empty space between siblings. Nested ancestor-related context is allowed; do not reserve entire recursive subtrees as one giant solid island. Prefer moving directly obstructing branches rigidly, preserving pins, unrelated landmarks and symmetry. If fixed obstacles require it, move the expanding unpinned branch along its incoming axis as a fallback; if no bounded feasible placement is found, keep ordinary toggle/focus disclosure closed and explain how to recover. All accepted displacement uses existing endpoint PD. See [sibling territories](design/SIBLING_TERRITORIES.md) for precise implementation scope and limitations.

@@ -115,9 +115,24 @@ export function incrementalDisclosure(previous,target,{gap=16,mode='radial'}={})
     }
    }
   }
-  for(const hit of collect())report(hit.fresh,hit.old,hit.kind);
  }
  const nodes=target.nodes.map(n=>current.get(n.id));
+ // Multiple disclosures can change geometry accepted by earlier steps.
+ // Audit the final endpoint, rather than reporting stale intermediate
+ // contacts. Do not repair unrelated pre-existing cold/manual overlaps.
+ if(pending.size){
+  const index=new SpatialIndex(nodes),territories=siblingTerritories(nodes,parents);
+  for(const n of nodes){
+   if(previous.byId.has(n.id)||!parents.has(n.id))continue;
+   for(const other of index.query(pointBounds(n),n.radius+index.maxRadius+gap)){
+    if(n!==other&&collision(n,other,gap))report(n,other);
+   }
+  }
+  for(const island of territories){
+   if(!pending.has(island.id))continue;
+   for(const other of territoryHits(island,index,territories,gap,constrained))report(island,other,'unresolved-territory');
+  }
+ }
  let movedCount=0,maxDisplacement=0,totalDisplacement=0;
  for(const n of nodes){
   const old=previous.byId.get(n.id);if(!old)continue;
