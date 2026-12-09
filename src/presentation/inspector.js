@@ -1,4 +1,4 @@
-import {element,button,field} from './dom.js';
+import {element,button,field,searchableNodeSelect} from './dom.js';
 import {renderWorkSection} from './work-section.js';
 import {colorEditor} from './color-editor.js';
 import {EditorSession} from './editor-session.js';
@@ -21,7 +21,7 @@ export class Inspector {
     for(const control of [...arrows,mode])control.disabled=!layout?.enabled;
   }
   render(model,{writable,revision,color,layout}){
-    const {node,parent,candidates,findParents,actions,children,canAddExternal,linkCandidates,links}=model;
+    const {node,parent,candidates,findParents,actions,children,canAddExternal,linkCandidates,findLinkTargets,links}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length,color]);
     if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';this.syncLayout(layout);return;}
     const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open),layoutWasOpen=Boolean(this.#layoutControls?.section.open);
@@ -49,17 +49,9 @@ export class Inspector {
     controls.push(editor.input,editor.save);if(node.color)controls.push(editor.reset);props.append(editor.form);
     if(parent){
       const moveForm=element('form',undefined,'inspector-form');
-      const search=element('input');search.type='search';search.placeholder='Search nodes';search.disabled=!writable;
-      const select=element('select');select.name='entity-parent';select.disabled=!writable;
-      for(const candidate of candidates){const option=element('option',candidate.name);option.value=candidate.id;select.append(option);}
-      select.value=parent.id;
+      const {search,select}=searchableNodeSelect({name:'entity-parent',choices:candidates,selected:parent.id,find:findParents,writable,onSearch:updateDirty});
       const move=button('Move');move.type='submit';move.disabled=!writable;
       controls.push(search,select,move);moveForm.append(field('Find parent',search),field('Parent',select),move);
-      search.addEventListener('input',()=>{
-        const current=select.value;
-        select.replaceChildren(...findParents(search.value,current).map(candidate=>{const option=element('option',candidate.name);option.value=candidate.id;return option;}));
-        select.value=current;updateDirty();
-      });
       moveForm.addEventListener('submit',e=>{e.preventDefault();if(select.value!==parent.id)run({type:'move',id:node.id,parentId:select.value},parentDirty);});
       const parentDirty=()=>select.value!==parent.id;draftChecks.push(parentDirty);select.addEventListener('change',updateDirty);
       props.append(moveForm);
@@ -95,11 +87,11 @@ export class Inspector {
         remove.disabled=!writable;controls.push(remove);row.append(remove);collaboration.append(row);
       }
       if(linkCandidates.length){
-        const form=element('form',undefined,'inspector-form'),target=element('select');target.name='collaboration-target';target.disabled=!writable;
-        for(const candidate of linkCandidates){const option=element('option',candidate.name);option.value=candidate.id;target.append(option);}
-        const add=button('Link to node');add.type='submit';add.disabled=!writable;controls.push(target,add);
-        form.append(field('Node in primary structure',target),add);
-        form.addEventListener('submit',e=>{e.preventDefault();run({type:'link',id:crypto.randomUUID(),externalId:node.id,internalId:target.value});});
+        const form=element('form',undefined,'inspector-form');
+        const {search,select:target}=searchableNodeSelect({name:'collaboration-target',choices:linkCandidates,find:findLinkTargets,writable});
+        const add=button('Link to node');add.type='submit';add.disabled=!writable;controls.push(search,target,add);
+        form.append(field('Find link target',search),field('Node in primary structure',target),add);
+        form.addEventListener('submit',e=>{e.preventDefault();if(target.value)run({type:'link',id:crypto.randomUUID(),externalId:node.id,internalId:target.value});});
         collaboration.append(form);
       }
     }
