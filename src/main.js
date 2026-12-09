@@ -11,7 +11,7 @@ import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {Inspector} from './presentation/inspector.js';
 import {ContextToolbar} from './presentation/context-toolbar.js';
-import {button,readCanvasExclusions} from './presentation/dom.js';
+import {button,readCanvasExclusions,observeViewport} from './presentation/dom.js';
 import {WorkspacePanels} from './presentation/panels.js';
 import {readCanvasTheme} from './presentation/theme.js';
 import {AtlasController} from './presentation/atlas-controller.js';
@@ -33,7 +33,6 @@ let transitionTarget=null,manualCamera=false;
 let dragBinding=null,activeDrag=null,contextSelected=false;
 function cancelLayoutDrag(){dragBinding?.cancelDrag();}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-reducedMotion.addEventListener('change',()=>invalidate());
 const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
 const viewport=new ViewportRuntime(camera,{
   onState:state=>{canvas.dataset.cameraTransition=state;},
@@ -118,9 +117,6 @@ function resolveContextToolbar(anchor,labels,reserved){
   if(reserved.some(r=>r.left<=anchor.left&&r.right>=anchor.right&&r.top<=anchor.top&&r.bottom>=anchor.bottom))return null;
   return contextToolbar.position(anchor,{left:0,top:0,right:width,bottom:height},reserved,labels);
 }
-const overlayObserver=new MutationObserver(invalidate);
-for(const id of ['inspector-panel','navigation-panel'])overlayObserver.observe(byId(id),{attributes:true,attributeFilter:['hidden']});
-companySurface.addEventListener('transitionend',event=>{if(event.target===companySurface)invalidate();});
 const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{
   contextToolbar.mount(companySurface);
   if(workspace){const model=describeEntity(workspace.organization,workspace.selectedId);contextToolbar.setEntity(model,isWritable());}
@@ -398,5 +394,6 @@ const resize=()=>{
     invalidate();
   }
 };
-new ResizeObserver(resize).observe(canvas);
-resize();loadDemo();
+observeViewport({canvas,surface:companySurface,panels:['inspector-panel','navigation-panel'].map(byId),
+  reducedMotion,resize,invalidate});
+loadDemo();
