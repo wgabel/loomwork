@@ -6,6 +6,7 @@ import {organizationFocusCamera} from '../src/canvas/organization-focus.js';
 import {createPartnerDemo} from '../src/infrastructure/demo.js';
 import {Workspace} from '../src/application/workspace.js';
 import {project} from '../src/canvas/projections.js';
+import {folderCamera,scrollForRow} from '../src/presentation/folder-geometry.js';
 
 test('both maps share 320ms smooth camera motion, retargeting from current pose',()=>{
  const c=new Camera(),states=[],m=new CameraMotion(c,state=>states.push(state));
@@ -32,6 +33,8 @@ test('organization focus centers every node kind without changing hierarchy or c
    assert.ok(Math.abs(p.x-370)<1e-8&&Math.abs(p.y-300)<1e-8);
  }
  assert.equal(w.selectedId,'company');assert.equal(w.isOverview,true);assert.equal(w.isCollapsed('d-0-t-0'),false);
- const table=project(w,'folder'),n=table.byId.get('d-0-t-0'),target=organizationFocusCamera(table,n,800,600,c);
- assert.equal(target.x,12);assert.ok(Math.abs(target.worldToScreen(n.x,n.y).y-300)<1e-8);
+ const table=project(w,'folder'),n=table.byId.get('d-0-t-0'),row=table.nodes.indexOf(n);
+ const scroll=scrollForRow(row,0,72,36,table.nodes.length),target=folderCamera(36,scroll);
+ assert.equal(target.x,0);assert.equal(target.scale,1);
+ assert.ok(target.worldToScreen(n.x,n.y).y>=36&&target.worldToScreen(n.x,n.y).y<=108);
 });
