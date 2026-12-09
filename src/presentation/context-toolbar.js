@@ -65,9 +65,16 @@ export class ContextToolbar {
     if(this.#root.contains(document.activeElement))this.#fallback();
     this.#root.dataset.visible='false';this.#root.inert=true;
   }
+  /** Resolve the rectangle before label drawing, then present it once per frame. */
+  position(anchor,viewport,reserved=[],preferred=[]){
+    if(!anchor||!this.#key||!this.#size)return null;
+    const point=placeContextToolbar(anchor,this.#size,viewport,reserved,preferred);
+    return point?{...point,right:point.left+this.#size.width,bottom:point.top+this.#size.height}:null;
+  }
   layout(anchor,viewport,reserved=[]){
-    if(!anchor||!this.#key||!this.#size){this.hide();return;}
-    const position=placeContextToolbar(anchor,this.#size,viewport,reserved);
+    this.present(this.position(anchor,viewport,reserved));
+  }
+  present(position){
     if(!position){this.hide();return;}
     this.#root.style.transform='translate('+position.left+'px,'+position.top+'px)';
     this.#root.dataset.visible='true';this.#root.inert=false;
