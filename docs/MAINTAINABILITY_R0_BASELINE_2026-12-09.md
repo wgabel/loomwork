@@ -47,3 +47,14 @@ Acceptance: new scenarios pass in the same Chromium job with unchanged runtime, 
 
 ## Next slice
 After R0 evidence, use writing-plans for R1 snapshot acceptance and command contracts. Reuse workspace-state, applyCommand and existing client/storage interfaces. First preserve current acceptance behavior under deferred promises, then consolidate without changing revision policy, polling cadence, selection or UI. Do not conflate fixing a newly demonstrated bug with a pure refactor.
+
+
+## R0 follow-up — revision ordering
+PR #24 merged at `97cbc4b26477b6a525b6564a319932698614f9a2`. [PR CI 48276550345](https://github.com/wgabel/loomwork/actions/runs/48276550345) succeeded: test job 148207739254 reported 108/108, zero failures/skips; browser job 148207739001 succeeded, including the first R0 characterization scenarios. The earlier baseline is retained for comparison.
+
+Second test-only slice: existing browser benchmark now selects the persisted `browser-sync` node on its independent race page, captures a real GET response and exact request identity, commits a newer rename through the actual editor, releases the older response and checks the newer title remains. It also delays an intermediate server snapshot while a second external revision is committed via the same HTTP command endpoint; a later refresh applies the latest revision and the old response must not revert it. The original fixture name is restored. The previous dataset-switch scenario remains. No runtime edits; no fresh local browser execution; verify this slice in CI before merge.
+
+### Investigated synchronization hazard
+In `src/main.js:344–353`, `refreshShared` captures the dataset generation token and checks it after successful GETs, but its catch branch unconditionally changes #connection to 'Workspace storage unavailable'. A rejected request after switching datasets can therefore report an error for a workspace that is no longer active. This is a source-confirmed missing guard, not a browser-reproduced bug yet. Do not lock this behavior into a characterization test. Next R1 slice: use a deferred failed GET, switch to read-only demo, then assert its connection text remains 'Read-only synthetic demo'; verify red before adding the smallest current-dataset error guard. Keep active-workspace failure reporting, preserve loadDemo's existing token check and existing revision comparisons (refresh <=, command <). Separate this behavior fix from the subsequent mechanical extraction of shared snapshot acceptance. Review older failed polls after newer successful polls separately rather than broadening the fix without evidence.
+
+Remaining gates: PR CI for the new cases, AST-aware dependency/reachability analysis and actual visual review remain unverified. Do not claim R0 is fully complete or delete code based on the inventory alone.
