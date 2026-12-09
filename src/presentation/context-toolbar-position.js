@@ -14,6 +14,14 @@ export function placeContextToolbar(anchor,size,viewport,reserved=[]){
   const y=clamp((anchor.top+anchor.bottom-height)/2,bounds.top,bounds.bottom-height);
   const candidates=[{left:x,top:anchor.top-gap-height},{left:x,top:anchor.bottom+gap},
     {left:anchor.left-gap-width,top:y},{left:anchor.right+gap,top:y}];
+  // On narrow screens the rail may block both centered placements.
+  // Keep the preferred four candidates first, then try the viewport edges.
+  for(const left of [bounds.left,bounds.right-width]){
+    candidates.push({left,top:anchor.top-gap-height},{left,top:anchor.bottom+gap});
+  }
+  for(const top of [bounds.top,bounds.bottom-height]){
+    candidates.push({left:anchor.left-gap-width,top},{left:anchor.right+gap,top});
+  }
   for(const candidate of candidates){
     const box={...candidate,right:candidate.left+width,bottom:candidate.top+height};
     if(box.left<bounds.left||box.top<bounds.top||box.right>bounds.right||box.bottom>bounds.bottom)continue;
