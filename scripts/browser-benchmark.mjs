@@ -275,6 +275,23 @@ try{
   await mobile.keyboard.press('Escape');
   assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
   assert.equal(await mobile.locator('#toggle-inspector').evaluate(el=>el===document.activeElement),true);
+  // Search provides an accessible selection path; dismiss the legacy automatic
+  // inspector to exercise the toolbar in the unobstructed phone canvas.
+  await mobile.click('#toggle-navigation');
+  await mobile.locator('#search').fill('Engineering');
+  await mobile.locator('#results button').filter({hasText:'Engineering'}).first().click();
+  await mobile.locator('#close-inspector').click();
+  const mobileToolbar=mobile.locator('#context-toolbar');
+  await mobileToolbar.waitFor({state:'visible'});
+  const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
+  assert.ok(bounds.x>=mapBounds.x&&bounds.x+bounds.width<=mapBounds.x+mapBounds.width);
+  assert.ok(bounds.y>=mapBounds.y&&bounds.y+bounds.height<=mapBounds.y+mapBounds.height);
+  for(const control of await mobileToolbar.locator('button').all()){
+    const target=await control.boundingBox();assert.ok(target.width>=44&&target.height>=44);
+  }
+  if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-context-toolbar-'+width+'.png')});
+  await mobile.reload();
+  await mobile.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  }
  // Exercise the real pointer adapter using CDP touch events (two-finger gesture).
  const cdp=await mobile.context().newCDPSession(mobile);
