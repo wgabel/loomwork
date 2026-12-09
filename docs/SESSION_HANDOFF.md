@@ -181,3 +181,6 @@ PR #43 merged at 87c166c; CI 48307000770 passed 151/151 tests, browser and stati
 Integrated contextual atlas PR #46 at 2b54f9a into PR #47; verified changed source files introduce no new uses of removed oracle, panel field or detail camera argument. Reapplied only the two exact runtime edits in overlapping source files, preserving new contextual behavior. Fresh CI required.
 
 PR #47 CI 48310899492 passed before cluster projection merged. Integrated main d84f64c, retaining cluster projection registry, per-projection placement and camera behavior. Final combined CI required.
+
+## Centered Cluster expansion
+PR #48 CI 48312110333 green and merged. User observed lower-left growth. Red regression branch 4ecf280: CI 48314195559 failed on two siblings not spanning opposite horizontal sides. Center-outward seeds use opposing pair plus balanced shelves, three-child triangle; nearest free-side fallback replaces right-only extension. Cluster camera fits symmetric bounds around selected node. Preserve previous valid positions and pins. Integrated on current main 637baff (includes #47 cleanup); verify final CI before merge.

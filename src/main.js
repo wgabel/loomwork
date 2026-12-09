@@ -151,7 +151,7 @@ function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transiti
 function beginManipulation(){contextFocus=false;cameraMotion.cancel();transition.releaseCamera();}
 function contextCamera(scene,id){
   const node=scene?.byId.get(id);
-  return node?organizationContextCamera(scene,node,session.workspace.organization,width,height,camera):null;
+  return node?organizationContextCamera(scene,node,session.workspace.organization,width,height,camera,{centerOnSelection:view()==='cluster'}):null;
 }
 function zoomToSelection(id,context=false){
   contextFocus=context;
