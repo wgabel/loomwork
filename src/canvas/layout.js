@@ -1,4 +1,5 @@
 import {projectRelationships} from './relationships.js';
+import {SpatialIndex} from './spatial.js';
 const TAU = Math.PI * 2;
 import {organizationColors} from '../presentation/entity-colors.js';
 const radii=Object.freeze([32,22,13,6]);
@@ -7,6 +8,55 @@ const ringGap = 130;
 export function structureMarker(workspace,node,color,x,y){
   const org=workspace.organization;
   return {id:node.id,kind:'node',name:node.name,x,y,radius:radiusOf(org,node),depth:org.depthOf(node.id),root:node.parentId===null,secondaryRoot:node.parentId===null&&node.id!==org.rootId,color,childCount:org.childrenOf(node.id).length,collapsed:workspace.isCollapsed(node.id)};
+}
+
+/** Keep small terminal branches local without changing the radial overview.
+ * Original ring positions remain reserved, so a failed local search can safely
+ * retain the original layout. Accepted local positions are indexed separately.
+ * All coordinates here are automatic anchors; manual offsets apply afterwards.
+ */
+function compactTerminalBranches(org,nodes,edges){
+  const groups=new Map();
+  for(const edge of edges){
+    if(edge.from.root)continue;
+    if(!groups.has(edge.from))groups.set(edge.from,[]);
+    groups.get(edge.from).push(edge);
+  }
+  const eligible=[...groups].filter(([,group])=>group.length<=3&&group.every(e=>org.childrenOf(e.to.id).length===0));
+  if(!eligible.length)return;
+  const original=new SpatialIndex(nodes.map(n=>({id:n.id,x:n.x,y:n.y,radius:n.radius})));
+  const placed=new SpatialIndex([]);
+  const gap=12;
+  for(const [parent,group] of eligible){
+    const children=group.map(e=>e.to),ids=new Set(children.map(n=>n.id));
+    const direction=Math.atan2(parent.y,parent.x);
+    const minimum=Math.max(64,parent.radius+Math.max(...children.map(n=>n.radius))+gap);
+    const originalDistance=Math.max(...children.map(n=>Math.hypot(n.x-parent.x,n.y-parent.y)));
+    const clear=(index,n,p,exclude)=>!index.query({minX:p.x,minY:p.y,maxX:p.x,maxY:p.y},n.radius+index.maxRadius+gap)
+      .some(other=>!exclude(other)&&Math.hypot(p.x-other.x,p.y-other.y)<n.radius+other.radius+gap-1e-8);
+    let chosen=null;
+    for(const factor of [1,1.25,1.5]){
+      const distance=minimum*factor;
+      if(distance>originalDistance)break;
+      for(const rotation of [0,Math.PI/6,-Math.PI/6,Math.PI/3,-Math.PI/3,Math.PI]){
+        const points=children.map((n,i)=>{
+          const angle=direction+rotation+(i-(children.length-1)/2)*Math.PI/3;
+          return {x:parent.x+Math.cos(angle)*distance,y:parent.y+Math.sin(angle)*distance};
+        });
+        if(points.every((p,i)=>clear(original,children[i],p,n=>ids.has(n.id))&&clear(placed,children[i],p,()=>false)&&
+          points.every((q,j)=>i===j||Math.hypot(p.x-q.x,p.y-q.y)>=children[i].radius+children[j].radius+gap-1e-8))){
+          chosen=points;break;
+        }
+      }
+      if(chosen)break;
+    }
+    if(!chosen)continue;
+    for(let i=0;i<group.length;i++){
+      const e=group[i],n=e.to;Object.assign(n,chosen[i]);placed.add(n);
+      e.minX=Math.min(parent.x,n.x);e.minY=Math.min(parent.y,n.y);
+      e.maxX=Math.max(parent.x,n.x);e.maxY=Math.max(parent.y,n.y);
+    }
+  }
 }
 
 /** Deterministic scene from a visible containment tree. Scene geometry is independent of the camera. */
@@ -64,6 +114,7 @@ function buildCluster(workspace,rootId) {
       }
     }
   }
+  compactTerminalBranches(org,nodes,edges);
   const bounds = {minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
   for (const n of nodes) {
     bounds.minX=Math.min(bounds.minX,n.x-n.radius);

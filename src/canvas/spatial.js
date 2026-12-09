@@ -6,13 +6,16 @@ export class SpatialIndex {
   maxRadius=0;
   constructor(nodes, cellSize=128) {
     if (!(Number.isFinite(cellSize) && cellSize>0)) throw new Error('Invalid cell size');
-    this.#nodes=nodes; this.#cellSize=cellSize;
-    for (const node of nodes) {
-      this.maxRadius=Math.max(this.maxRadius,node.radius);
-      const key=this.#key(Math.floor(node.x/cellSize),Math.floor(node.y/cellSize));
-      if (!this.#cells.has(key)) this.#cells.set(key,[]);
-      this.#cells.get(key).push(node);
-    }
+    this.#nodes=[]; this.#cellSize=cellSize;
+    for (const node of nodes) this.add(node);
+  }
+  /** Insert a settled point; existing points must not move while indexed. */
+  add(node) {
+    this.#nodes.push(node);
+    this.maxRadius=Math.max(this.maxRadius,node.radius);
+    const key=this.#key(Math.floor(node.x/this.#cellSize),Math.floor(node.y/this.#cellSize));
+    if (!this.#cells.has(key)) this.#cells.set(key,[]);
+    this.#cells.get(key).push(node);
   }
   #key(x,y) { return x+','+y; }
   query(bounds,padding=this.maxRadius) {
