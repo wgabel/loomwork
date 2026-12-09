@@ -115,7 +115,7 @@ export class AtlasController {
   updateLandmarks(){
     const org=this.getWorkspace()?.organization;if(!org)return;
     const selected=org.get(this.getWorkspace().selectedId);
-    byId('company-landmark').textContent=selected?.name??'All organizations';
+    byId('company-landmark').textContent=selected?.name??'All nodes';
     byId('company-landmark').previousElementSibling.previousElementSibling.style.color=organizationColor(org,selected?.id);
     const project=this.projectOrg?.work.project(this.projectContext);
     byId('project-landmark').textContent=project?.title??'All projects';
@@ -132,7 +132,7 @@ export class AtlasController {
   goProject(id){if(!this.canLeave())return;if(this.deck.active!=='projects'&&!this.deck.go('projects'))return;this.maps.projects.select(id,{center:true});}
   renderBreadcrumbs(){
     const w=this.getWorkspace(),org=w.organization,layer=this.deck.active;
-    const items=[{id:'layer:companies',title:'Companies',color:layerColors.companies,activate:()=>this.goOrganization(null)}];
+    const items=[{id:'layer:companies',title:'Structure',color:layerColors.companies,activate:()=>this.goOrganization(null)}];
     const pathId=layer==='companies'?w.selectedId:this.anchor;
     for(const n of org.pathTo(pathId))items.push({id:'org:'+n.id,title:n.name,color:organizationColor(org,n.id),activate:()=>this.goOrganization(n.id)});
     if(layer!=='companies'){
@@ -173,7 +173,7 @@ export class AtlasController {
     const key=JSON.stringify([layer,node?.id,edit.revision,edit.writable,this.sampleProjects,node?.color]);
     if(key===this.detailKey)return;this.detailKey=key;this.colorDraft=null;
     if(!node){
-      root.replaceChildren(element('h2',layerNames[layer]),element('p',layer==='projects'?'Select a project or ticket on the map. Edit work through the existing company inspector.':'Zoom into a day or select a meeting. This history is a fictional example, not your saved notes.','muted'));return;
+      root.replaceChildren(element('h2',layerNames[layer]),element('p',layer==='projects'?'Select a project or ticket on the map. Edit work through the existing node inspector.':'Zoom into a day or select a meeting. This history is a fictional example, not your saved notes.','muted'));return;
     }
     const children=[element('h2',node.name)];
     if(layer==='notes'){
@@ -182,7 +182,7 @@ export class AtlasController {
       children.push(element('p',node.done+' of '+node.total+' tickets done','muted'),element('p','Owner: '+this.projectOrg.pathTo(node.record.ownerId).map(n=>n.name).join(' / ')));
       const items=this.projectOrg.work.inProject(node.id),assignees=[...new Set(items.map(i=>i.assigneeId))];
       if(assignees.length){
-        children.push(element('h3','Assigned teams and people'));
+        children.push(element('h3','Assigned nodes'));
         for(const id of assignees.slice(0,20))children.push(element('p',this.projectOrg.pathTo(id).map(n=>n.name).join(' / '),'muted'));
         if(assignees.length>20)children.push(element('p','And '+(assignees.length-20)+' more','muted'));
       }
