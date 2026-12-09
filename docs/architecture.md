@@ -137,3 +137,7 @@ Each ViewportRuntime optionally owns one existing FrameClock, with injectable re
 
 ## Shared browser viewport observation (R4d2)
 The existing DOM adapter owns observeViewport, registering canvas ResizeObserver, panel hidden-attribute observation, optional layer-position observation, surface-only transitionend and reduced-motion change listeners. A single mutation observer per viewport coalesces panel/position changes; returned cleanup disconnects listeners and observers. Structure and AtlasMap share this binding while retaining their existing resize/retarget, folder, and active-layer redraw policies. Initial resize remains explicit in the binding. No extra scheduling path or rendering dependency.
+
+
+## Projection transition lifecycle (R4e1)
+ProjectionTransition in the existing morph.js owns prepared SceneMorph, destination scene, timing, camera ownership and frame/CPU samples. It installs borrowed moving indexes and a settled index through ViewportRuntime; advance returns whether more transition work remains. It clears active state before completion, cancellation preserves the displayed geometry, and releaseCamera relinquishes camera interpolation without stopping the geometry animation. The caller retains view/selection/folder policy, DOM updates, scheduler ownership and transition event metadata. Frame CPU measures update/draw; elapsed includes final UI updates. No new RAF loop, dependency, renderer or runtime module.

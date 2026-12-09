@@ -1,3 +1,6 @@
+import {interpolateCameraPose} from './camera-motion.js';
+import {ease} from './projections.js';
+
 /** Prepared transition. Matches stable IDs, including entering and exiting branches.
  * Endpoints are never mutated. Intermediate geometry is borrowed until the next sample.
  * The moving index uses a linear scan; the settled scene uses a spatial grid.
@@ -67,5 +70,43 @@ class MovingIndex {
     this.results.length=0;
     for(const n of this.nodes)if(n.x>=x0&&n.x<=x1&&n.y>=y0&&n.y<=y1)this.results.push(n);
     return this.results;
+  }
+}
+
+const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
+
+/** Owns projection animation state, not scheduling or presentation.
+ * The viewport's single frame clock calls advance; callers own UI effects. */
+export class ProjectionTransition {
+  #session=null;
+  constructor(viewport,{now=()=>performance.now(),draw,onComplete=()=>{}}){
+    this.viewport=viewport;this.now=now;this.draw=draw;this.onComplete=onComplete;
+  }
+  get active(){return this.#session!==null;}
+  get target(){return this.#session?.to??null;}
+  start(to,target,{duration=450,onComplete=this.onComplete}={}){
+    const from=this.viewport.scene;
+    const {x,y,scale}=this.viewport.camera;
+    const morph=new SceneMorph(from,to);
+    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,
+      started:this.now(),manualCamera:false,previous:null,intervals:[],cpu:[]};
+  }
+  cancel(){this.#session=null;}
+  releaseCamera(){if(this.#session)this.#session.manualCamera=true;}
+  advance(now){
+    const session=this.#session;if(!session)return false;
+    const {to,target,fromPose,morph,duration,started,intervals,cpu}=session;
+    const progress=duration===0?1:Math.min(1,(now-started)/duration),t=ease(progress);
+    const tick=this.now();
+    if(session.previous!==null)intervals.push(now-session.previous);
+    session.previous=now;
+    if(progress===1)this.viewport.setScene(to);
+    else this.viewport.setScene(morph.sample(t),morph.index);
+    if(!session.manualCamera)interpolateCameraPose(this.viewport.camera,fromPose,target,t);
+    this.draw(now);cpu.push(this.now()-tick);
+    if(progress<1)return true;
+    this.#session=null;
+    session.onComplete({frames:cpu.length,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),started});
+    return false;
   }
 }

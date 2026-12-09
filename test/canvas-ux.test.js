@@ -6,6 +6,7 @@ import {labelCandidates,packLabels} from '../src/canvas/labels.js';
 import {pickScene} from '../src/canvas/picking.js';
 import {SpatialIndex} from '../src/canvas/spatial.js';
 import {SceneMorph} from '../src/canvas/morph.js';
+import * as morphApi from '../src/canvas/morph.js';
 const node=(id,kind,x,y,radius=12,opacity=1)=>({id,kind,x,y,radius,opacity,root:kind==='company',name:id});
 const scene=nodes=>({nodes,byId:new Map(nodes.map(n=>[n.id,n])),edges:[],bounds:{minX:0,minY:0,maxX:300,maxY:300}});
 test('pinch anchors world position at moving midpoint and clamps scale',()=>{
@@ -76,4 +77,40 @@ test('shared hit algorithm keeps index ordering, morph destination filtering and
  runtime.setScene(table);
  assert.equal(runtime.pick({x:500,y:110})?.id,'row');
  assert.equal(runtime.pick({x:500,y:119}),null);
+});
+
+test('projection transition advances displayed geometry and camera, and reports settled metrics',()=>{
+ assert.equal(typeof morphApi.ProjectionTransition,'function','projection transition lifecycle must exist');
+ const runtime=new ViewportRuntime(),a=scene([node('a','team',0,0)]),b=scene([node('a','team',200,0)]);
+ runtime.setScene(a);let clock=0;const frames=[],completions=[];
+ const transition=new morphApi.ProjectionTransition(runtime,{now:()=>clock,draw:now=>{frames.push(now);clock+=3;},onComplete:metrics=>{assert.equal(transition.active,false);assert.equal(transition.target,null);completions.push(metrics);}});
+ transition.start(b,{x:100,y:50,scale:4},{duration:450});
+ assert.equal(transition.active,true);assert.equal(transition.target,b);
+ clock=225;assert.equal(transition.advance(225),true);
+ assert.equal(runtime.scene.byId.get('a').x,100);assert.equal(runtime.camera.x,50);assert.equal(runtime.camera.scale,2);
+ const moving=runtime.index;
+ clock=450;assert.equal(transition.advance(450),false);
+ assert.equal(runtime.scene,b);assert.notEqual(runtime.index,moving);
+ assert.deepEqual({...runtime.camera},{x:100,y:50,scale:4});
+ assert.deepEqual(frames,[225,450]);
+ assert.deepEqual(completions,[{frames:2,p95FrameMs:225,p95CpuMs:3,started:0}]);
+ assert.equal(transition.advance(500),false);assert.equal(completions.length,1);
+});
+
+test('projection interruption retargets from displayed scene and can release camera ownership',()=>{
+ assert.equal(typeof morphApi.ProjectionTransition,'function');
+ const runtime=new ViewportRuntime(),a=scene([node('a','team',0,0)]),b=scene([node('a','team',200,0)]),c=scene([node('a','team',400,0)]);
+ runtime.setScene(a);let clock=0,completed=0;
+ const transition=new morphApi.ProjectionTransition(runtime,{now:()=>clock,draw:()=>{},onComplete:()=>completed++});
+ transition.start(b,{x:100,y:0,scale:4},{duration:400});
+ clock=200;transition.advance(200);
+ const displayed=runtime.scene,pose={...runtime.camera};
+ transition.cancel();assert.equal(transition.active,false);assert.equal(transition.target,null);assert.equal(runtime.scene,displayed);assert.equal(completed,0);
+ transition.start(c,{x:300,y:0,scale:6},{duration:400});
+ transition.advance(200);assert.equal(runtime.scene.byId.get('a').x,100);assert.deepEqual({...runtime.camera},pose);
+ transition.releaseCamera();runtime.camera.pan(25,10);const manual={...runtime.camera};
+ clock=600;assert.equal(transition.advance(600),false);
+ assert.equal(runtime.scene,c);assert.deepEqual({...runtime.camera},manual);assert.equal(completed,1);
+ transition.start(a,{x:0,y:0,scale:1},{duration:0});
+ assert.equal(transition.advance(600),false);assert.equal(runtime.scene,a);assert.equal(completed,2);
 });
