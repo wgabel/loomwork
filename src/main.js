@@ -71,25 +71,30 @@ function setFolderMode(enabled){
 function showFolder({reveal=false}={}){
   if(!scene||view()!=='folder'||scene.table!==1)return;
   folder.prepare(scene,workspace.selectedId,{reveal,showWork:byId('show-work').checked});
-  contextToolbar.dock(byId('folder-actions'));
+  const active=byId('atlas-stage').dataset.layer==='companies';
+  if(active)contextToolbar.dock(byId('folder-actions'));
   setFolderMode(true);canvas.dataset.tableVisible='true';
   byId('relationship-legend').hidden=true;
   folder.show();
-  if(contextSelected&&folder.selectedIndex>=0)contextToolbar.presentDocked();else contextToolbar.hide();
+  if(active){if(contextSelected&&folder.selectedIndex>=0)contextToolbar.presentDocked();else contextToolbar.hide();}
 }
 function hideFolder(){
   const focused=folder.hide();
-  contextToolbar.hide();contextToolbar.dock();
+  if(byId('atlas-stage').dataset.layer==='companies'){contextToolbar.hide();contextToolbar.dock();}
   canvas.dataset.tableVisible='false';
   if(focused)canvas.focus({preventScroll:true});
   return focused;
 }
 const toolbarExclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, [data-surface=companies] .canvas-controls, #relationship-legend, #navigation-panel, #inspector-panel')];
 const contextToolbar=new ContextToolbar(companySurface,{
-  activate:contextAction,fallback:()=>byId('toggle-inspector').focus(),invalidate
+  activate:contextAction,fallback:()=>byId('toggle-inspector').focus(),invalidate:()=>{
+    const layer=byId('atlas-stage').dataset.layer;
+    if(layer==='companies')invalidate();else atlas.maps[layer]?.invalidate();
+  }
 });
 function contextAction(action,id){
-  if(byId('atlas-stage').dataset.layer!=='companies'||workspace?.selectedId!==id)return;
+  if(byId('atlas-stage').dataset.layer!=='companies'){atlas.contextAction(action,id);return;}
+  if(workspace?.selectedId!==id)return;
   if(action==='focus'){focus(id);return;}
   panels.open('inspector',{focus:true});
   const details=byId('details');
@@ -113,7 +118,11 @@ function resolveContextToolbar(anchor,labels,reserved){
 const overlayObserver=new MutationObserver(invalidate);
 for(const id of ['inspector-panel','navigation-panel'])overlayObserver.observe(byId(id),{attributes:true,attributeFilter:['hidden']});
 companySurface.addEventListener('transitionend',event=>{if(event.target===companySurface)invalidate();});
-const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{if(folder.visible)showFolder();else invalidate();},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
+const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>workspace,onSelection:()=>panels.revealSelection(),canChangeLayer,onReturn:()=>{
+  contextToolbar.mount(companySurface);
+  if(workspace){const model=describeEntity(workspace.organization,workspace.selectedId);contextToolbar.setEntity(model,revision!==null&&byId('dataset').value==='shared');}
+  if(folder.visible&&folder.scene)showFolder();else invalidate();
+},onLayerChange:()=>{cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision,writable:revision!==null&&byId('dataset').value==='shared'})});
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition){cancelAnimationFrame(transition);transition=0;}transitionTarget=null;canvas.dataset.transition='idle';}
 function beginManipulation(){cameraMotion.cancel();if(transition)manualCamera=true;}
 function zoomToSelection(id){
@@ -133,13 +142,13 @@ function drawNow(now=performance.now()){
     resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved)
   });
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
-  contextToolbar.present(toolbarPosition);
+  if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.present(toolbarPosition);
 }
 function setScene(next){scene=next;index=new SpatialIndex(scene.nodes);}
 function fitCamera(target,forView) {
   const c=new Camera();
   if(forView==='folder'){
-    folder.prepare(target,workspace.selectedId,{reveal:true,showWork:byId('show-work').checked});
+    folder.prepare(target,workspace.selectedId,{reveal:!folder.scene||folder.selectedId!==workspace.selectedId,showWork:byId('show-work').checked});
     return folderCamera(folder.rowHeight,folder.scrollTop);
   }
   c.fit(target.bounds,width,height);return c;
@@ -182,7 +191,7 @@ function animateProjection(reason,anchorId=null){
     if(progress<1)transition=requestAnimationFrame(animate);
     else {
       transition=0;transitionTarget=null;updatePanels();canvas.dataset.transition='idle';
-      if(view()==='folder')showFolder({reveal:true});
+      if(view()==='folder')showFolder();
       if(cameraMotion.active||labelsAnimating())invalidate();
       const p95=values=>values.length?[...values].sort((a,b)=>a-b)[Math.ceil(values.length*.95)-1]:null;
       canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),nodes:to.nodes.length,frames:cpu.length,elapsedMs:performance.now()-started,p95FrameMs:p95(intervals),p95CpuMs:p95(cpu),dpr:window.devicePixelRatio}}));
@@ -288,7 +297,7 @@ function updatePanels(targetScene=scene) {
   byId('companies').replaceChildren(...companies);
   byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
   const model=describeEntity(org,node.id),writable=revision!==null&&byId('dataset').value==='shared';
-  contextToolbar.setEntity(model,writable);
+  if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.setEntity(model,writable);
   if(folder.visible&&view()==='folder'&&!transitionTarget)showFolder();
   inspector.render(model,{writable,revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(workspace.layout.get(node.id,node.parentId)),radial:view()==='radial'}});
   atlas.update();
