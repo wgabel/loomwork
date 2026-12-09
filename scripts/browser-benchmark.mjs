@@ -223,10 +223,14 @@ try{
      window.structureFrames=[];window.structureStall=false;window.sampleDisclosure=false;
      CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
       if(!window.sampleDisclosure||!scene.byId.has('d-0-t-0'))return original.call(this,scene,index,camera,...args);
-      const points={},arc=ctx.arc,ids=['company','d-0','d-0-t-0','p-0','p-1','p-2'];
+      const points={},arc=ctx.arc,transform=ctx.setTransform,ids=['company','d-0','d-0-t-0','p-0','p-1','p-2'];
+      let transforms=0;
+      // The renderer's second transform is its world-space drawing pass;
+      // the first and third are screen-space. Do not compare DOMMatrix
+      // floating point values to the original JS camera values.
+      ctx.setTransform=function(...values){transforms++;return transform.apply(this,values);};
       ctx.arc=function(x,y,r,...rest){
-       const m=this.getTransform();
-       if(Math.abs(m.a-camera.scale)<1e-8&&Math.abs(m.e-camera.x)<1e-8&&Math.abs(m.f-camera.y)<1e-8){
+       if(transforms===2){
         for(const id of ids){const n=scene.byId.get(id);if(n&&Math.abs(n.x-x)<1e-7&&Math.abs(n.y-y)<1e-7)points[id]=[x,y,n.opacity??1];}
        }
        return arc.call(this,x,y,r,...rest);
@@ -237,7 +241,7 @@ try{
         window.structureStall=true;const until=performance.now()+500;while(performance.now()<until){}
        }
        return result;
-      }finally{ctx.arc=arc;}
+      }finally{ctx.arc=arc;ctx.setTransform=transform;}
      };
     });
     await focusPage.click('#toggle-inspector');
@@ -255,7 +259,7 @@ try{
     const sample=await focusPage.evaluate(()=>({frames:window.structureFrames,stalled:window.structureStall,report:window.branchTransition}));
     await focusPage.evaluate(()=>{window.sampleDisclosure=false;});
     assert.equal(sample.report.strategy,'endpoint-pd');
-    assert.ok(sample.stalled,'production branch reveal must paint an intermediate marker');
+    assert.ok(sample.stalled,'production branch reveal must paint an intermediate marker: '+JSON.stringify(sample.frames.slice(0,3)));
     assert.ok(sample.report.discardedMs>400,'production branch must discard stalled time');
     assert.ok(sample.report.maxSteps<=2);
     const frames=sample.frames;

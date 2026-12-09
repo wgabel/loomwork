@@ -67,3 +67,21 @@ test('bulk expansion preserves explicit cold-layout behavior for 10k nodes',()=>
  w.collapseDeepBranches();const collapsed=h.build(w,'radial','collapse-all');
  for(const n of collapsed.nodes)assert.deepEqual(xy(n),xy(s.byId.get(n.id)));
 });
+
+test('wide production hierarchies preserve local ancestry and report any remaining actual reveal conflicts',()=>{
+ for(const view of ['radial','cluster']){
+  const w=new Workspace(createDemo(8,8,40)),h=new StructureScenes();
+  const closed=h.build(w,view,'initial');w.toggle('d-0-t-0');
+  const open=h.build(w,view,'branch');
+  for(const id of ['company','d-0','d-0-t-0'])assert.deepEqual(xy(open.byId.get(id)),xy(closed.byId.get(id)));
+  const fresh=open.nodes.filter(n=>!closed.byId.has(n.id));
+  assert.equal(fresh.length,40);
+  const conflicts=new Set(open.disclosure.conflicts.map(c=>JSON.stringify([...c.ids].sort())));
+  for(const a of fresh)for(const b of open.nodes){
+   if(a.id===b.id)continue;
+   if(Math.hypot(a.x-b.x,a.y-b.y)<a.radius+b.radius+16-1e-5)
+    assert.ok(conflicts.has(JSON.stringify([a.id,b.id].sort())),a.id+' / '+b.id+' unreported collision');
+  }
+  for(const e of open.edges){assert.equal(e.from,open.byId.get(e.from.id));assert.equal(e.to,open.byId.get(e.to.id));}
+ }
+});
