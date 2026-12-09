@@ -16,6 +16,12 @@
   <label>Scenario <select id="scenario"><option value="normal">Normal</option><option value="crowded">Crowded</option><option value="long">Long names</option></select></label>
   <label>Experiment <select id="variant"><option value="quick">A · Fixed menu</option><option value="focus">B · Entity focus</option><option value="rings">C · Focus with rings</option></select></label>
   <label class="lab-motion"><input id="reduce" type="checkbox"> Reduce motion</label>
+  <div class="lab-zoom" aria-label="Camera controls">
+    <button id="out" aria-label="Zoom out">−</button>
+    <output id="zoom">100%</output>
+    <button id="in" aria-label="Zoom in">+</button>
+    <button id="fit">Fit</button>
+  </div>
 </div>
 <main id="lab-stage" class="lab-stage" aria-label="Interactive example graph">
   <div class="lab-gesture" aria-hidden="true"></div>
@@ -25,12 +31,7 @@
     <div id="detail" class="lab-content"></div>
     <form id="edit" class="lab-content lab-edit" inert></form>
   </section>
-  <div class="lab-zoom" aria-label="Camera controls">
-    <button id="out" aria-label="Zoom out">−</button>
-    <output id="zoom">100%</output>
-    <button id="in" aria-label="Zoom in">+</button>
-    <button id="fit">Fit</button>
-  </div>
+
 </main>
 <footer class="lab-footer"><span id="context" role="status">Select a node</span><button id="action-toggle" disabled>Actions</button><button id="focus-toggle" disabled>Enter focus</button><span id="level" class="muted"></span></footer>
 <script type="module" src="./exploration.js"></script>
