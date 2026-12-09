@@ -34,7 +34,7 @@ function markerRadius(node,camera,selectedId){
     return r+(node.id===selectedId?7:node.kind==='project'||(node.blocked&&node.record.status!=='done'&&r>=5)?4:1);
   }
   const r=Math.max(node.radius*camera.scale,2*(node.opacity??1));
-  return r+(node.id===selectedId?6:node.organizationType&&node.organizationType!=='internal'?5:1);
+  return r+(node.id===selectedId?6:node.secondaryRoot?5:1);
 }
 
 /** All visible markers, including those without an eligible name, are obstacles. */
