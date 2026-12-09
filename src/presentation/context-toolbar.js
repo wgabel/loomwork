@@ -15,7 +15,14 @@ export function contextActions(model,writable){
   return actions;
 }
 
+/** Work and example history expose only actions already supported by their adapters. */
+export function atlasContextActions(node,writable){
+  if(!node)return [];
+  return writable&&(node.kind==='project'||node.kind==='ticket')?['edit-color','more']:['more'];
+}
+
 const definitions={
+  'edit-color':['Color','Edit selected color','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   edit:['Edit','Edit selected entity','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   add:['Add','Add to selected entity','M12 5v14M5 12h14'],
   focus:['Focus','Focus selected hierarchy','M8 4H4v4M16 4h4v4M4 16v4h4M20 16v4h-4'],
@@ -51,7 +58,10 @@ export class ContextToolbar {
   }
   #measure(){this.#size={width:this.#root.offsetWidth,height:this.#root.offsetHeight};}
   setEntity(model,writable){
-    const {id,name}=model.node,actions=contextActions(model,writable);
+    this.setActions(model.node,contextActions(model,writable));
+  }
+  setActions(node,actions){
+    const {id,name}=node;
     const key=JSON.stringify([id,name,actions]);
     if(key===this.#key)return;
     if(this.#root.contains(document.activeElement))this.#fallback();
@@ -60,6 +70,7 @@ export class ContextToolbar {
     this.#root.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
     this.#measure();
   }
+  mount(surface){this.#surface=surface;this.dock();}
   dock(container=null){
     const parent=container??this.#surface;
     if(this.#root.parentElement!==parent)parent.append(this.#root);
