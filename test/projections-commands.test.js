@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {createDemo} from '../src/infrastructure/demo.js';
 import {Workspace} from '../src/application/workspace.js';
 import {applyCommand} from '../src/application/commands.js';
-import {project,interpolateScene} from '../src/canvas/projections.js';
+import {project} from '../src/canvas/projections.js';
+import {interpolateScene} from '../scripts/test-support/morph-reference.mjs';
 
 test('projections share identity, hierarchy, and selection; folder is preorder',()=>{
   const workspace=new Workspace(createDemo(2,2,2));workspace.expandAll();workspace.select('p-0');
@@ -36,4 +37,9 @@ test('shared commands are immutable and enforce acyclic containment',()=>{
   assert.throws(()=>applyCommand(moved,{type:'add',id:'person-x',name:'Duplicate',parentId:'d-0-t-0'}));
   const workspace=new Workspace(original);workspace.focus('d-0-t-0');workspace.replaceOrganization(added);
   assert.equal(workspace.selectedId,'d-0-t-0');assert.ok(project(workspace,'folder').byId.has('person-x'));
+});
+
+test('independent reference interpolator is not exposed by production projections',async()=>{
+ const production=await import('../src/canvas/projections.js');
+ assert.equal(Object.hasOwn(production,'interpolateScene'),false,'test oracle must not be a production export');
 });

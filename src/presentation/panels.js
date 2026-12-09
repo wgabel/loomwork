@@ -1,8 +1,8 @@
 /** Responsive, nonmodal workspace panels. Compact mode allows one at a time. */
 export class WorkspacePanels {
-  #compact;#panels;#media;#last=null;
+  #compact;#panels;#last=null;
   constructor({navigation,inspector,media=matchMedia('(max-width:900px)')}){
-    this.#panels={navigation,inspector};this.#media=media;this.#compact=media.matches;
+    this.#panels={navigation,inspector};this.#compact=media.matches;
     for(const [name,entry] of Object.entries(this.#panels)){
       entry.toggle.addEventListener('click',()=>entry.panel.hidden?this.open(name,{focus:true}):this.close(name,{restore:true}));
       entry.close.addEventListener('click',()=>this.close(name,{restore:true}));
