@@ -12,6 +12,7 @@
     "benchmark": "node scripts/benchmark.mjs",
     "cli": "node scripts/cli.mjs",
     "benchmark:browser": "node scripts/browser-benchmark.mjs",
-    "build:pages": "node scripts/build-pages.mjs"
+    "build:pages": "node scripts/build-pages.mjs",
+    "check:architecture": "node --experimental-vm-modules scripts/check-architecture.mjs"
   }
 }

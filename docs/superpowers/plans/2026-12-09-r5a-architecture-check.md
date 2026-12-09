@@ -1,0 +1,9 @@
+# R5a — Enforce verified static module boundaries
+
+Goal: add a dependency-free architecture gate without modifying app code or assuming unused exports are dead.
+
+- Use Node 22's SourceTextModule dependencySpecifiers (requires --experimental-vm-modules) to parse static imports and re-exports without evaluating code. The flag is confined to the tooling process. No regex-based JavaScript parser and no new dependency.
+- Test first in test/architecture.test.js: fixture graph with multiline import, re-export, deceptive comments/strings, domain/application boundary failures, missing target, cycle, browser-to-Node dependency; test current repository gate. Run RED for absent script.
+- scripts/check-architecture.mjs scans src/scripts/test JS modules, normalizes paths, resolves relative specifiers, reports unresolved edges and cycles. Domain imports domain only; application imports domain/application only; infrastructure imports those plus infrastructure and Node builtins. Do not prohibit established canvas/presentation collaboration. Browser entry src/main.js cannot transitively import Node/bare external modules or SQLite. Report static reachability from browser/server/CLI separately from test/benchmark tooling. Treat unreferenced modules as candidates only, not deletion authorization.
+- Add npm run check:architecture and CI gate, update AGENTS.md and architecture docs. Test fixtures assert both failure diagnostics and positive graph; run full CI. Save actual inventory from CI in docs in next verified slice.
+- Limitations: static module graph is not full AST symbol reachability; dynamic import, strings, reflection, public entry points, CSS and event bindings need further inspection. SourceTextModule is experimental in Node22; do not install TypeScript/parser dependency without approval. R5b actual export/symbol inventory and test organization; R5c CLI/type contracts and remaining cleanup.

@@ -40,3 +40,7 @@ Read [docs/AGENT_SKILLS.md](docs/AGENT_SKILLS.md) and [docs/SESSION_HANDOFF.md](
 ## POC schema policy
 
 Structure records have only `id`, `name`, `parentId` and optional `color`. Root, branch, leaf, depth and child count are derived, not semantic types. Every node can contain other nodes and own or receive work. Do not retain obsolete typed schemas, migration adapters or compatibility aliases during this POC unless explicitly requested. Use fresh demo storage instead of destructive migration. Projects and History retain their own meaningful records. Preserve the existing structural root boundary and separate links until the user requests changes to those policies.
+
+
+## Automated architectural guardrails
+Run `npm run check:architecture` before submitting substantive changes. CI enforces static import/re-export resolution, absence of circular module dependencies, inward dependencies from domain/application/infrastructure, and browser isolation from Node-only modules. Keep the existing canvas/presentation collaboration; do not introduce new outward dependencies from domain or application. Reuse an existing implementation first: identify the current owner, extend its narrow contract, and justify new modules or abstractions in the PR. Verify imports and user-facing strings in the actual diff; never rely on broad textual replacements. The static graph is not proof of dead code: inspect dynamic imports, entrypoints, exported symbols, event bindings and tests before removal. Do not waive a check to make CI pass.
