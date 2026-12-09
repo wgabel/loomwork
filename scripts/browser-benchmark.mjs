@@ -442,15 +442,15 @@ try{
    const captured=new Promise(resolve=>{started=resolve;});
    await racePage.route(url+'/api/organization',async route=>{
     const response=await route.fetch();
-    started(await response.json());
+    started({snapshot:await response.json(),request:route.request()});
     await gate;
     await route.fulfill({response});
    },{times:1});
    await racePage.evaluate(()=>window.dispatchEvent(new Event('focus')));
-   return {snapshot:await captured,release};
+   return {...await captured,release};
   };
   const deliverRefresh=async held=>{
-   const received=racePage.waitForResponse(response=>response.url()===url+'/api/organization'&&response.request().method()==='GET');
+   const received=racePage.waitForResponse(response=>response.request()===held.request);
    held.release();
    const response=await received;
    await response.finished();
