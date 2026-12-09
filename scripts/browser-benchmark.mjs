@@ -199,6 +199,13 @@ try{
  assert.ok(projectDetail.rows.some(r=>r.text.startsWith('Review integration')&&r.font.includes('14px')&&r.argCount===3));
  assert.deepEqual(projectDetail.collisions,[]);
  assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ const projectToolbar=page.locator('[data-surface=projects] #context-toolbar');
+ await projectToolbar.waitFor({state:'visible'});
+ assert.equal(await page.locator('#context-toolbar').count(),1);
+ assert.equal(await projectToolbar.locator('button').count(),1);
+ await projectToolbar.getByRole('button',{name:'More selected entity actions'}).click();
+ assert.equal(await page.locator('#inspector-panel').isVisible(),true);
+ await page.click('#close-inspector');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'project-semantic-detail.png')});
 
  await page.locator('#breadcrumbs [data-crumb-id="project:demo-project"]').click();
@@ -212,6 +219,8 @@ try{
  await layer('notes').click();await settle('notes');
  assert.equal(await page.locator('[data-landmark="projects"]').isVisible(),true);
  assert.ok((await page.locator('#history-scope').textContent()).includes('example'));
+ assert.equal(await page.locator('[data-surface=notes] #context-toolbar').count(),1);
+ assert.equal(await page.locator('#context-toolbar').count(),1);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-history.png')});
  await page.locator('[data-landmark="projects"]').click();await settle('projects');
  assert.equal(await page.locator('#project-zoom').textContent(),savedProjectZoom);
@@ -236,6 +245,8 @@ try{
  await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('10,513 visible'));
  const selected=await page.locator('#details h2').textContent();
  const metrics=[expansion];
+ const radialZoom=await page.locator('#zoom').textContent();
+ let folderScroll=0,folderVisits=0;
  for(const view of ['folder','radial','folder','radial']){
   const result=await page.evaluate(view=>new Promise((resolve,reject)=>{
    const canvas=document.querySelector('#canvas');
@@ -245,6 +256,39 @@ try{
   }),view);
   assert.equal(result.nodes,10513);assert.equal(result.view,view);assert.ok(result.frames>1);
   assert.equal(await page.locator('#details h2').textContent(),selected);metrics.push(result);
+  if(view==='folder'){
+    const table=page.locator('#folder-table'),grid=page.locator('#folder-grid'),scroll=page.locator('.folder-scroll');
+    assert.equal(await table.isVisible(),true);
+    assert.equal(await page.locator('#canvas').isVisible(),false);
+    assert.equal(await page.locator('#organization-canvas-controls').isVisible(),false);
+    assert.equal(await grid.getAttribute('aria-rowcount'),'10514');
+    assert.ok(await page.locator('.folder-row').count()<100);
+    if(folderVisits===0){
+      await page.selectOption('#folder-density','comfortable');
+      assert.equal(Math.round((await page.locator('.folder-row').first().boundingBox()).height),44);
+      await page.selectOption('#folder-density','normal');
+      await grid.focus();await page.keyboard.press('End');
+      await page.waitForFunction(()=>document.querySelector('.folder-scroll').scrollTop>100000);
+      assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+      assert.ok(await page.locator('.folder-row').count()<100);
+      await page.keyboard.press('Home');
+      await page.waitForFunction(()=>document.querySelector('.folder-scroll').scrollTop===0);
+      assert.equal(await page.locator('#details h2').textContent(),selected);
+      await scroll.hover();await page.mouse.wheel(0,600);
+      await page.waitForFunction(()=>document.querySelector('.folder-scroll').scrollTop>0);
+      folderScroll=await scroll.evaluate(el=>el.scrollTop);
+      assert.ok(await page.locator('.folder-row').count()<100);
+      if(screenshotDir)await page.screenshot({path:join(screenshotDir,'folder-virtual-table.png')});
+    }else{
+      assert.ok(Math.abs((await scroll.evaluate(el=>el.scrollTop))-folderScroll)<=2,'Folder scroll position should survive radial mode');
+    }
+    folderVisits++;
+  }else{
+    assert.equal(await page.locator('#folder-table').isVisible(),false);
+    assert.equal(await page.locator('#canvas').isVisible(),true);
+    assert.equal(await page.locator('#organization-canvas-controls').isVisible(),true);
+    assert.equal(await page.locator('#zoom').textContent(),radialZoom);
+  }
  }
  const collapse=await clickTransition('#collapse-all');
  assert.equal(collapse.reason,'collapse-all');assert.equal(collapse.nodes,273);assert.ok(collapse.frames>1);metrics.push(collapse);
