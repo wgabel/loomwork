@@ -56,7 +56,7 @@ export class ContextToolbar {
     this.#root=element('div',undefined,'context-toolbar');
     this.#root.id='context-toolbar';this.#root.setAttribute('role','group');
     this.#root.dataset.visible='false';this.#root.inert=true;
-    surface.append(this.#root);
+    this.dock();
     this.#observer=new ResizeObserver(()=>{this.#measure();invalidate();});
     this.#observer.observe(this.#root);
   }

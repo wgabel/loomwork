@@ -759,7 +759,16 @@ try{
   assert.equal(await mobile.locator('#navigation-panel').isVisible(),false);
   const mobileToolbar=mobile.locator('#context-toolbar');
   await mobile.waitForFunction(()=>{const canvas=document.querySelector('#canvas');return canvas.dataset.cameraTransition==='idle'&&canvas.dataset.transition==='idle';});
-  await mobileToolbar.waitFor({state:'visible'});
+  // A freshly loaded radial toolbar must already have the floating layout
+  // state; changing views must not be required for responsive rules to apply.
+  const initialToolbar=await mobileToolbar.evaluate(el=>({docked:el.dataset.docked,extended:el.dataset.extended,display:getComputedStyle(el).display,width:el.offsetWidth,height:el.offsetHeight,buttons:el.children.length}));
+  assert.equal(initialToolbar.docked,'false',JSON.stringify({viewport:width,...initialToolbar}));
+  assert.equal(initialToolbar.extended,'true',JSON.stringify(initialToolbar));
+  assert.equal(initialToolbar.display,'grid',JSON.stringify(initialToolbar));
+  try{await mobileToolbar.waitFor({state:'visible'});}catch(error){
+    const geometry=await mobile.evaluate(()=>{const canvas=document.querySelector('#canvas'),toolbar=document.querySelector('#context-toolbar');return {canvas:canvas.getBoundingClientRect().toJSON(),toolbar:toolbar.getBoundingClientRect().toJSON(),rail:document.querySelector('.atlas-rail').getBoundingClientRect().toJSON(),zoom:document.querySelector('#zoom').textContent,buttons:[...toolbar.children].map(el=>({action:el.dataset.action,width:el.offsetWidth,height:el.offsetHeight}))};});
+    throw new Error('Mobile contextual toolbar hidden: '+JSON.stringify({viewport:width,...geometry}),{cause:error});
+  }
   assert.equal(await mobileToolbar.getByRole('button',{name:'Show related history'}).count(),1);
   assert.equal(await mobileToolbar.getByRole('button',{name:'Show related projects'}).count(),1);
   const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
