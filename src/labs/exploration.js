@@ -96,7 +96,7 @@ function editAction(kind){
   const cancel=button('Cancel',()=>{closeEdit();invalidate();});
   const controls=element('div',undefined,'buttons');controls.append(cancel,save);
   edit.replaceChildren(element('h2',title),element('p',n.name,'muted'),field(kind==='color'?'Color':'Name',input),controls);
-  edit.hidden=false;input.focus();if(input.type==='text')input.select();
+  edit.hidden=false;input.focus();if(input.type==='text')input.select();invalidate();
 }
 edit.addEventListener('submit',e=>{
   e.preventDefault();if(!editState)return;
@@ -122,7 +122,7 @@ function content(n,level){
   const key=JSON.stringify([n.id,n.name,n.color,level,count,parent?.name]);
   if(key===detailKey)return;
   detailKey=key;
-  const title=element('h2',n.name);
+  const title=element('h2',n.name);title.style.borderBottom='2px solid '+n.color;
   detail.replaceChildren(title,element('p',parent?'Parent: '+parent.name:'Root node','muted'),element('p',count+' direct '+(count===1?'child':'children')));
   if(level>=4&&count){
     const list=element('div',undefined,'lab-related');
@@ -179,30 +179,38 @@ function draw(now){
   $('zoom').value=Math.round(camera.scale*100)+'%';
   $('context').textContent=n?(get(n.parent)?.name?get(n.parent).name+' / ':'')+n.name:'Select a node';
   $('level').textContent=n?['','Overview','Context','Detail','Close-up'][g.level]:'';
-  detail.hidden=true;actions.hidden=true;$('details-fallback').hidden=true;$('action-fallback').hidden=true;
+  $('details-fallback').hidden=true;$('action-fallback').hidden=true;
   if(n){
     const z=stage.querySelector('.lab-zoom').getBoundingClientRect(),s=stage.getBoundingClientRect();
     const reserved=[...markerRects,rect(z.left-s.left,z.top-s.top,z.width,z.height)];
+    if(editState){
+      detail.hidden=true;actions.hidden=true;
+      locate(edit,g.anchor,viewport,reserved,labelRects,true);
+      if(motion.active)invalidate();return;
+    }
     if(g.level>=3||forceDetail){
       content(n,Math.max(g.level,3));
       const d=locate(detail,g.anchor,viewport,reserved,labelRects,forceDetail,$('placement').value==='within'&&g.level===4);
       if(d)reserved.push(d);else $('details-fallback').hidden=false;
-    }else $('details-fallback').hidden=false;
+    }else{detail.hidden=true;$('details-fallback').hidden=false;}
+    if(forceDetail)$('details-fallback').hidden=false;
+    $('details-fallback').textContent=forceDetail?'Close details':'Read details';
     actionContent(n);
     const a=locate(actions,g.anchor,viewport,reserved,labelRects,forceActions);
-    if(!a)$('action-fallback').hidden=false;
-  }
+    if(!a||forceActions)$('action-fallback').hidden=false;
+    $('action-fallback').textContent=forceActions?'Close actions':'Actions';
+  }else{detail.hidden=true;actions.hidden=true;}
   if(motion.active)invalidate();
 }
 $('scenario').addEventListener('change',reset);
 $('placement').addEventListener('change',invalidate);
-$('reduce').addEventListener('change',()=>{if(reduced())motion.finishImmediately();invalidate();});
+$('reduce').addEventListener('change',()=>{document.body.dataset.reduce=String(reduced());if(reduced())motion.finishImmediately();invalidate();});
 media.addEventListener('change',()=>{if(reduced())motion.finishImmediately();invalidate();});
 $('in').addEventListener('click',()=>zoom(1.45));$('out').addEventListener('click',()=>zoom(1/1.45));$('fit').addEventListener('click',fit);
-$('details-fallback').addEventListener('click',()=>{forceDetail=true;forceActions=false;invalidate();});
-$('action-fallback').addEventListener('click',()=>{forceActions=true;forceDetail=false;invalidate();});
+$('details-fallback').addEventListener('click',()=>{forceDetail=!forceDetail;forceActions=false;invalidate();});
+$('action-fallback').addEventListener('click',()=>{forceActions=!forceActions;forceDetail=false;invalidate();});
 const local=e=>{const r=stage.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top};};
-stage.addEventListener('wheel',e=>{if(e.target.closest('form,button,.lab-detail'))return;e.preventDefault();zoom(Math.exp(-e.deltaY*.002),local(e));},{passive:false});
+stage.addEventListener('wheel',e=>{if(e.target.closest('form,.lab-detail,.lab-actions,.lab-zoom'))return;e.preventDefault();zoom(Math.exp(-e.deltaY*.002),local(e));},{passive:false});
 stage.addEventListener('pointerdown',e=>{
   if(e.target.closest('button,form,.lab-detail,.lab-actions'))return;
   motion.cancel();pointers.set(e.pointerId,local(e));stage.setPointerCapture(e.pointerId);
