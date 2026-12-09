@@ -46,7 +46,7 @@ test('contact wakes only the obstructing rigid branch; steps and terminal work a
 });
 test('a contact chain wakes a previously sleeping group without affecting remote nodes',()=>{
  const {before,session}=setup('collision',{},f=>f.records.push({...f.records[2],id:'chain',x:152,y:0,radius:12}));
- const after=run(session);assert.equal(session.status,'settled');clear(after);
+ const after=run(session);assert.equal(session.status,'settled',JSON.stringify(session.metrics));clear(after);
  assert.ok(after.byId.get('chain').x>152);assert.ok(session.metrics.wokenGroups>=2);
  assert.deepEqual(xy(after.byId.get('distant')),xy(before.byId.get('distant')));
 });
@@ -90,5 +90,22 @@ test('generated disclosure sessions terminate with finite geometry, stable IDs a
    assert.deepEqual(xy(after.byId.get('distant')),xy(before.byId.get('distant')));
    if(session.status==='settled')clear(after);else assert.ok(session.metrics.conflicts.length||session.status==='budget-exhausted');
   }catch(e){throw new Error('trial '+trial+' seed '+caseSeed,{cause:e});}
+ }
+});
+
+test('contact checks have an explicit bounded failure status',()=>{
+ const {session}=setup('free',{config:{maxChecks:1}});
+ assert.equal(session.status,'budget-exhausted');
+ assert.ok(session.metrics.conflicts.some(c=>c.kind==='contact-budget'));
+});
+test('dense and nested sessions report actual residuals, not unconditional convergence',()=>{
+ for(const name of ['dense','nested']){
+  const {before,session}=setup(name),after=run(session);
+  assert.deepEqual(xy(after.byId.get('root')),xy(before.byId.get('root')));
+  assert.deepEqual(xy(after.byId.get('parent')),xy(before.byId.get('parent')));
+  assert.deepEqual(xy(after.byId.get('distant')),xy(before.byId.get('distant')));
+  assert.ok(session.metrics.ticks<=120);
+  if(session.status==='settled')clear(after);
+  else assert.ok(session.metrics.conflicts.length||session.status==='budget-exhausted',name);
  }
 });

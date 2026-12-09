@@ -58,7 +58,7 @@ function prepare(previous,target,mode,gap){
   for(const n of result.nodes){current.set(n.id,n);fixed.push(n);}
  }
  const nodes=target.nodes.map(n=>current.get(n.id));
- for(const group of new Set(groups.values()))Object.assign(group,{vx:0,vy:0});
+ for(const group of new Set(groups.values()))Object.assign(group,{vx:0,vy:0,wave:Infinity});
  return {nodes,current,parents,groups,fresh};
 }
 
@@ -107,7 +107,7 @@ export function createRelaxation(previous,target,{mode='radial',gap=16,config={}
    const a=movable(c.a),b=movable(c.b);
    // Do not repair unrelated existing overlap or deform a rigid group.
    if((!fresh.has(c.a.id)&&!fresh.has(c.b.id))||a===b||(!a&&!b)){stop('blocked');return;}
-   if(a)active.add(a);if(b)active.add(b);
+   if(a){active.add(a);a.wave=0;}if(b){active.add(b);b.wave=0;}
   }
   if(!active.size)stop('settled');
  }
@@ -130,10 +130,10 @@ export function createRelaxation(previous,target,{mode='radial',gap=16,config={}
   if(status!=='running')return status;
   if(!Number.isFinite(dt)||Math.abs(dt-H)>1e-9)throw new Error('Expected fixed 1/60 second relaxation step');
   ticks++;
-  const corrections=new Map(),waking=new Set();
-  function offer(g,x,y,depth){
+  const corrections=new Map(),waking=new Map();
+  function offer(g,x,y,depth,wave=0){
    if(!g)return;
-   if(!active.has(g))waking.add(g);
+   if(!active.has(g))waking.set(g,Math.min(waking.get(g)??Infinity,wave));
    // Largest penetration per group gives a deterministic bounded
    // correction; opposing contact errors are re-evaluated next tick.
    const old=corrections.get(g);
@@ -143,17 +143,21 @@ export function createRelaxation(previous,target,{mode='radial',gap=16,config={}
    if(c.depth<=tolerance)continue;
    const a=movable(c.a),b=movable(c.b);
    if(a===b||(!a&&!b)){stop('blocked');return status;}
-   const u=normal(c),aAwake=active.has(a),bAwake=active.has(b);
-   if(a&&b&&aAwake!==bAwake){
-    if(aAwake)offer(b,u.x*c.depth,u.y*c.depth,c.depth);
-    else offer(a,-u.x*c.depth,-u.y*c.depth,c.depth);
+   const u=normal(c);
+   // Contact waves travel away from the original reveal. Prefer moving
+   // the downstream branch instead of pushing upstream into the reveal.
+   // Equally ranked active groups share correction. Fixed obstacles
+   // still correct the movable group, irrespective of its wake depth.
+   if(a&&b&&a.wave!==b.wave){
+    if(a.wave<b.wave)offer(b,u.x*c.depth,u.y*c.depth,c.depth,a.wave+1);
+    else offer(a,-u.x*c.depth,-u.y*c.depth,c.depth,b.wave+1);
    }else{
     const portion=a&&b ? .5 : 1;
     offer(a,-u.x*c.depth*portion,-u.y*c.depth*portion,c.depth);
     offer(b,u.x*c.depth*portion,u.y*c.depth*portion,c.depth);
    }
   }
-  for(const g of waking)active.add(g);
+  for(const [g,wave] of waking){g.wave=wave;active.add(g);}
   maxSpeed=0;maxMovement=0;
   for(const g of active){
    const c=corrections.get(g)??{x:0,y:0};
