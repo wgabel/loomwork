@@ -122,7 +122,7 @@ try{
  });
  const nearLabels=await renderedLabels();
  assert.ok(nearLabels.some(r=>r.text==='Engineering'&&r.font.includes('14px')&&r.argCount===3));
- assert.ok(nearLabels.some(r=>r.text==='Department · 2 teams'&&r.font.includes('12px')&&r.argCount===3));
+ assert.ok(nearLabels.some(r=>r.text==='2 children'&&r.font.includes('12px')&&r.argCount===3));
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'company-focus.png')});
  // Contextual toolbar is a single screen-space surface for the selected department.
  const toolbar=page.locator('#context-toolbar');
@@ -349,14 +349,15 @@ try{
  await page.waitForFunction(()=>document.querySelector('#breadcrumbs [aria-current=location]').style.getPropertyValue('--crumb-color')==='#ab12cd');
  await page.click('#root');
  await page.locator('#details input[name="child-name"]').fill('Browser department');
- await page.getByRole('button',{name:'Add department',exact:true}).click();
+ await page.getByRole('button',{name:'Add node',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Browser department');
  await page.click('#root');
  await page.locator('#details input[name="external-name"]').fill('External browser vendor');
- await page.getByRole('button',{name:'Add external company',exact:true}).click();
+ await page.locator('#details select[name="organization-type"]').selectOption('vendor');
+ await page.getByRole('button',{name:'Add root node',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='External browser vendor');
  await page.locator('#details select[name="collaboration-target"]').selectOption('d-0-t-0');
- await page.getByRole('button',{name:'Link to internal team',exact:true}).click();
+ await page.getByRole('button',{name:'Link to node',exact:true}).click();
  await page.getByRole('button',{name:'Remove link',exact:true}).waitFor();
  // Create a project and assign a task through the same contextual inspector.
  await page.click('#root');
@@ -391,7 +392,7 @@ try{
  assert.equal(vendor.parentId,null);assert.equal(vendor.organizationType,'vendor');
  assert.ok(snapshot.relationships.some(l=>l.externalId===vendor.id&&l.internalId==='d-0-t-0'));
  assert.ok(snapshot.records.some(n=>n.id==='browser-sync'&&n.name==='Renamed in browser'));
- assert.ok(snapshot.records.some(n=>n.kind==='department'&&n.name==='Browser department'));
+ assert.ok(snapshot.records.some(n=>n.kind==='node'&&n.name==='Browser department'));
  const staticPage=await browser.newPage({viewport:{width:1440,height:900}});
  staticPage.on('pageerror',e=>{errors.push(e.message);console.error('Static browser error:',e.message);});
  await staticPage.route(url+'/',async route=>{
@@ -403,7 +404,7 @@ try{
  assert.equal(await staticPage.locator('#inspector-panel').isVisible(),false);
  await staticPage.click('#toggle-inspector');
  await staticPage.locator('#details input[name="child-name"]').fill('Static department');
- await staticPage.getByRole('button',{name:'Add department',exact:true}).click();
+ await staticPage.getByRole('button',{name:'Add node',exact:true}).click();
  await staticPage.waitForFunction(()=>document.querySelector('#details h2').textContent==='Static department');
  await staticPage.reload();
  await staticPage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Browser-local demo'));
