@@ -4,13 +4,14 @@ import {ProjectionTransition} from '../canvas/morph.js';
 import {ViewportRuntime} from '../canvas/viewport-runtime.js';
 import {bindCanvas} from '../canvas/interaction.js';
 import {incrementalDisclosure} from '../canvas/incremental-disclosure.js';
+import {displayedBaseline} from '../canvas/live-disclosure-motion.js';
 import {readCanvasTheme} from '../presentation/theme.js';
 import {fixture,sceneFor} from './fixtures.js';
 
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
 const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let f,scene,expanded=false;
+let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity;
 const viewport=new ViewportRuntime(camera,{draw:now=>{
  if(document.hidden)return false;
  const active=transition.active?transition.advance(now):(draw(now),false);
@@ -20,16 +21,24 @@ const transition=new ProjectionTransition(viewport,{draw,onComplete:report=>{
  canvas.dataset.transition='idle';
  byId('motion-time').textContent=report.discardedMs===undefined?'—':report.discardedMs.toFixed(1)+' ms';
  byId('motion-steps').textContent=report.maxSteps===undefined?'—':String(report.maxSteps);
+ if(report.relaxation){
+  scene=viewport.scene;metrics(solveMs);
+  byId('solver-state').textContent=report.relaxation.status;
+  byId('solver-detail').textContent=report.relaxation.ticks+' ticks · '+report.relaxation.maxResidual.toFixed(3)+' residual · '+(report.p95CpuMs??0).toFixed(2)+' ms p95 update/draw';
+ }
 }});
 canvas.dataset.transition='idle';
 function draw(now){
  viewport.motion.advance(now);
  if(viewport.scene)renderer.draw(viewport.scene,viewport.index,camera,'parent',{now,reducedMotion:motion.matches});
+ if(transition.active&&liveBefore&&viewport.scene?.relaxation&&now-lastMetrics>=150){
+  lastMetrics=now;scene=transition.target;metrics(solveMs);
+ }
 }
 function invalidate(){viewport.invalidate();}
 function fit(){
  const target=new Camera();
- target.fit(scene.bounds,viewport.width,viewport.height,Math.min(36,viewport.width*.08,viewport.height*.08));
+ target.fit((transition.target??scene).bounds,viewport.width,viewport.height,Math.min(36,viewport.width*.08,viewport.height*.08));
  transition.releaseCamera();
  viewport.focus(target,performance.now(),motion.matches);invalidate();
 }
@@ -40,16 +49,32 @@ function localView(){
 }
 /** The intended endpoint is solver state, never the source of the next morph.
  * ProjectionTransition always starts from the actual displayed viewport scene. */
-function present(target,cameraTarget={...camera}){
+function present(target,cameraTarget={...camera},options={}){
  viewport.motion.cancel();
  if(!viewport.scene){viewport.setScene(target);Object.assign(camera,cameraTarget);invalidate();return;}
  canvas.dataset.transition='running';
  byId('motion-time').textContent='—';byId('motion-steps').textContent='—';
- transition.start(target,cameraTarget,{duration:motion.matches?0:450,strategy:byId('motion-strategy').value});
+ const selected=byId('motion-strategy').value;
+ const strategy=options.previous?'live-pd':selected==='live-pd'?'endpoint-pd':selected;
+ transition.start(target,cameraTarget,{duration:motion.matches?0:450,strategy,...options});
+ if(options.previous)scene=transition.target;
  invalidate();
 }
 function metrics(elapsed=0){
- const d=scene.disclosure??{movedCount:0,maxDisplacement:0,conflicts:[]};
+ let d=scene.disclosure??{movedCount:0,maxDisplacement:0,conflicts:[]};
+ if(liveBefore&&scene.relaxation){
+  d={movedCount:0,maxDisplacement:0,conflicts:scene.relaxation.conflicts};
+  for(const n of scene.nodes){
+   const old=liveBefore.byId.get(n.id);if(!old)continue;
+   const distance=Math.hypot(n.x-old.x,n.y-old.y);
+   if(distance>1e-6)d.movedCount++;
+   d.maxDisplacement=Math.max(d.maxDisplacement,distance);
+  }
+  byId('solver-state').textContent=transition.active?'running':scene.relaxation.status;
+  byId('solver-detail').textContent=scene.relaxation.activeGroups+' active · '+scene.relaxation.ticks+' ticks · '+scene.relaxation.maxResidual.toFixed(3)+' residual';
+ }else{
+  byId('solver-state').textContent='—';byId('solver-detail').textContent='—';
+ }
  byId('moved').textContent=String(d.movedCount);
  byId('distance').textContent=d.maxDisplacement.toFixed(2);
  byId('conflicts').textContent=String(d.conflicts.length);
@@ -59,18 +84,29 @@ function metrics(elapsed=0){
  byId('disclose').setAttribute('aria-expanded',String(expanded));
 }
 function reset(){
- expanded=false;f=fixture(byId('scenario').value);scene=sceneFor(f,false);
+ expanded=false;liveBefore=null;f=fixture(byId('scenario').value);scene=sceneFor(f,false);
  metrics();present(scene,localView());
 }
 function disclose(){
- const before=scene,t=performance.now();expanded=!expanded;
- scene=incrementalDisclosure(before,sceneFor(f,expanded));
- metrics(performance.now()-t);present(scene);
+ const before=scene,t=performance.now(),mode=byId('layout-policy').value;
+ const wasLive=Boolean(liveBefore);expanded=!expanded;
+ const target=sceneFor(f,expanded);
+ if(byId('motion-strategy').value==='live-pd'){
+  // Semantic previous scene supplies membership; the visible frame
+  // supplies survivor positions. In-flight exits are not physical bodies.
+  liveBefore=displayedBaseline(before,viewport.scene);lastMetrics=-Infinity;
+  present(target,{...camera},{previous:before,mode});
+  solveMs=performance.now()-t;metrics(solveMs);
+ }else{
+  const baseline=wasLive&&transition.active?displayedBaseline(before,viewport.scene):before;
+  liveBefore=null;scene=incrementalDisclosure(baseline,target,{mode});
+  metrics(performance.now()-t);present(scene);
+ }
 }
 byId('scenario').addEventListener('change',reset);
-// Strategy changes affect future transitions; rebase an active one on the
-// currently displayed frame so the last intent still wins.
-byId('motion-strategy').addEventListener('change',()=>{if(transition.active)present(scene);});
+// A strategy selection affects the next disclosure, not the current
+// interaction. Reset explicitly to compare identical initial geometry.
+byId('layout-policy').addEventListener('change',reset);
 byId('reset').addEventListener('click',reset);
 byId('fit').addEventListener('click',fit);
 byId('disclose').addEventListener('click',disclose);
@@ -82,7 +118,7 @@ function resize(){
  renderer.resize(viewport.width,viewport.height,devicePixelRatio);invalidate();
 }
 new ResizeObserver(resize).observe(canvas);
-motion.addEventListener('change',()=>{if(transition.active)present(scene);else invalidate();});
+motion.addEventListener('change',()=>{if(motion.matches)transition.finishImmediately();invalidate();});
 document.addEventListener('visibilitychange',()=>{
  transition.resetMotionClock();
  if(document.hidden)viewport.cancelFrame();else invalidate();
