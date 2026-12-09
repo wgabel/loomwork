@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {SceneMorph} from '../src/canvas/morph.js';
+import {SceneMorph,ProjectionTransition} from '../src/canvas/morph.js';
 import {project} from '../src/canvas/projections.js';
 import {interpolateScene} from '../scripts/test-support/morph-reference.mjs';
 import {Workspace} from '../src/application/workspace.js';
@@ -41,4 +41,17 @@ test('bulk expansion and collapse preserve all 10k node identities until settled
  const m=new SceneMorph(open,closed);
  assert.equal(m.sample(.5).nodes.length,10513);
  assert.equal(m.sample(1).nodes.length,closed.nodes.length);
+});
+
+test('a retarget starts from the displayed frame even if the next frame timestamp precedes the action',()=>{
+ const w=new Workspace(createDemo(2,2,3)),a=project(w,'cluster');
+ w.toggle('d-0-t-0');const b=project(w,'cluster');
+ let now=100;const viewport={camera:{x:0,y:0,scale:1},scene:a,setScene(scene){this.scene=scene;}};
+ const t=new ProjectionTransition(viewport,{now:()=>now,draw(){}});
+ t.start(b,{...viewport.camera},{duration:400});t.advance(220);
+ const displayed=viewport.scene.nodes.map(n=>[n.id,n.x,n.y,n.radius,n.opacity??1]);
+ now=221;t.start(a,{...viewport.camera},{duration:400});t.advance(220);
+ const same=new Map(viewport.scene.nodes.map(n=>[n.id,[n.id,n.x,n.y,n.radius,n.opacity??1]]));
+ for(const n of displayed)assert.deepEqual(same.get(n[0]),n);
+ t.advance(621);assert.equal(viewport.scene,a);
 });
