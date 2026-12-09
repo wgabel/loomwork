@@ -1,5 +1,5 @@
 import {pinMarkerBounds,drawPinMarker} from './pin-marker.js';
-import {labelCandidates,labelObstacles,contextMarkerBounds} from './labels.js';
+import {labelCandidates,labelObstacles,contextMarkerBounds,structureDisclosure,structureMarkerRadius} from './labels.js';
 import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 import {LabelMotion} from './label-motion.js';
 import {resizeCanvasBackingStore} from './viewport-runtime.js';
@@ -7,7 +7,6 @@ import {resizeCanvasBackingStore} from './viewport-runtime.js';
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
 export function visibleNode(node,scale) { return node.radius>6||node.radius*scale>=0.65; }
 const opacity=n=>n.opacity??1;
-const bucket=n=>Math.ceil(opacity(n)*8);
 function intersects(a,b) { return a.minX<=b.maxX&&a.maxX>=b.minX&&a.minY<=b.maxY&&a.maxY>=b.minY; }
 
 export class CanvasRenderer {
@@ -24,8 +23,10 @@ export class CanvasRenderer {
     const size=resizeCanvasBackingStore(this.#canvas,width,height,dpr);
     this.#width=size.width;this.#height=size.height;this.#dpr=size.dpr;
   }
-  draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null,now=performance.now(),reducedMotion=false}={}) {
+  draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null,now=performance.now(),reducedMotion=false,contextActive=false,hoveredId=null}={}) {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
+    const disclosure=structureDisclosure(scene,selectedId,contextActive,hoveredId);
+    const emphasis=n=>table+(1-table)*disclosure.emphasis(n);
     c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
     c.fillStyle=theme.background; c.fillRect(0,0,this.#width,this.#height);
     let selectedAnchor=null;
@@ -42,7 +43,7 @@ export class CanvasRenderer {
     c.strokeStyle=theme.edge;
     const edgeGroups=new Map();
     for (const edge of table>=0.95?[]:scene.edges) {
-      const alpha=Math.min(bucket(edge.from),bucket(edge.to));
+      const alpha=Math.ceil(Math.min(opacity(edge.from)*emphasis(edge.from),opacity(edge.to)*emphasis(edge.to))*8);
       if (!alpha||(!table&&!visibleNode(edge.to,scale))||!intersects(edge,edgeBounds)) continue;
       if(!edgeGroups.has(alpha))edgeGroups.set(alpha,[]);
       edgeGroups.get(alpha).push(edge);
@@ -65,14 +66,14 @@ export class CanvasRenderer {
     const nodes=index.query(queryBounds).filter(n=>opacity(n)>0&&(visibleNode(n,scale)||table>=0.95||n.id===selectedId));
     const groups=new Map();
     for (const n of nodes) {
-      const key=n.color+':'+bucket(n);
-      if (!groups.has(key)) groups.set(key,{color:n.color,alpha:bucket(n)/8,items:[]});
+      const alpha=Math.ceil(opacity(n)*emphasis(n)*8)/8,key=n.color+':'+alpha;
+      if (!groups.has(key)) groups.set(key,{color:n.color,alpha,items:[]});
       groups.get(key).items.push(n);
     }
     for (const {color,alpha,items} of groups.values()) {
       c.globalAlpha=alpha;c.beginPath(); c.fillStyle=color;
       for (const n of items) {
-        const r=Math.max(n.radius,2*opacity(n)/scale);
+        const r=structureMarkerRadius(n,scale,table)/scale;
         c.moveTo(n.x+r,n.y); c.arc(n.x,n.y,r,0,Math.PI*2);
       }
       c.fill();
@@ -80,19 +81,19 @@ export class CanvasRenderer {
     c.globalAlpha=1;c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
     c.font=theme.font; c.textAlign='center'; c.textBaseline='top';
     for (const n of nodes) {
-      const p=camera.worldToScreen(n.x,n.y),r=Math.max(n.radius*scale,2*opacity(n));
+      const p=camera.worldToScreen(n.x,n.y),r=structureMarkerRadius(n,scale,table);
       c.globalAlpha=opacity(n);
       if (n.id===selectedId) {
         if(p.x>=0&&p.x<=this.#width&&p.y>=0&&p.y<=this.#height)
           selectedAnchor={left:p.x-r-7,top:p.y-r-7,right:p.x+r+7,bottom:p.y+r+7};
         c.beginPath(); c.strokeStyle=theme.selection; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
       }
-      const pin=pinMarkerBounds(n,p,r,table);
+      const pin=disclosure.pin(n)&&pinMarkerBounds(n,p,r,table);
       if(pin){
         drawPinMarker(c,pin,theme.muted);
         if(n.id===selectedId)include(pin);
       }
-      if(table<.5)for(const mark of contextMarkerBounds(n,p,r)){
+      if(table<.5&&disclosure.emphasis(n)===1)for(const mark of contextMarkerBounds(n,p,r)){
         c.strokeStyle=mark.kind==='projects'?'#64d8b0':'#f3c879';c.lineWidth=1.5;
         if(mark.kind==='projects')c.strokeRect(mark.left,mark.top,8,8);
         else{c.beginPath();c.arc(mark.left+4,mark.top+4,4,0,Math.PI*2);c.stroke();}
@@ -103,7 +104,7 @@ export class CanvasRenderer {
         c.beginPath();c.arc(p.x,p.y,r+3,0,Math.PI*2);c.stroke();c.setLineDash([]);
       }
       if (n.collapsed && n.childCount && r>=8) {
-        c.fillStyle=theme.background; c.font=theme.symbolFont; c.textBaseline='middle'; c.fillText('+',p.x,p.y); c.textBaseline='top';
+        c.fillStyle=theme.background; c.font=theme.symbolFont; c.textBaseline='middle'; const count=String(n.childCount);c.fillText(r>=14&&c.measureText(count).width<=r*1.45?count:'+',p.x,p.y); c.textBaseline='top';
       }
       if(table>0.65 && p.y>=-20 && p.y<=this.#height+20){
         c.globalAlpha=table*opacity(n);
@@ -125,8 +126,8 @@ export class CanvasRenderer {
     if(table<=0.5){
       c.font=theme.font;c.textAlign='center';c.textBaseline='top';
       this.#labelMotion.beginFrame(now,{reducedMotion});
-      const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height,showWork,this.#labelMotion);
-      const obstacles=labelObstacles(nodes,camera,selectedId);
+      const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height,showWork,this.#labelMotion,disclosure);
+      const obstacles=labelObstacles(nodes,camera,selectedId,disclosure);
       const labels=packCanvasLabels(c,candidates,this.#width,this.#height,theme,{reserved,obstacles});
       for(const label of labels)if(label.selected)include(label.box);
       // A caller may reserve a screen-space overlay after label packing. It

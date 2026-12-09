@@ -13,9 +13,9 @@ test('projections share identity, hierarchy, and selection; folder is preorder',
   assert.equal(folder.nodes[0].id,'company');assert.equal(folder.nodes[3].id,'p-0');
   assert.equal(folder.byId.get('p-0').x,108);
   for(const scene of [radial,folder]){
-    assert.equal(scene.byId.get('d-0').parentName,'Loomwork Company');
-    assert.equal(scene.byId.get('p-0').parentName,'Engineering 1');
-    assert.equal(scene.byId.get('company').parentName,undefined);
+    assert.equal(scene.byId.get('d-0').parentId,'company');
+    assert.equal(scene.byId.get('p-0').parentId,'d-0-t-0');
+    assert.equal(scene.byId.get('company').parentId,undefined);
   }
   const mid=interpolateScene(radial,folder,0.5);
   assert.equal(mid.table,0.5);assert.equal(mid.nodes.length,radial.nodes.length);

@@ -226,13 +226,13 @@ canvas.dragging { cursor:grabbing; }
 /* One selected-node action surface, in CSS pixels rather than world units. */
 .context-toolbar {
   position:absolute;left:0;top:0;z-index:1;display:flex;align-items:center;
-  gap:2px;padding:3px;border:1px solid var(--border-subtle);border-radius:var(--radius-control);
+  gap:0;padding:1px;border:1px solid var(--border-subtle);border-radius:var(--radius-control);
   background:var(--surface-panel);width:max-content;
 }
 .context-toolbar[data-visible="false"] {visibility:hidden;pointer-events:none;}
 .context-action {
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;
-  min-width:44px;min-height:40px;padding:3px 6px;background:transparent;
+  min-width:44px;min-height:36px;padding:2px 4px;background:transparent;
   border:1px solid transparent;color:var(--text-primary);font-size:11px;line-height:1.2;
 }
 .context-action:hover {background:var(--surface-hover);}
