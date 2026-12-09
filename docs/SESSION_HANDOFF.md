@@ -29,3 +29,7 @@ The user approved contextual node actions and requested semantic zoom refinement
 ## Contextual node toolbar (phase 1A.2)
 
 PR #12 merged; PR CI run 48191613363 passed. Follow-up branch `ui/contextual-node-toolbar` adds one Companies contextual toolbar with Edit/Add/Focus/More, shared Inspector actions, selected renderer bounds and narrow-screen placement fallback. Ten isolated Node tests passed with matching Git blob hashes. Full Chromium regressions and benchmarks pending CI; local git clone blocked by DNS. Automatic inspector opening remains unchanged by design for this slice. Next: verify CI, migrate Companies to explicit editor (including dirty drafts/focus and mobile), then adapt Projects/History and implement semantic labels. See the [canvas-first roadmap](design/CANVAS_FIRST_ROADMAP.md).
+
+## Explicit editor lifecycle (phase 1A.3)
+
+PR #13 merged at c63852735f78c752a2215813599b48373ca9d04d; PR CI run 48193354575 succeeded. Follow-up branch `ui/explicit-entity-editor` removes selection-driven inspector opening in all layers; compact navigation reveals canvas, explicit editor stays open until dismissal, phone editor docks below the map (55% cap), and hidden company drafts guard layer changes. Browser regression tests updated; current branch not yet browser-verified, CI pending. Next verify CI and rendered screenshots, then refine contextual Add/More disclosures, shared toolbar in Projects/History, and semantic zoom. Do not claim off-center selection visibility or physical-device checks before testing.
