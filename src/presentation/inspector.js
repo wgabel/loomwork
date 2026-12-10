@@ -16,7 +16,7 @@ export class Inspector {
    * Each loan owns its original slot, including temporarily opened sections. */
   borrowContextForm(action){
     const selectors={edit:'[name="entity-name"]',add:'[name="child-name"]','edit-color':'[name="entity-color"]',move:'[name="entity-parent"]','add-root':'[name="external-name"]'};
-    const sections={relationships:'[data-context-section="relationships"]',placement:'.layout-settings',children:'[data-context-section="children"]','entity-details':'.entity-advanced'};
+    const sections={relationships:'[data-context-section="relationships"]',placement:'.layout-settings',children:'[data-context-section="children"]','entity-details':'.entity-advanced',work:'.work-section'};
     const selector=selectors[action];
     let input=selector?this.#root.querySelector(selector):null;
     let section=input?.closest('form');
