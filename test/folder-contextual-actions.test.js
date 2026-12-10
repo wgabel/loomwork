@@ -3,10 +3,11 @@ import assert from 'node:assert/strict';
 import * as toolbar from '../src/presentation/context-toolbar.js';
 
 const model={node:{id:'node',name:'Node'},actions:[{type:'add'}],parent:{id:'parent'},children:['child'],links:[],linkCandidates:[],canAddExternal:false};
-test('Folder quick actions retain editing and color without spatial exploration',()=>{
-  assert.deepEqual(toolbar.structureContextActions(model,true,{spatial:false}),['edit','add','edit-color','focus','more']);
-  assert.deepEqual(toolbar.structureContextActions(model,true,{spatial:true}),['edit','add','edit-color','focus','explore','more']);
+test('Folder quick actions retain editing and hierarchy navigation without spatial exploration',()=>{
+  assert.deepEqual(toolbar.structureContextActions(model,true,{spatial:false}),['edit','add','focus','more']);
+  assert.deepEqual(toolbar.structureContextActions(model,true,{spatial:true}),['edit','add','explore','more']);
   assert.deepEqual(toolbar.structureContextActions(model,false,{spatial:false}),['focus','more']);
+  assert.ok(toolbar.advancedContextActions(model,{writable:true,spatial:false}).some(a=>a.id==='edit-color'));
 });
 test('branch disclosure is available explicitly, including in read-only Folder',()=>{
   const actions=(collapsed)=>toolbar.advancedContextActions(model,{writable:false,spatial:false,collapsed});

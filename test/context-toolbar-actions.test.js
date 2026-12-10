@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {contextActions,atlasContextActions} from '../src/presentation/context-toolbar.js';
+import {contextActions,atlasContextActions,atlasAdvancedActions} from '../src/presentation/context-toolbar.js';
 
 const model=(kind,actions=[],canAddExternal=false)=>({node:{id:'selected',name:'Selected',kind},actions,canAddExternal});
 const department=model('department',[{type:'add',kind:'team',parentId:'selected'}]);
@@ -18,10 +18,14 @@ test('external creation capability is supplied by the query',()=>{
   assert.deepEqual(contextActions(model('company'),true),['edit','focus','more']);
 });
 
-test('projects and tickets expose only implemented work actions',()=>{
- assert.deepEqual(atlasContextActions({kind:'project'},true),['edit-work','add-task','edit-color','history','explore','more']);
- assert.deepEqual(atlasContextActions({kind:'ticket'},true),['edit-work','edit-color','history','explore','more']);
+test('projects and tickets expose compact quick actions and preserve secondary operations',()=>{
+ assert.deepEqual(atlasContextActions({kind:'project'},true),['edit-work','add-task','explore','more']);
+ assert.deepEqual(atlasContextActions({kind:'ticket'},true),['edit-work','explore','more']);
  assert.deepEqual(atlasContextActions({kind:'ticket'},false),['explore','more']);
+ for(const kind of ['project','ticket']){
+   assert.deepEqual(atlasAdvancedActions({kind},true).map(action=>action.id),['read-context','edit-color','history']);
+   assert.deepEqual(atlasAdvancedActions({kind},false).map(action=>action.id),['read-context']);
+ }
 });
 test('non-work nodes never receive mutation actions without an explicit history layer',()=>{
  assert.deepEqual(atlasContextActions({kind:'meeting'},true),['explore','more']);
@@ -37,4 +41,7 @@ test('unknown or mismatched layer/entity combinations cannot expose mutations',(
   assert.deepEqual(atlasContextActions({kind:'unknown'},true,'projects'),['explore','more']);
   assert.deepEqual(atlasContextActions({kind:'project'},true,'notes'),['explore','more']);
   assert.deepEqual(atlasContextActions({kind:'ticket'},true,'unknown'),['explore','more']);
+  for(const [kind,layer] of [['unknown','projects'],['project','notes'],['ticket','unknown']]){
+    assert.deepEqual(atlasAdvancedActions({kind},true,layer).map(action=>action.id),['read-context']);
+  }
 });

@@ -465,7 +465,7 @@ try{
  const toolbar=page.locator('#context-toolbar');
  await toolbar.waitFor({state:'visible'});
  assert.equal(await toolbar.getAttribute('data-entity-id'),'d-0');
- assert.equal(await toolbar.locator('.context-action').count(),6);
+ assert.equal(await toolbar.locator('.context-action').count(),4);
  await verifyStructureExploration(page);
  const toolbarSize=await toolbar.boundingBox();
  const beforeToolbarZoom=parseFloat(await page.locator('#zoom').textContent());
@@ -520,8 +520,7 @@ try{
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'context-toolbar.png')});
  await toolbar.locator('[data-context-back]').click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
- await toolbar.getByRole('button',{name:'Edit selected color',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await openSecondary(page,'edit-color','[name=entity-color]');
  assert.equal(await toolbar.locator('[name=entity-color]').count(),1);
  await page.keyboard.press('Escape');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
@@ -557,7 +556,8 @@ try{
  const grid=page.locator('#folder-grid'),folderShell=page.locator('#folder-actions #context-toolbar');
  assert.equal(await folderShell.getAttribute('data-docked'),'true');
  assert.equal(await folderShell.getByRole('button',{name:'Explore selected entity'}).count(),0);
- assert.equal(await folderShell.getByRole('button',{name:'Edit selected color'}).count(),1);
+ assert.equal(await folderShell.getByRole('button',{name:'Edit selected color'}).count(),0);
+ assert.equal(await folderShell.locator('.context-action').count(),4);
  await grid.focus();await page.keyboard.press('Enter');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
@@ -565,6 +565,7 @@ try{
  assert.equal(await folderShell.locator('[data-context-choice=full-properties]').count(),0);
  assert.equal(await folderShell.locator('[data-context-choice=toggle-children]').count(),1);
  assert.equal(await folderShell.locator('[data-context-choice=refresh]').count(),1);
+ assert.equal(await folderShell.locator('[data-context-choice=edit-color]').count(),1);
  await page.keyboard.press('Escape');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  const folderFrames=await page.evaluate(async()=>{
@@ -688,6 +689,8 @@ try{
    return samples;
  });
  assert.ok(focusFrames.some(f=>f.opacity>0&&f.opacity<1&&f.height>0),'actual atlas focus intermediate');
+ assert.match(await projectToolbar.locator('.context-focus-summary').textContent(),/Assigned to:/);
+ assert.ok(!(await projectToolbar.locator('.context-focus-summary').textContent()).includes('Project: Platform migration'));
  await projectToolbar.getByRole('button',{name:'Exit entity focus'}).click();
  await page.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle'&&Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
  assert.equal(await page.locator('#project-zoom').textContent(),projectFocusZoom);
@@ -696,6 +699,12 @@ try{
  await page.locator('#breadcrumbs [data-crumb-id="project:demo-project"]').click();
  await page.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Platform migration');
+ await projectToolbar.getByRole('button',{name:'Explore selected entity'}).click();
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ assert.ok(await projectToolbar.locator('.context-work-strip').count()>0,'actual outstanding-work distribution');
+ assert.match(await projectToolbar.locator('.context-focus-summary').textContent(),/Owner:/);
+ await projectToolbar.getByRole('button',{name:'Exit entity focus'}).click();
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
  const beforeProjectZoom=await page.locator('#project-zoom').textContent();
  await page.locator('[data-map="projects"][data-action="in"]').click();
  await page.waitForFunction(before=>document.querySelector('#project-zoom').textContent!==before,beforeProjectZoom);
@@ -726,6 +735,15 @@ try{
  await historyToolbar.locator('[data-context-back]').click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
 
+ await historyToolbar.getByRole('button',{name:'Explore selected entity'}).click();
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
+ assert.equal(await historyToolbar.locator('.context-note-preview').count(),1);
+ await historyToolbar.locator('.context-note-preview').click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.match(await historyToolbar.locator('.context-atlas-reading').textContent(),/Example note · not saved/);
+ await historyToolbar.locator('[data-context-back]').click();await waitEditorClosed(page);
+ await historyToolbar.getByRole('button',{name:'Exit entity focus'}).click();
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
  await verifyIdleCanvases('History');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-history.png')});
  await page.locator('[data-landmark="projects"]').click();await settle('projects');
@@ -842,7 +860,7 @@ try{
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Renamed in browser'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  assert.equal(await page.locator('#workspace-action-status').textContent(),'Changes saved');
  assert.equal(await page.locator('#workspace-action-status').isVisible(),true);
- await openQuick(page,'edit-color');
+ await openSecondary(page,'edit-color','[name=entity-color]');
  await toolbar.locator('[name=entity-color]').fill('#ab12cd');
  await toolbar.getByRole('button',{name:'Save color',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#breadcrumbs [aria-current=location]').style.getPropertyValue('--crumb-color')==='#ab12cd'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
@@ -930,7 +948,7 @@ try{
    await page.locator('#context-toolbar').getByRole('button',{name:'Save work item',exact:true}).click();
    await page.waitForFunction(expected=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details h2')?.textContent===expected,title);
  }
- await page.locator('[data-surface=projects] #context-toolbar').getByRole('button',{name:'Show related history',exact:true}).click();
+ await openSecondary(page,'history');
  await settle('notes');await page.click('#history-new');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.match(await creationToolbar.locator('.history-references').textContent(),/Direct task/);
@@ -946,8 +964,7 @@ try{
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  // R0 characterization: project editor retains a draft when navigation is cancelled,
  // surfaces a rejected save, and prevents layer changes while a save is pending.
- await page.locator('#context-toolbar').getByRole('button',{name:'Edit selected color',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await openSecondary(page,'edit-color','[name=entity-color]');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  const projectColorInput=page.locator('#context-toolbar input[name="entity-color"]');
  const projectColorSave=page.locator('#context-toolbar').getByRole('button',{name:'Save color',exact:true});
@@ -1317,14 +1334,15 @@ try{
   // state; changing views must not be required for responsive rules to apply.
   const initialToolbar=await mobileToolbar.evaluate(el=>({docked:el.dataset.docked,extended:el.dataset.extended,display:getComputedStyle(el).display,width:el.offsetWidth,height:el.offsetHeight,buttons:el.children.length}));
   assert.equal(initialToolbar.docked,'false',JSON.stringify({viewport:width,...initialToolbar}));
-  assert.equal(initialToolbar.extended,'true',JSON.stringify(initialToolbar));
+  assert.equal(initialToolbar.extended,'false',JSON.stringify(initialToolbar));
   assert.equal(initialToolbar.display,'grid',JSON.stringify(initialToolbar));
   try{await mobileToolbar.waitFor({state:'visible'});}catch(error){
     const geometry=await mobile.evaluate(()=>{const canvas=document.querySelector('#canvas'),toolbar=document.querySelector('#context-toolbar');return {canvas:canvas.getBoundingClientRect().toJSON(),toolbar:toolbar.getBoundingClientRect().toJSON(),rail:document.querySelector('.atlas-rail').getBoundingClientRect().toJSON(),zoom:document.querySelector('#zoom').textContent,buttons:[...toolbar.children].map(el=>({action:el.dataset.action,width:el.offsetWidth,height:el.offsetHeight}))};});
     throw new Error('Mobile contextual toolbar hidden: '+JSON.stringify({viewport:width,...geometry}),{cause:error});
   }
-  assert.equal(await mobileToolbar.getByRole('button',{name:'Show related history'}).count(),1);
-  assert.equal(await mobileToolbar.getByRole('button',{name:'Show related projects'}).count(),1);
+  assert.equal(await mobileToolbar.locator('.context-action').count(),4);
+  assert.equal(await mobileToolbar.getByRole('button',{name:'Show related history'}).count(),0);
+  assert.equal(await mobileToolbar.getByRole('button',{name:'Show related projects'}).count(),0);
   const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
   assert.ok(bounds.x>=mapBounds.x&&bounds.x+bounds.width<=mapBounds.x+mapBounds.width);
   assert.ok(bounds.y>=mapBounds.y&&bounds.y+bounds.height<=mapBounds.y+mapBounds.height);

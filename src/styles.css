@@ -344,14 +344,14 @@ canvas.dragging { cursor:grabbing; }
 .context-focus-summary p{margin:0;color:var(--text-secondary);font-size:12px}
 .context-focus-summary strong{font-size:14px}
 @media(max-width:600px){
-  .context-toolbar[data-fixed=true][data-docked=false]{grid-template-columns:repeat(3,minmax(0,1fr));width:192px}
+  .context-toolbar[data-fixed=true][data-docked=false]{grid-template-columns:repeat(2,minmax(0,1fr));width:192px}
   
 }
 @media(prefers-reduced-motion:reduce){
   .context-toolbar[data-fixed=true],.context-focus-summary{transition:none}
 }
 
-.context-toolbar[data-fixed=true][data-side=bottom]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.context-toolbar[data-fixed=true][data-side=bottom]{grid-template-columns:repeat(2,minmax(0,1fr))}
 .context-toolbar[data-fixed=true]{overflow:auto;overscroll-behavior:contain}
 
 
@@ -435,3 +435,17 @@ canvas.dragging { cursor:grabbing; }
 .context-summary-branch span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .context-summary-swatch{flex:0 0 7px;height:7px;border-radius:2px}
 .context-summary-link strong,.context-summary-branch strong{font-variant-numeric:tabular-nums}
+
+
+.context-work-strip{display:flex;height:8px;gap:2px;overflow:hidden;border-radius:3px}
+.context-work-strip span{min-width:0}
+.context-work-strip [data-work-status=todo],.context-work-mark[data-work-status=todo]{background:var(--text-secondary)}
+.context-work-strip [data-work-status=in-progress],.context-work-mark[data-work-status=in-progress]{background:var(--accent-selection)}
+.context-work-strip [data-work-status=blocked],.context-work-mark[data-work-status=blocked]{background:#f3c879}
+.context-fact-row{display:flex;align-items:center;gap:6px;min-width:0;font-size:12px}
+.context-fact-row>span:nth-child(2){flex:1}
+.context-work-mark{flex:0 0 7px;height:7px;border-radius:2px}
+.context-note-preview{display:block;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.45;min-height:44px;font-size:12px}
+.context-reference-groups{display:flex;justify-content:space-around;flex-wrap:wrap;gap:8px;min-height:44px}
+.context-reference-group{display:grid;gap:2px;min-width:0;text-align:center;font-size:11px}
+.context-reference-group strong{font-size:18px;font-variant-numeric:tabular-nums}
