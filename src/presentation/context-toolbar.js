@@ -55,7 +55,7 @@ function actionButton(action,activate){
  */
 export class ContextToolbar {
   #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#summaryLines=[];#focused=false;#fixed=false;
-  #reveal=new RevealMotion();#wanted=false;#pending=null;#lastPosition=null;#clipLimit=1;#viewportKey=null;
+  #reveal=new RevealMotion();#wanted=false;#pending=null;#lastPosition=null;#clipLimit=1;#viewportKey=null;#focusProgress=0;
   constructor(surface,{activate,fallback,invalidate}){
     this.#surface=surface;this.#activate=activate;this.#fallback=fallback;
     this.#root=element('div',undefined,'context-toolbar');
@@ -91,6 +91,7 @@ export class ContextToolbar {
     this.#summary=element('div',undefined,'context-focus-summary');
     this.#summary.hidden=!this.#fixed;this.#summary.inert=!this.#focused;this.#root.append(this.#summary);
     this.#renderSummary();
+    this.setFocusProgress(this.#focusProgress);
     this.#syncExplore();
     this.#measure();
   }
@@ -102,7 +103,7 @@ export class ContextToolbar {
     const wasFixed=this.#fixed;
     this.#fixed=!container&&this.#surface.dataset.surface==='companies';
     if(wasFixed!==this.#fixed){
-      this.#reveal.start(0,performance.now(),0);this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
+      this.#reveal.start(0,performance.now(),0);this.#focusProgress=0;this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
       if(this.#pending){const p=this.#pending;this.#pending=null;this.#applyActions(p.node,p.actions,p.key);}
       for(const name of ['opacity','clip-path','visibility'])this.#root.style.removeProperty(name);
       this.#root.dataset.visible='false';this.#root.inert=true;
@@ -119,7 +120,8 @@ export class ContextToolbar {
     const key=JSON.stringify(viewport);if(key===this.#viewportKey)return;this.#viewportKey=key;
     this.#root.dataset.side=side;
     const maxWidth=Math.max(1,viewport.right-viewport.left-16);
-    const maxHeight=Math.max(1,viewport.bottom-viewport.top-16);
+    const available=viewport.bottom-viewport.top;
+    const maxHeight=Math.max(1,side==='bottom'?Math.min(available-16,Math.floor(available*.55)):available-16);
     this.#root.style.maxWidth=maxWidth+'px';this.#root.style.maxHeight=maxHeight+'px';
     this.#measure();
   }
@@ -127,7 +129,8 @@ export class ContextToolbar {
     if(!this.#size)return null;
     const current=this.#summary?.offsetHeight??0;
     const expanded=this.#summary?Math.min(144,this.#summary.scrollHeight+16):0;
-    return {width:this.#size.width,height:this.#size.height-current+(focused?expanded:0)};
+    const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;
+    return {width:this.#size.width,height:Math.min(maximum,this.#size.height-current+(focused?expanded:0))};
   }
   get fixed(){return this.#fixed;}
   #syncExplore(){const b=this.#root.querySelector('[data-action=explore]');if(b){b.querySelector('span').textContent=this.#focused?'Exit':'Explore';b.setAttribute('aria-label',this.#focused?'Exit entity focus':'Explore selected entity');}}
@@ -137,6 +140,15 @@ export class ContextToolbar {
     this.#focused=focused;this.#root.dataset.focused=String(focused);this.#syncExplore();
     if(focused&&changed){this.#summaryLines=summary;this.#renderSummary();}
     if(this.#summary)this.#summary.inert=!focused;
+    this.#measure();
+  }
+  setFocusProgress(progress){
+    if(!this.#fixed||!this.#summary)return;
+    const value=Math.max(0,Math.min(1,progress));
+    if(this.#focusProgress===value&&this.#summary.style.maxHeight)return;
+    this.#focusProgress=value;
+    Object.assign(this.#summary.style,{maxHeight:144*value+'px',opacity:String(value),padding:(8*value)+'px 8px',
+      borderTopWidth:value+'px',overflow:value===1?'auto':'hidden'});
     this.#measure();
   }
   presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
@@ -180,7 +192,9 @@ export class ContextToolbar {
       if(p.left<anchor.right&&p.right>anchor.left&&p.top<anchor.bottom&&p.bottom>anchor.top){
         this.#clipLimit=Math.max(0,Math.min(1,p.side==='bottom'?(anchor.top-p.top)/(p.bottom-p.top):(anchor.left-p.left)/(p.right-p.left)));
       }
-      return p;
+      const value=Math.min(this.#reveal.value,this.#clipLimit);
+      if(value===0)return null;
+      return {...p,right:p.side==='right'?p.left+(p.right-p.left)*value:p.right,bottom:p.side==='bottom'?p.top+(p.bottom-p.top)*value:p.bottom};
     }
     const point=this.#fixed?fixedContextToolbar(anchor,this.#size,viewport):placeContextToolbar(anchor,this.#size,viewport,reserved,preferred);
     return point?{...point,right:point.left+this.#size.width,bottom:point.top+this.#size.height}:null;
