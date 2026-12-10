@@ -1,4 +1,5 @@
 import {Organization} from '../domain/organization.js';
+import {planNoteAttachments} from './note-attachments.js';
 import {applyCommand} from './commands.js';
 
 /**
@@ -33,9 +34,15 @@ export function initialWorkspace(org){return snapshot(org,0);}
  * @returns {WorkspaceSnapshot}
  */
 export function executeWorkspace(current,command,expectedRevision){
+  return prepareWorkspaceCommand(current,command,expectedRevision).snapshot;
+}
+
+/** Adapters commit this snapshot and attachment delta in one transaction. */
+export function prepareWorkspaceCommand(current,command,expectedRevision){
   if(current.revision!==expectedRevision)throw new RevisionConflict();
   const org=hydrateWorkspace(current);
-  return snapshot(applyCommand(org,command),current.revision+1);
+  const next=snapshot(applyCommand(org,command),current.revision+1);
+  return {snapshot:next,attachments:planNoteAttachments(current,next,command)};
 }
 
 /** Restore the shared snapshot using the authoritative domain validation.
