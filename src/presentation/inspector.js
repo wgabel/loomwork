@@ -3,14 +3,15 @@ import {renderWorkSection} from './work-section.js';
 import {colorEditor} from './color-editor.js';
 import {EditorSession} from './editor-session.js';
 
-/** One inspector for every entity type. Receives data and commands through ports. */
+/** Owns live Structure editor controls and their shared command session.
+ * The contextual shell borrows individual forms/sections; this source never opens as a panel. */
 export class Inspector {
-  #root;#callbacks;#session;#key=null;#toggleButton=null;#status=null;#layoutControls=null;
+  #root;#callbacks;#session;#key=null;#status=null;#layoutControls=null;
   constructor(root,callbacks){this.#root=root;this.#callbacks=callbacks;this.#session=new EditorSession((command,revision)=>callbacks.execute(command,revision));}
   get busy(){return this.#session.busy;}
   announce(message,state=''){if(this.#status){this.#status.textContent=message;this.#status.dataset.state=state;}}
   canLeave(){return this.#session.canLeave({onPending:()=>this.announce('Wait for the current save to finish.','error'),confirmDiscard:()=>window.confirm('Discard unsaved changes to this entity?')});}
-  reset(){this.#status=null;this.#toggleButton=null;this.#layoutControls=null;this.#key=null;this.#session.reset();this.#root.replaceChildren();}
+  reset(){this.#status=null;this.#layoutControls=null;this.#key=null;this.#session.reset();this.#root.replaceChildren();}
   clearSelection(){this.reset();this.#root.append(element('h2','Structure'),element('p','Select a node to inspect or edit it.','muted'));}
   /** Borrow existing controls and status with live EditorSession bindings.
    * Each loan owns its original slot, including temporarily opened sections. */
@@ -40,9 +41,8 @@ export class Inspector {
   render(model,{writable,revision,color,layout}){
     const {node,parent,candidates,findParents,actions,children,canAddExternal,linkCandidates,findLinkTargets,links}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length,color]);
-    if(key===this.#key){if(this.#toggleButton)this.#toggleButton.textContent=this.#callbacks.collapsed(node.id)?'Expand':'Collapse';this.syncLayout(layout);return;}
+    if(key===this.#key){this.syncLayout(layout);return;}
     const workWasOpen=Boolean(this.#root.querySelector('.work-section')?.open),layoutWasOpen=Boolean(this.#layoutControls?.section.open);
-    this.#toggleButton=null;
     this.#key=key;
     const heading=element('h2',node.name);
     const subtitle=element('p',children.length+' direct '+(children.length===1?'child':'children'));
@@ -113,11 +113,6 @@ export class Inspector {
         collaboration.append(form);
       }
     }
-    const nav=element('div',undefined,'actions');
-    nav.append(button('Focus',()=>this.#callbacks.focus(node.id)));
-    if(children.length){this.#toggleButton=button(this.#callbacks.collapsed(node.id)?'Expand':'Collapse',()=>this.#callbacks.toggle(node.id));nav.append(this.#toggleButton);}
-    const reset=button('Discard draft / refresh',()=>{if(!this.canLeave())return;this.#session.clearView();this.#key=null;this.#callbacks.refresh();});
-    actionBlock.append(nav);
     const layoutSection=element('details',undefined,'layout-settings');
     layoutSection.append(element('summary','Canvas placement'));
     layoutSection.open=layoutWasOpen;
@@ -140,6 +135,6 @@ export class Inspector {
     if(children.length>100)childList.append(element('p','Use search for remaining children.'));
     if(!writable)status.textContent='Read-only demo. Choose Local workspace to edit.';
     const workSection=renderWorkSection(model.work,{writable,controls,draftChecks,updateDirty,run});workSection.open=workWasOpen;
-    this.#root.replaceChildren(header,props,actionBlock,status,workSection,...(writable?[reset]:[]),childList,...(links.length||linkCandidates.length?[collaboration]:[]),advanced);
+    this.#root.replaceChildren(header,props,actionBlock,status,workSection,childList,...(links.length||linkCandidates.length?[collaboration]:[]),advanced);
   }
 }
