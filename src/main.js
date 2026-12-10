@@ -119,7 +119,7 @@ function closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
   if(!contextToolbar.editing){contextToolbar.cancelEditorContinuation();return true;}
   if(!saved&&!inspector.canLeave())return false;
   // Rebuild before closing: reduced motion can run the continuation synchronously.
-  if(!saved){inspector.reset();updatePanels(transition.target??viewport.scene);}
+  if(!saved&&inspector.busy){inspector.reset();updatePanels(transition.target??viewport.scene);}
   contextToolbar.closeEditor({restoreFocus,onClosed:next});
   return true;
 }
