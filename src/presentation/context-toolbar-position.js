@@ -54,3 +54,14 @@ export function accommodateContextCamera(camera,node,viewport,size,extent,{focus
   const choose=(v,min,max)=>max<min?(min+max)/2:focus?(min+max)/2:Math.max(min,Math.min(max,v));
   return {x:camera.x+choose(x,minX,maxX)-x,y:camera.y+choose(y,minY,maxY)-y,scale:camera.scale};
 }
+
+/** Correct once from the actually painted anchor, after estimated placement.
+ * Never change scale or chase neighboring graph markers. */
+export function contextCameraCorrection(anchor,position,viewport){
+  const gap=8;
+  if(!anchor||!position)return {dx:0,dy:0};
+  const dx=position.side==='right'?Math.min(0,viewport.right-gap-position.right):0;
+  const dy=position.side==='bottom'?Math.min(0,viewport.bottom-gap-position.bottom):0;
+  return {dx:Math.max(dx,Math.min(0,viewport.left+gap-anchor.left)),
+    dy:Math.max(dy,Math.min(0,viewport.top+gap-anchor.top))};
+}
