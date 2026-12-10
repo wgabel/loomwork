@@ -3,6 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {workCommandTypes} from '../src/application/work-commands.js';
 import {historyCommandTypes} from '../src/application/history-commands.js';
+import {exportNote} from '../src/application/note-export.js';
 import {OrganizationClient} from '../src/application/organization-client.js';
 
 const help=`Loomwork CLI (run npm start in another terminal)
@@ -18,6 +19,7 @@ const help=`Loomwork CLI (run npm start in another terminal)
   npm run cli -- history-add --title "Rich note" --document '{"version":1,"blocks":[{"type":"text","text":"Notes"}]}'
   npm run cli -- history-update --id NOTE --document JSON --attachments-file attachments.json
   npm run cli -- history-image --id NOTE --image IMAGE --output screenshot.png
+  npm run cli -- history-export --id NOTE --format html --output note.html
   npm run cli -- history-remove --id NOTE
   npm run cli -- work-add --title "Review API" --project PROJECT --assignee d-0-t-0
   npm run cli -- work-update --id ITEM --status in-progress
@@ -29,14 +31,22 @@ const help=`Loomwork CLI (run npm start in another terminal)
 Options: --url http://127.0.0.1:4173, --id (optional for add).
 Output is JSON; failures use stderr and nonzero exit status.`;
 try{
-  const {values,positionals}=parseArgs({allowPositionals:true,options:{help:{type:'boolean'},url:{type:'string',default:process.env.LOOMWORK_URL??'http://127.0.0.1:4173'},id:{type:'string'},parent:{type:'string'},name:{type:'string'},external:{type:'string'},internal:{type:'string'},title:{type:'string'},owner:{type:'string'},project:{type:'string'},assignee:{type:'string'},status:{type:'string'},dependency:{type:'string'},color:{type:'string'},participants:{type:'string'},timestamp:{type:'string'},content:{type:'string'},document:{type:'string'},'attachments-file':{type:'string'},image:{type:'string'},output:{type:'string'},kind:{type:'string'},references:{type:'string'}}});
+  const {values,positionals}=parseArgs({allowPositionals:true,options:{help:{type:'boolean'},url:{type:'string',default:process.env.LOOMWORK_URL??'http://127.0.0.1:4173'},id:{type:'string'},parent:{type:'string'},name:{type:'string'},external:{type:'string'},internal:{type:'string'},title:{type:'string'},owner:{type:'string'},project:{type:'string'},assignee:{type:'string'},status:{type:'string'},dependency:{type:'string'},color:{type:'string'},participants:{type:'string'},timestamp:{type:'string'},content:{type:'string'},document:{type:'string'},'attachments-file':{type:'string'},image:{type:'string'},format:{type:'string'},output:{type:'string'},kind:{type:'string'},references:{type:'string'}}});
   const [type,...extra]=positionals;
   if(values.help||!type){console.log(help);}
   else{
-    if(extra.length||!['list','history-image','add','rename','move','link','unlink','set-color',...workCommandTypes,...historyCommandTypes].includes(type))throw new Error('Unknown command; use --help');
+    if(extra.length||!['list','history-image','history-export','add','rename','move','link','unlink','set-color',...workCommandTypes,...historyCommandTypes].includes(type))throw new Error('Unknown command; use --help');
     const client=new OrganizationClient(values.url);
     const snapshot=await client.snapshot();
     if(type==='list')console.log(JSON.stringify(snapshot,null,2));
+    else if(type==='history-export'){
+      if(!values.id||!values.output)throw new Error('history-export requires --id and --output');
+      const entry=snapshot.history.find(note=>note.id===values.id);
+      if(!entry)throw new Error('History entry not found');
+      const result=await exportNote(entry,values.format??'html',(noteId,imageId)=>client.getImage(noteId,imageId));
+      writeFileSync(values.output,result.text,{flag:'wx',encoding:'utf8'});
+      console.log(JSON.stringify({mime:result.mime,byteLength:Buffer.byteLength(result.text),output:values.output}));
+    }
     else if(type==='history-image'){
       if(!values.id||!values.image||!values.output)throw new Error('history-image requires --id, --image and --output');
       const image=await client.getImage(values.id,values.image);
