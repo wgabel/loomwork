@@ -15,3 +15,12 @@ Editor navigation uses the existing draft and pending-save guards. Successful co
 ## Verification
 
 27 targeted tests passed in an isolated V8 harness against branch modules, including three new action-policy cases which failed before implementation. Browser regression additions cover real task edits, history edits, rejected color saves and pending guards, reading surfaces, and actual intermediate focus summary geometry. Full Node, CI and browser runs are pending because local GitHub DNS resolution fails. No physical-device or complete interaction parity claim is made.
+
+
+## Creation and contextual work migration
+
+New Project and New entry open the existing contextual shell below their explicit initiating controls when no entity is being edited. Standalone creation temporarily clears the selection, without inventing a graph entity or moving the map to a synthetic anchor. Cancel restores the prior selection. Add task stays anchored to the real selected parent project. The original form, status, command, revision and EditorSession are retained; the creation view is released only after the accepted command completes or a guarded cancellation occurs. Creation uses the existing bounded reveal and editor animation, not a second popup.
+
+Structure More exposes Work when the entity has relevant work or permitted creation actions. This transfers the existing work section (including task status, assignment and dependency controls), using the existing ownership helper. Full properties is retained as explicit fallback for final parity verification, along with Folder behavior.
+
+Verification: 30 targeted tests passed in an isolated V8 harness against branch modules, including three new placement/availability tests; modified JS was syntax-checked. Browser regressions cover real contextual creation and work saves, refused history-draft discard, empty history and mobile creation at 320/390px. Full CI and physical-device verification remain pending (local git DNS resolution fails). Do not remove the legacy panel before final regression and functionality audit.
