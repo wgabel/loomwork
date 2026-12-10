@@ -124,7 +124,7 @@ function closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
   contextToolbar.closeEditor({restoreFocus,onClosed:next});
   return true;
 }
-const advancedEditorIds=new Set(['move','add-root','relationships','placement','children','entity-details']);
+const advancedEditorIds=new Set(['move','add-root','relationships','placement','children','entity-details','work']);
 function continueContextEditor(action,id){
   return closeContextEditor({restoreFocus:false,next:()=>{
     if(byId('atlas-stage').dataset.layer!=='companies'||!contextToolbar.fixed||session.workspace?.selectedId!==id)return;

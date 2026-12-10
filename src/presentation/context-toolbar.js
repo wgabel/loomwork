@@ -1,5 +1,5 @@
 import {element,button} from './dom.js';
-import {placeContextToolbar,fixedContextToolbar} from './context-toolbar-position.js';
+import {placeContextToolbar,fixedContextToolbar,creationContextPosition} from './context-toolbar-position.js';
 import {RevealMotion} from '../canvas/reveal-motion.js';
 
 /** Action availability comes from the same entity query consumed by Inspector.
@@ -40,8 +40,9 @@ export function advancedContextActions(model,{writable,spatial}){
   if(model.links.length||(writable&&model.linkCandidates.length))add('relationships','Relationships');
   if(spatial)add('placement','Canvas placement');
   if(model.children.length)add('children','Children');
+  if(model.work&&(model.work.projects.length||model.work.items.length||(writable&&(model.work.canCreateProject||model.work.canCreateItem))))add('work','Work');
   add('entity-details','Entity details');
-  add('full-properties','Work and full properties');
+  add('full-properties','Full properties');
   return actions;
 }
 
@@ -49,7 +50,7 @@ const editorTitles={
   edit:'Rename',add:'Add child','edit-color':'Change color',more:'More actions',
   move:'Change parent','add-root':'Add root node',relationships:'Relationships',
   placement:'Canvas placement',children:'Children','entity-details':'Entity details',
-  'edit-work':'Edit work','edit-history':'Edit history entry','read-context':'Details'
+  'edit-work':'Edit work','edit-history':'Edit history entry','read-context':'Details',work:'Work','new-project':'New project','new-task':'New task','new-history':'New history entry'
 };
 
 const definitions={
@@ -166,7 +167,8 @@ export class ContextToolbar {
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
     header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
-    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+action+'"]')?action:'more';
+    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
+    this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:'more';
     this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
     this.#paintEditor();this.#invalidate();return true;
@@ -206,7 +208,7 @@ export class ContextToolbar {
     this.#measure();
   }
   configureViewport(viewport){
-    if(!this.#fixed)return;
+    if(!this.#fixed||this.#pending&&this.#lastPosition)return;
     const side=viewport.side??(viewport.right-viewport.left>=600?'right':'bottom');
     const key=JSON.stringify(viewport);if(key===this.#viewportKey)return;this.#viewportKey=key;
     this.#root.dataset.side=side;
@@ -215,6 +217,19 @@ export class ContextToolbar {
     const maxHeight=Math.max(1,side==='bottom'?Math.min(available-16,Math.floor(available*.55)):available-16);
     this.#root.style.maxWidth=maxWidth+'px';this.#root.style.maxHeight=maxHeight+'px';
     this.#measure();
+  }
+  /** No selected entity exists: use the initiating control instead of
+   * inventing a graph node or moving the map. */
+  prepareCreation(title){
+    this.setActions({id:'',name:title},[]);
+  }
+  creationPosition(anchor,viewport){
+    // Retire the previous entity menu from its displayed side first.
+    if(this.#pending&&this.#lastPosition)return this.#lastPosition;
+    this.#clipLimit=1;
+    this.configureViewport({...viewport,top:anchor.bottom,side:'bottom'});
+    if(!this.#size)return null;
+    return creationContextPosition(anchor,this.#size,viewport);
   }
   targetSize(focused=this.#focused){
     if(!this.#size)return null;

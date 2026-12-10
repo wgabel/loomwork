@@ -75,3 +75,13 @@ export function contextViewportBounds(width,height,reserved=[]){
   const right=Math.max(Math.min(100,width),Math.min(width,...rail.map(r=>r.left)));
   return {left:0,top:0,right,bottom:Math.max(Math.min(100,height),Math.min(height,...bottom.map(r=>r.top))),side:width>=600?'right':'bottom'};
 }
+
+
+/** Standalone creation has no entity marker. Its explicit initiating control
+ * is the anchor; open below it without changing the map camera. */
+export function creationContextPosition(anchor,size,viewport){
+  const gap=8,top=anchor.bottom+gap;
+  if(size.width<=0||size.height<=0||size.width>viewport.right-viewport.left-2*gap||top+size.height>viewport.bottom-gap)return null;
+  const left=Math.max(viewport.left+gap,Math.min(anchor.left,viewport.right-gap-size.width));
+  return {left,top,right:left+size.width,bottom:top+size.height,side:'bottom'};
+}

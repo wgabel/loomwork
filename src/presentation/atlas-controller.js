@@ -41,7 +41,9 @@ export class AtlasController {
     for(const map of Object.values(this.maps)){
       map.toolbar=this.toolbar;
       map.resolveOverlay=(anchor,labels,reserved)=>{
-        if(!this.toolbar||!anchor||!map.selectedId)return null;
+        if(!this.toolbar)return null;
+        if(this.creation&&this.creation.kind!=='task')return this.creationPosition(map,reserved);
+        if(!anchor||!map.selectedId)return null;
         if(reserved.some(r=>r.left<=anchor.left&&r.right>=anchor.right&&r.top<=anchor.top&&r.bottom>=anchor.bottom))return null;
         const bounds=map.contextBounds(reserved);this.toolbar.configureViewport(bounds);
         return this.toolbar.position(anchor,bounds,reserved,labels);
@@ -64,13 +66,24 @@ export class AtlasController {
     if(this.deck?.active!=='companies'&&(this.toolbar?.editing||this.toolbar?.editorTransitioning))return this.closeContextEditor({restoreFocus:false});
     return this.editorSession.canLeave({confirmDiscard:()=>window.confirm('Discard unsaved changes?'),discard:this.discardDraft});
   }
-  closeContextEditor({saved=false,restoreFocus=true}={}){
+  closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
     if(!this.toolbar?.editing){this.toolbar?.cancelEditorContinuation();return true;}
+    // Creation owns its view until the accepted command's onSaved callback.
+    if(saved&&this.creation)return true;
     const dirty=this.editorSession.busy;
     if(!saved&&!this.editorSession.canLeave({confirmDiscard:()=>window.confirm('Discard unsaved changes?'),onPending:()=>this.announce('Wait for the current save to finish.')}))return false;
-    this.toolbar.closeEditor({restoreFocus});
-    if(!saved&&dirty){this.detailKey=null;this.renderDetails();}
-    this.maps[this.deck.active]?.invalidate();return true;
+    const creation=this.creation,map=this.maps[this.deck.active];
+    if(creation&&!saved){
+      this.creation=null;
+      map.selectedId=map.scene?.byId.has(creation.returnId)?creation.returnId:null;
+      if(map.kind==='projects'){
+        const selected=map.scene?.byId.get(map.selectedId);
+        this.projectContext=selected?(selected.kind==='project'?selected.id:selected.record.projectId):null;
+      }
+      this.detailKey=null;this.editorSession.clearView();this.renderDetails();this.updateLandmarks();this.syncToolbar();
+    }else if(!saved&&dirty){this.detailKey=null;this.renderDetails();}
+    this.toolbar.closeEditor({restoreFocus,onClosed:next??(creation&&restoreFocus&&creation.kind!=='task'?()=>byId(creation.kind==='history'?'history-new':'project-new').focus({preventScroll:true}):null)});
+    map?.invalidate();return true;
   }
   openContextEditor(action,node){
     if(this.toolbar?.editing||this.toolbar?.editorTransitioning||this.creation)return;
@@ -253,27 +266,45 @@ export class AtlasController {
     }else return false;
     this.detailKey=null;this.renderNavigation();this.renderDetails();this.updateLandmarks();this.syncAnchor();this.syncToolbar();return true;
   }
+  creationPosition(map,reserved){
+    const button=byId(this.creation.kind==='history'?'history-new':'project-new');
+    const canvas=map.canvas.getBoundingClientRect(),r=button.getBoundingClientRect();
+    const anchor={left:r.left-canvas.left,top:r.top-canvas.top,right:r.right-canvas.left,bottom:r.bottom-canvas.top};
+    return this.toolbar.creationPosition(anchor,map.contextBounds(reserved));
+  }
   beginCreation(kind,projectId=null){
     const layer=kind==='history'?'notes':'projects',map=this.maps[layer];
-    if(!this.getEditState().writable||this.deck.active!==layer||!this.canLeave())return;
+    if(!this.getEditState().writable||this.deck.active!==layer)return;
     if(kind==='task'&&!this.getWorkspace().organization.work.project(projectId))return;
+    if(this.toolbar?.editing){
+      this.closeContextEditor({restoreFocus:false,next:()=>{if(this.deck.active===layer)this.beginCreation(kind,projectId);}});return;
+    }
+    if(this.toolbar?.editorTransitioning||!this.canLeave())return;
     map.leaveFocus({restore:true});
-    this.creation={kind,projectId,returnId:this.creation?.returnId??map.selectedId};map.selectedId=null;map.invalidate();this.detailKey=null;
-    this.renderDetails();this.updateLandmarks();this.syncToolbar();this.openInspector?.();
-    byId('atlas-details').querySelector('input:not([type=search])')?.focus();
+    const returnId=map.selectedId;
+    this.creation={kind,projectId,returnId};this.detailKey=null;
+    // A task is anchored to its real parent. Standalone creation instead
+    // opens from its explicit header control, even on an empty map.
+    map.selectedId=kind==='task'?projectId:null;map.correctionPending=false;
+    this.renderDetails();this.updateLandmarks();
+    const root=byId('atlas-details'),form=root.querySelector('form'),input=form?.querySelector('input:not([type=search])');
+    const borrowed=borrowControls(form,input,root.querySelector('[role="status"]'));
+    if(!borrowed){this.creation=null;map.selectedId=returnId;this.detailKey=null;this.renderDetails();this.syncToolbar();return;}
+    this.closeInspector();
+    if(kind!=='task')this.toolbar.prepareCreation(kind==='history'?'New history entry':'New project');
+    if(!this.toolbar.showEditor('new-'+kind,borrowed,()=>this.cancelCreation())){
+      borrowed.release();this.creation=null;map.selectedId=returnId;this.detailKey=null;this.renderDetails();this.syncToolbar();return;
+    }
+    if(kind==='task')map.accommodateEditor();
+    map.invalidate();
   }
   newProject(){this.beginCreation('project');}
   newTask(projectId){this.beginCreation('task',projectId);}
   newEntry(){this.beginCreation('history');}
-  cancelCreation(){
-    if(!this.creation||!this.canLeave())return;
-    const map=this.maps[this.deck.active],id=this.creation.returnId;
-    this.creation=null;this.detailKey=null;this.editorSession.clearView();
-    if(id&&map.scene?.byId.has(id))map.select(id,{center:false});
-    else {if(this.deck.active==='projects')this.projectContext=null;this.renderDetails();this.updateLandmarks();this.syncToolbar();}
-  }
+  cancelCreation(){if(this.creation)this.closeContextEditor();}
   creationSaved(layer,id){
     if(this.deck.active!==layer)return;
+    if(this.creation)this.toolbar.closeEditor({restoreFocus:false});
     this.creation=null;this.detailKey=null;this.editorSession.clearView();
     const map=this.maps[layer];
     if(layer==='projects'){
@@ -306,7 +337,8 @@ export class AtlasController {
   syncToolbar(){
     const map=this.maps[this.deck.active],node=map?.scene?.byId.get(map.selectedId);
     if(!map||!this.toolbar)return;
-    if(!node||this.creation){this.toolbar.hide();map.invalidate();return;}
+    if(this.creation){map.invalidate();return;}
+    if(!node){this.toolbar.hide();map.invalidate();return;}
     const writable=this.getEditState().writable&&!(map.kind==='projects'?this.sampleProjects:this.sampleHistory);
     this.toolbar.setActions(node,atlasContextActions(node,writable,map.kind));
     if(map.focusId===node.id)this.toolbar.setFocus(true,this.focusSummary(node,map.kind));
@@ -425,7 +457,7 @@ export class AtlasController {
       root.replaceChildren(element('h2',creation.kind==='project'?'New project':'New task'),editor,status);return;
     }
     if(layer==='notes'&&edit.writable&&!this.sampleHistory&&(node||this.creation?.kind==='history')){
-      const org=this.getWorkspace().organization,entry=node?org.history.get(node.id):null;
+      const org=this.getWorkspace().organization,entry=!this.creation&&node?org.history.get(node.id):null;
       const status=element('p','','muted');status.setAttribute('role','status');
       const view=this.editorSession.beginView({writable:true,revision:edit.revision,announce:message=>{status.textContent=message;}});
       const refs=this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor];
