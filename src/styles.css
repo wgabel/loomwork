@@ -388,3 +388,13 @@ canvas.dragging { cursor:grabbing; }
 @media(max-width:600px){.context-editor-fields input{font-size:16px}}
 
 .context-toolbar[data-fixed=true] .context-toolbar-actions,.context-inline-editor{grid-auto-rows:max-content;align-content:start}
+
+
+/* More is a compact chooser, not another all-properties surface. */
+.context-advanced-menu{display:grid;gap:4px;padding:0 4px 4px;min-width:0}
+.context-advanced-menu button{min-height:44px;text-align:left;justify-content:flex-start;white-space:normal;overflow-wrap:anywhere}
+.context-editor-fields>.layout-settings,.context-editor-fields>.entity-advanced,.context-editor-fields>.children{padding-top:0;border-top:0;min-width:0}
+.context-editor-fields>.layout-settings>summary,.context-editor-fields>.entity-advanced>summary,.context-editor-fields>.children>h3:first-child{display:none}
+.context-editor-fields select,.context-editor-fields input{width:100%;min-width:0;max-width:100%}
+.context-editor-fields input[type=checkbox]{width:auto}
+.context-editor-fields .entity-id{overflow-wrap:anywhere}
