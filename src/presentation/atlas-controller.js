@@ -2,6 +2,7 @@ import {LayerDeck,layerNames} from './layer-deck.js';
 import {AtlasMap} from '../canvas/atlas-map.js';
 import {buildProjectMap,buildHistoryMap} from '../canvas/atlas-layout.js';
 import {projectsInContext,historyInContext,defaultContextScope,historyAnchorForLayer,contextReferenceLabel,contextEntity} from '../application/atlas-query.js';
+import {renderNoteDocument} from './note-document-view.js';
 import {historyEditor} from './history-editor.js';
 import {projectEditor,taskEditor} from './work-editor.js';
 import {workStatuses} from '../domain/work.js';
@@ -456,7 +457,7 @@ export class AtlasController {
     const children=[];
     const map=this.maps[layer];
     if(layer==='notes'){
-      children.push(element('p',node.record.day+' · '+node.record.time+' · '+node.kind,'muted'),element('p',node.record.body??node.record.content??'','atlas-reading-body'));
+      children.push(element('p',node.record.day+' · '+node.record.time+' · '+node.kind,'muted'),renderNoteDocument(node.record));
       if(this.sampleHistory)children.push(element('p','Example note · not saved','muted'));
       else for(const ref of node.record.references??[])children.push(element('p',contextReferenceLabel(this.getWorkspace().organization,ref),'muted'));
     }else if(node.kind==='project'){

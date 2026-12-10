@@ -1,5 +1,6 @@
 import {button,element,field} from './dom.js';
 import {contextReferenceLabel,searchContextReferences} from '../application/atlas-query.js';
+import {noteDocument,noteText,editNoteDocument} from '../domain/note-document.js';
 import {historyKinds} from '../domain/history.js';
 
 const pad=n=>String(n).padStart(2,'0');
@@ -18,7 +19,10 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
   const initialTime=time.value;
   const kind=element('select');kind.name='history-kind';
   for(const value of historyKinds){const option=element('option',value);option.value=value;kind.append(option);}kind.value=original.kind;
-  const content=element('textarea');content.name='history-content';content.rows=6;content.value=original.content;
+  const content=element('textarea');content.name='history-content';content.rows=6;content.value=noteText(noteDocument(original));
+  // Native textareas normalize CRLF to LF. Preserve the exact original
+  // document when only metadata changes, rather than silently rewriting text.
+  const initialContent=content.value;
   const search=element('input');search.type='search';search.placeholder='Search nodes, projects or tickets';search.setAttribute('aria-label','Find reference');
   const type=element('select');type.setAttribute('aria-label','Reference type');
   for(const value of ['node','project','ticket']){const option=element('option',value==='node'?'Structure':value==='project'?'Project':'Ticket');option.value=value;type.append(option);}
@@ -52,7 +56,7 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
   },'quiet');
   search.addEventListener('input',renderChoices);type.addEventListener('change',renderChoices);
   const save=element('button',entry?'Save changes':'Save entry');save.type='submit';
-  const dirty=()=>title.value!==original.title||time.value!==initialTime||kind.value!==original.kind||content.value!==original.content||JSON.stringify(references)!==JSON.stringify(original.references);
+  const dirty=()=>title.value!==original.title||time.value!==initialTime||kind.value!==original.kind||content.value!==initialContent||JSON.stringify(references)!==JSON.stringify(original.references);
   view.draftChecks.push(dirty);view.controls.push(title,time,kind,content,search,type,options,add,save);
   form.addEventListener('input',view.updateDirty);form.addEventListener('change',view.updateDirty);
   form.addEventListener('submit',async e=>{
@@ -60,7 +64,7 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
     const id=entry?.id??crypto.randomUUID();
     let timestamp;
     try{timestamp=time.value===initialTime?original.timestamp:new Date(time.value).toISOString();}catch{view.announce('Enter a valid date and time');return;}
-    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,content:content.value,references};
+    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,document:content.value===initialContent?noteDocument(original):editNoteDocument(original,content.value),references};
     if(await session.run(view,command,dirty))onSaved?.(id);
   });
   const actions=element('div',undefined,'editor-actions');actions.append(save);

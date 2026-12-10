@@ -1031,7 +1031,8 @@ try{
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  assert.equal(await creationToolbar.getAttribute('data-side'),'bottom');
  await creationToolbar.locator('[name=history-title]').fill('Engineering meeting');
- await creationToolbar.locator('[name=history-content]').fill('Decision: review API');
+ const noteText='Decision: review API\n\nŻółć <img src=x onerror=alert(1)>';
+ await creationToolbar.locator('[name=history-content]').fill(noteText);
  assert.match(await creationToolbar.locator('.history-references').textContent(),/Engineering/);
  await page.getByRole('combobox',{name:'Reference type',exact:true}).selectOption('project');
  await page.getByRole('searchbox',{name:'Find reference'}).fill('Browser project');
@@ -1040,6 +1041,8 @@ try{
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details h2')?.textContent==='Engineering meeting');
  const journal=await (await page.request.get(url+'/api/organization')).json();
  const entry=journal.history.find(n=>n.title==='Engineering meeting');
+ assert.equal(entry.content,noteText);
+ assert.deepEqual(entry.document,{version:1,blocks:[{type:'text',text:noteText}]});
  assert.equal(entry.references.length,2);
  assert.equal(entry.references[0].id,'d-0');
  assert.equal(entry.references[1].type,'project');
@@ -1047,9 +1050,20 @@ try{
  await page.locator('#context-toolbar').getByRole('button',{name:'Edit history entry',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- await page.locator('#context-toolbar [name=history-content]').fill('Revised decision');
+ assert.equal(await page.locator('#context-toolbar [name=history-content]').inputValue(),noteText);
+ const revisedNote=noteText+'\nRevised decision';
+ await page.locator('#context-toolbar [name=history-content]').fill(revisedNote);
  await page.locator('#context-toolbar').getByRole('button',{name:'Save changes',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details [role=status]')?.textContent==='Changes saved');
+ const editedEntry=(await (await page.request.get(url+'/api/organization')).json()).history.find(n=>n.id===entry.id);
+ assert.deepEqual(editedEntry.document,{version:1,blocks:[{type:'text',text:revisedNote}]});
+ assert.equal(editedEntry.content,revisedNote);
+ await page.locator('#context-toolbar').getByRole('button',{name:'More selected entity actions'}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ const noteReader=page.locator('#context-toolbar .atlas-reading-body');
+ assert.equal(await noteReader.textContent(),revisedNote);
+ assert.equal(await noteReader.locator('img,script').count(),0,'note markup remains literal text');
+ await page.locator('#context-toolbar [data-context-back]').click();await waitEditorClosed(page);
  await layer('companies').click();await settle('companies');
  // Explicitly select a populated branch; portals must use native controls and
  // the same source identity and scope as the ordinary layer transition.
@@ -1290,20 +1304,22 @@ try{
      const first=await b.execute({type:'work-add',id:'first',title:'First',projectId:'build',assigneeId:'company'},project.revision);
      const second=await a.execute({type:'work-add',id:'second',title:'Second',projectId:'build',assigneeId:'company'},first.revision);
      const linked=await b.execute({type:'dependency-add',id:'second',dependencyId:'first'},second.revision);
-     const noted=await a.execute({type:'history-add',id:'journal',title:'Meeting',timestamp:'2026-12-09T10:30:00Z',content:'Notes',references:[{type:'node',id:'d-0'},{type:'ticket',id:'second'}]},linked.revision);
+     const legacy=await a.execute({type:'history-add',id:'journal',title:'Meeting',timestamp:'2026-12-09T10:30:00Z',content:'Notes\nŻółć',references:[{type:'node',id:'d-0'},{type:'ticket',id:'second'}]},linked.revision);
+     const document={version:1,blocks:[{type:'text',text:'Notes\n'},{type:'text',text:'Żółć'}]};
+     const noted=await b.execute({type:'history-update',id:'journal',document},legacy.revision);
      let invalid=false;
      try{await a.execute({type:'dependency-add',id:'first',dependencyId:'second'},noted.revision);}catch(e){invalid=/cycle/i.test(e.message);}
      const after=await a.snapshot();
      await a.close();await b.close();
      const reopened=new BrowserWorkspace(indexedDB,name);
      const saved=await reopened.snapshot();await reopened.close();
-     return {fulfilled:commands.filter(r=>r.status==='fulfilled').length,conflict:commands.some(r=>r.status==='rejected'&&/Revision conflict/.test(r.reason.message)),revision:current.revision,invalid,unchanged:JSON.stringify(after)===JSON.stringify(noted),reopened:JSON.stringify(saved)===JSON.stringify(noted),upgraded:initial.revision===7&&initial.records.length===19&&initial.history.length===0,history:saved.history[0].references.length,participants:saved.work.projects[0].participantIds};
+     return {fulfilled:commands.filter(r=>r.status==='fulfilled').length,conflict:commands.some(r=>r.status==='rejected'&&/Revision conflict/.test(r.reason.message)),revision:current.revision,invalid,unchanged:JSON.stringify(after)===JSON.stringify(noted),reopened:JSON.stringify(saved)===JSON.stringify(noted),upgraded:initial.revision===7&&initial.records.length===19&&initial.history.length===0,history:saved.history[0].references.length,rich:JSON.stringify(saved.history[0].document)===JSON.stringify(document)&&saved.history[0].content===legacy.history[0].content,participants:saved.work.projects[0].participantIds};
    }finally{
      await a.close();await b.close();
      await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase(name);r.onsuccess=resolve;r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Test database remained open'));});
    }
  });
- assert.deepEqual(idb,{fulfilled:1,conflict:true,revision:8,invalid:true,unchanged:true,reopened:true,upgraded:true,history:2,participants:['d-0']});
+ assert.deepEqual(idb,{fulfilled:1,conflict:true,revision:8,invalid:true,unchanged:true,reopened:true,upgraded:true,history:2,rich:true,participants:['d-0']});
  await staticPage.close();
  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true});
  mobile.on('pageerror',e=>errors.push(e.message));

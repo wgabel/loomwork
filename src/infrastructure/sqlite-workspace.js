@@ -35,7 +35,7 @@ CREATE TABLE IF NOT EXISTS project_participants (
   nodeId TEXT NOT NULL REFERENCES nodes(id) DEFERRABLE INITIALLY DEFERRED, position INTEGER NOT NULL, UNIQUE(projectId,nodeId)
 );
 CREATE TABLE IF NOT EXISTS history_entries (
-  id TEXT PRIMARY KEY, title TEXT NOT NULL, timestamp TEXT NOT NULL, content TEXT NOT NULL,
+  id TEXT PRIMARY KEY, title TEXT NOT NULL, timestamp TEXT NOT NULL, content TEXT NOT NULL, document TEXT,
   kind TEXT NOT NULL CHECK(kind IN ('note','meeting','decision')), position INTEGER NOT NULL
 );
 CREATE TABLE IF NOT EXISTS history_references (
@@ -64,6 +64,10 @@ export class SqliteWorkspace {
       this.#db.exec('PRAGMA foreign_keys=ON; PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL;');
       this.#transaction(true,()=>{
         this.#db.exec(schema);
+        // Existing workspaces keep their literal note text; add the optional
+        // structured representation without rewriting any existing entry.
+        if(!this.#db.prepare('PRAGMA table_info(history_entries)').all().some(column=>column.name==='document'))
+          this.#db.exec('ALTER TABLE history_entries ADD COLUMN document TEXT');
         this.#queries=Object.fromEntries(workspaceTables.map(table=>{
           const fields=tableFields[table];
           return [table,{

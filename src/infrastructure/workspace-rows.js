@@ -7,7 +7,7 @@ export const tableFields=Object.freeze({
   work_items:Object.freeze(['id','title','projectId','assigneeId','status','color','position']),
   dependencies:Object.freeze(['id','itemId','dependencyId','position']),
   project_participants:Object.freeze(['id','projectId','nodeId','position']),
-  history_entries:Object.freeze(['id','title','timestamp','content','kind','position']),
+  history_entries:Object.freeze(['id','title','timestamp','content','document','kind','position']),
   history_references:Object.freeze(['id','entryId','targetType','targetId','position'])
 });
 export const workspaceTables=Object.freeze(Object.keys(tableFields));
@@ -23,7 +23,7 @@ export function workspaceRows(snapshot){
     work_items:snapshot.work.items.map((w,position)=>({id:w.id,title:w.title,projectId:w.projectId,assigneeId:w.assigneeId,status:w.status,color:w.color??null,position})),
     dependencies:snapshot.work.items.flatMap(w=>w.dependsOn.map((dependencyId,position)=>({id:JSON.stringify([w.id,dependencyId]),itemId:w.id,dependencyId,position}))),
     project_participants:snapshot.work.projects.flatMap(p=>(p.participantIds??[]).map((nodeId,position)=>({id:JSON.stringify([p.id,nodeId]),projectId:p.id,nodeId,position}))),
-    history_entries:(snapshot.history??[]).map((n,position)=>({id:n.id,title:n.title,timestamp:n.timestamp,content:n.content,kind:n.kind,position})),
+    history_entries:(snapshot.history??[]).map((n,position)=>({id:n.id,title:n.title,timestamp:n.timestamp,content:n.content,document:n.document===undefined?null:JSON.stringify(n.document),kind:n.kind,position})),
     history_references:(snapshot.history??[]).flatMap(n=>n.references.map((ref,position)=>({id:JSON.stringify([n.id,ref.type,ref.id]),entryId:n.id,targetType:ref.type,targetId:ref.id,position})))
   };
 }
@@ -48,7 +48,7 @@ export function workspaceSnapshot(revision,rows){
       projects:ordered(rows.projects).map(p=>withColor({id:p.id,title:p.title,ownerId:p.ownerId,...(participants.has(p.id)?{participantIds:participants.get(p.id)}:{})},p.color)),
       items:ordered(rows.work_items).map(w=>withColor({id:w.id,title:w.title,projectId:w.projectId,assigneeId:w.assigneeId,status:w.status,dependsOn:deps.get(w.id)??[]},w.color))
     },
-    history:ordered(rows.history_entries??[]).map(n=>({id:n.id,title:n.title,timestamp:n.timestamp,content:n.content,kind:n.kind,references:references.get(n.id)??[]}))
+    history:ordered(rows.history_entries??[]).map(n=>({id:n.id,title:n.title,timestamp:n.timestamp,content:n.content,...(n.document==null?{}:{document:JSON.parse(n.document)}),kind:n.kind,references:references.get(n.id)??[]}))
   };
 }
 /** A full domain snapshot is still validated in memory, but only changed
@@ -60,7 +60,7 @@ export function workspaceChanges(previous,next){
     const upsert=[];
     for(const row of next[table]){
       const old=before.get(row.id);
-      if(!old||tableFields[table].some(field=>old[field]!==row[field]))upsert.push(row);
+      if(!old||tableFields[table].some(field=>field==='document'?(old[field]??null)!==(row[field]??null):old[field]!==row[field]))upsert.push(row);
       before.delete(row.id);
     }
     return {table,upsert,remove:[...before.keys()]};
