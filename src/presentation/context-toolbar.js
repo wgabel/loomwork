@@ -151,7 +151,7 @@ export class ContextToolbar {
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
     header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
-    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;this.#returnAction=action;
+    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+action+'"]')?action:'more';
     this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
     this.#paintEditor();this.#invalidate();return true;
