@@ -75,3 +75,15 @@
 ## Skills
 
 Repository writing-plans, using-superpowers, test-driven-development, verification-before-completion, node-link-and-diagram-layout, physics-tuning (fixed step/CCD), property-based-testing and Loomwork motion/design. Native execution and visual verification must be reported separately from source review.
+
+## Implementation checkpoint — exclusive ownership registry
+
+PR #78 merged; GitHub Actions run 48665805310 completed successfully. The reservation geometry and its native tests are now on main.
+
+This branch adds `src/canvas/island-registry.js` with `buildIslandRegistry(scene,{padding,detachedIds})` and `translateIslandScene(scene,registry,displacements)`. A visible root, expanded marker or explicitly detached pinned marker owns its own body; remaining direct children attach to their parent's body. Nested family anchors are references (`parentBodyId`), not duplicate movable members. This is a conservative, deterministic partition of the visible scene, not a recursive envelope. Every marker has exactly one owner; an attached pin fixes its own body, and a detached pin fixes its separate body even when it expands. Translation copies node geometry, updates anchors and edges through existing helpers, and rejects movement of fixed bodies. No changes to logical parent IDs, renderer or production scene behavior.
+
+Seven new focused registry tests cover nested ownership, pin detachment/growth/unpin, fixed-body movement, invalid input, 128 generated trees, collapse/re-expansion and multiple visible roots. All 11 reservation/registry tests passed in an isolated V8 harness against the actual fetched branch modules. This is not a full native Node suite, red/green execution or a browser check. Full CI is required before merge.
+
+Remaining Task 2 work: the placement integration must determine and preserve detachedIds from a pin's actual drop relative to its precomputed home reservation, and reconcile parent-relative pin storage with world-fixed automatic motion. The pure registry does not infer detachment, eliminate pre-existing overlaps, plan slots or implement reveal. Expanded bodies can have overlapping ancestor envelopes; the next solver must specify which contextual contacts are legitimate and never exempt unrelated territory. A large root family containing distant members is a pathological case to test, not permission to move all roots.
+
+Next slice: fixed-step island-only contact dynamics (Task 3), including chain propagation, fixed conflicts, deterministic coincident centers, bounded velocity and rest. Use the existing clock and renderer only when the laboratory integration is ready. This feature-specific checkpoint replaces a shared SESSION_HANDOFF.md append for this slice to avoid conflicts with parallel notes work.
