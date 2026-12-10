@@ -23,6 +23,11 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
   // Native textareas normalize CRLF to LF. Preserve the exact original
   // document when only metadata changes, rather than silently rewriting text.
   const initialContent=content.value;
+  // Inline block editing arrives with clipboard capture. Until then keep
+  // image-bearing documents intact when metadata is edited.
+  const hasImages=noteDocument(original).blocks.some(block=>block.type==='image');
+  content.readOnly=hasImages;
+  if(hasImages)content.title='Image note text is read-only until inline block editing is available';
   const search=element('input');search.type='search';search.placeholder='Search nodes, projects or tickets';search.setAttribute('aria-label','Find reference');
   const type=element('select');type.setAttribute('aria-label','Reference type');
   for(const value of ['node','project','ticket']){const option=element('option',value==='node'?'Structure':value==='project'?'Project':'Ticket');option.value=value;type.append(option);}
@@ -64,7 +69,7 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
     const id=entry?.id??crypto.randomUUID();
     let timestamp;
     try{timestamp=time.value===initialTime?original.timestamp:new Date(time.value).toISOString();}catch{view.announce('Enter a valid date and time');return;}
-    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,document:content.value===initialContent?noteDocument(original):editNoteDocument(original,content.value),references};
+    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,...(hasImages?{}:{document:content.value===initialContent?noteDocument(original):editNoteDocument(original,content.value)}),references};
     if(await session.run(view,command,dirty))onSaved?.(id);
   });
   const actions=element('div',undefined,'editor-actions');actions.append(save);

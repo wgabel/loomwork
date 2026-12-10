@@ -1,4 +1,5 @@
 import {Organization} from '../domain/organization.js';
+import {planNoteAttachments} from './note-attachments.js';
 import {applyCommand} from './commands.js';
 
 /**
@@ -8,7 +9,7 @@ import {applyCommand} from './commands.js';
  * @typedef {import('../domain/work.js').WorkSnapshot} WorkSnapshot
  * @typedef {{revision:number,records:ReadonlyArray<StructureRecord>,relationships:ReadonlyArray<CollaborationLink>,work:WorkSnapshot,history:import('../domain/history.js').HistoryRecord[]}} WorkspaceSnapshot
  * @typedef {{revision:number,records:ReadonlyArray<StructureRecord>,relationships?:ReadonlyArray<CollaborationLink>|null,work?:Partial<WorkSnapshot>|null,history?:import('../domain/history.js').HistoryRecord[]|null}} WorkspaceSnapshotInput
- * @typedef {{snapshot:()=>Promise<WorkspaceSnapshot>,execute:(command:Command,revision:number)=>Promise<WorkspaceSnapshot>}} WorkspaceClient
+ * @typedef {{snapshot:()=>Promise<WorkspaceSnapshot>,execute:(command:Command,revision:number)=>Promise<WorkspaceSnapshot>,getImage:(noteId:string,imageId:string)=>Promise<{mime:string,bytes:Uint8Array}|null>}} WorkspaceClient
  */
 
 /** Shared revisioned workspace contract. Storage adapters must read, validate,
@@ -33,9 +34,15 @@ export function initialWorkspace(org){return snapshot(org,0);}
  * @returns {WorkspaceSnapshot}
  */
 export function executeWorkspace(current,command,expectedRevision){
+  return prepareWorkspaceCommand(current,command,expectedRevision).snapshot;
+}
+
+/** Adapters commit this snapshot and attachment delta in one transaction. */
+export function prepareWorkspaceCommand(current,command,expectedRevision){
   if(current.revision!==expectedRevision)throw new RevisionConflict();
   const org=hydrateWorkspace(current);
-  return snapshot(applyCommand(org,command),current.revision+1);
+  const next=snapshot(applyCommand(org,command),current.revision+1);
+  return {snapshot:next,attachments:planNoteAttachments(current,next,command)};
 }
 
 /** Restore the shared snapshot using the authoritative domain validation.

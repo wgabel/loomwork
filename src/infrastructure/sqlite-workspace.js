@@ -2,7 +2,8 @@ import {DatabaseSync} from 'node:sqlite';
 import {mkdirSync} from 'node:fs';
 import {dirname} from 'node:path';
 import {createDemo} from './demo.js';
-import {initialWorkspace,executeWorkspace} from '../application/workspace-state.js';
+import {initialWorkspace,prepareWorkspaceCommand} from '../application/workspace-state.js';
+import {attachmentKey} from '../application/note-attachments.js';
 import {tableFields,workspaceTables,workspaceRows,workspaceSnapshot,workspaceChanges} from './workspace-rows.js';
 
 const schema=`
@@ -43,6 +44,11 @@ CREATE TABLE IF NOT EXISTS history_references (
   targetType TEXT NOT NULL CHECK(targetType IN ('node','project','ticket')), targetId TEXT NOT NULL,
   position INTEGER NOT NULL, UNIQUE(entryId,targetType,targetId)
 );
+CREATE TABLE IF NOT EXISTS note_images (
+  id TEXT PRIMARY KEY, entryId TEXT NOT NULL REFERENCES history_entries(id) DEFERRABLE INITIALLY DEFERRED,
+  mime TEXT NOT NULL CHECK(mime='image/png'), bytes BLOB NOT NULL
+);
+CREATE INDEX IF NOT EXISTS note_images_entry ON note_images(entryId);
 CREATE INDEX IF NOT EXISTS participants_node ON project_participants(nodeId);
 CREATE INDEX IF NOT EXISTS history_ref_target ON history_references(targetType,targetId);
 CREATE INDEX IF NOT EXISTS nodes_parent ON nodes(parentId);
@@ -110,10 +116,16 @@ export class SqliteWorkspace {
   execute(command,revision){
     return this.#transaction(true,()=>{
       const before=this.#rows(),current=workspaceSnapshot(this.#revision(),before);
-      const next=executeWorkspace(current,command,revision);
-      this.#write(before,next);
-      return next;
+      const {snapshot,attachments}=prepareWorkspaceCommand(current,command,revision);
+      for(const id of attachments.remove)this.#db.prepare('DELETE FROM note_images WHERE id=?').run(id);
+      this.#write(before,snapshot);
+      for(const image of attachments.add)this.#db.prepare('INSERT INTO note_images(id,entryId,mime,bytes) VALUES (?,?,?,?)').run(image.id,image.entryId,image.mime,image.bytes);
+      return snapshot;
     });
+  }
+  getImage(noteId,imageId){
+    const row=this.#db.prepare('SELECT mime,bytes FROM note_images WHERE id=?').get(attachmentKey(noteId,imageId));
+    return row?{mime:row.mime,bytes:row.bytes}:null;
   }
   close(){this.#db.close();}
 }

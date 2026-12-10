@@ -1,9 +1,11 @@
 import {createDemo} from './demo.js';
-import {initialWorkspace,executeWorkspace} from '../application/workspace-state.js';
+import {initialWorkspace,prepareWorkspaceCommand} from '../application/workspace-state.js';
+import {attachmentKey} from '../application/note-attachments.js';
 import {workspaceTables,workspaceRows,workspaceSnapshot,workspaceChanges} from './workspace-rows.js';
 
 export const WORKSPACE_DATABASE_NAME='loomwork-structure';
 const stores=['metadata',...workspaceTables];
+const imageStore='note_images';
 const requestResult=request=>new Promise((resolve,reject)=>{
   request.onsuccess=()=>resolve(request.result);
   request.onerror=()=>reject(request.error);
@@ -36,11 +38,11 @@ export class BrowserWorkspace {
     if(!this.#opening){
       this.#opening=new Promise((resolve,reject)=>{
         if(!this.#factory){reject(new Error('IndexedDB is unavailable'));return;}
-        const request=this.#factory.open(this.#name,2);
+        const request=this.#factory.open(this.#name,3);
         let blocked=false;
         request.onupgradeneeded=event=>{
           const db=request.result;
-          for(const name of stores)if(!db.objectStoreNames.contains(name))db.createObjectStore(name,{keyPath:'id'});
+          for(const name of [...stores,imageStore])if(!db.objectStoreNames.contains(name))db.createObjectStore(name,{keyPath:'id'});
           if(event.oldVersion===0)write(request.transaction,null,initialWorkspace(createDemo(2,2,3)));
         };
         request.onerror=()=>reject(request.error);
@@ -56,7 +58,7 @@ export class BrowserWorkspace {
     return this.#opening;
   }
   async #transaction(mode,command,revision){
-    const db=await this.#open(),tx=db.transaction(stores,mode);
+    const db=await this.#open(),tx=db.transaction(mode==='readwrite'?[...stores,imageStore]:stores,mode);
     const done=completion(tx);
     // Attach rejection handler immediately; request errors may abort before
     // all getAll requests have resolved.
@@ -69,8 +71,15 @@ export class BrowserWorkspace {
       if(!meta)throw new Error('Workspace metadata missing');
       const before=Object.fromEntries(workspaceTables.map((name,i)=>[name,records[i]]));
       const current=workspaceSnapshot(meta.revision,before);
-      const next=mode==='readwrite'?executeWorkspace(current,command,revision):current;
-      if(mode==='readwrite')write(tx,before,next);
+      let next=current;
+      if(mode==='readwrite'){
+        const {snapshot,attachments}=prepareWorkspaceCommand(current,command,revision);
+        next=snapshot;
+        const images=tx.objectStore(imageStore);
+        for(const id of attachments.remove)images.delete(id);
+        for(const {id,entryId,mime,bytes} of attachments.add)images.add({id,entryId,mime,blob:new Blob([bytes],{type:mime})});
+        write(tx,before,next);
+      }
       await done;
       return next;
     }catch(error){
@@ -87,6 +96,15 @@ export class BrowserWorkspace {
    * @returns {Promise<import('../application/workspace-state.js').WorkspaceSnapshot>}
    */
   execute(command,revision){return this.#transaction('readwrite',command,revision);}
+  async getImage(noteId,imageId){
+    const db=await this.#open(),tx=db.transaction(imageStore,'readonly'),done=completion(tx);
+    done.catch(()=>{});
+    try{
+      const row=await requestResult(tx.objectStore(imageStore).get(attachmentKey(noteId,imageId)));
+      await done;
+      return row?{mime:row.mime,bytes:new Uint8Array(await row.blob.arrayBuffer())}:null;
+    }catch(error){await done.catch(()=>{});throw error;}
+  }
   async close(){
     const opening=this.#opening;this.#opening=null;
     if(opening)(await opening).close();

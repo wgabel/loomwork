@@ -1,7 +1,7 @@
 import {editNoteDocument} from '../domain/note-document.js';
 
 /** @typedef {import('../domain/history.js').HistoryReference} HistoryReference */
-/** @typedef {{type:'history-add',id:string,title:string,timestamp:string,content?:string,document?:import('../domain/note-document.js').NoteDocument,kind:'note'|'meeting'|'decision',references:HistoryReference[]}|{type:'history-update',id:string,title?:string,timestamp?:string,content?:string,document?:import('../domain/note-document.js').NoteDocument,kind?:'note'|'meeting'|'decision',references?:HistoryReference[]}|{type:'history-remove',id:string}} HistoryCommand */
+/** @typedef {{type:'history-add',id:string,title:string,timestamp:string,content?:string,document?:import('../domain/note-document.js').NoteDocument,attachments?:{id:string,data:string}[],kind:'note'|'meeting'|'decision',references:HistoryReference[]}|{type:'history-update',id:string,title?:string,timestamp?:string,content?:string,document?:import('../domain/note-document.js').NoteDocument,attachments?:{id:string,data:string}[],kind?:'note'|'meeting'|'decision',references?:HistoryReference[]}|{type:'history-remove',id:string}} HistoryCommand */
 export const historyCommandTypes=Object.freeze(['history-add','history-update','history-remove']);
 /** Apply one command to immutable records; the aggregate validates the result. */
 export function applyHistoryCommand(organization,command){
