@@ -29,3 +29,40 @@ body.exploration-lab{height:100dvh;overflow:auto}
 
 .lab-focus-extra{display:grid;gap:6px;overflow:hidden;flex:none;min-height:0}#ring-legend{overflow:hidden;min-height:0}
 .lab-content>*{flex:none}
+
+
+/* Exploration v2: the summary reveals above a small, stable action strip.
+ * No title/type repetition; a branch partition has a named, actionable legend. */
+.lab-action-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.lab-action-list button{min-width:0;min-height:44px;white-space:normal;font-size:12px;padding:4px}
+.lab-focus-extra{gap:7px}
+.lab-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.lab-metric{display:grid;gap:2px;align-content:start}
+.lab-metric strong{font-size:23px;line-height:1.15;font-variant-numeric:tabular-nums;font-weight:650}
+.lab-metric .muted{font-size:12px;line-height:1.3}
+.lab-branch-strip{display:flex;gap:2px;height:8px;min-height:0;flex:none;overflow:hidden;border-radius:3px}
+.lab-branch-strip span{min-width:0}
+.lab-branches{display:grid;gap:2px}
+.lab-branch-row{display:flex;justify-content:flex-start;align-items:center;gap:7px;min-width:0;min-height:44px;text-align:left;padding:4px 6px}
+.lab-branch-row span:nth-child(2){flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lab-branch-row strong{font-variant-numeric:tabular-nums}
+.lab-branch-swatch{flex:0 0 7px;height:7px;border-radius:2px}
+.lab-related button{min-height:44px}
+
+
+/* Changing mode/selection labels must not resize the camera viewport.
+ * Reserve the same footer tracks for every mode, even at 320px. */
+.lab-footer{
+  display:grid;grid-template-columns:minmax(0,1fr) 120px 112px 72px;
+  grid-template-areas:"context actions focus level";align-items:center;
+  flex:0 0 auto;
+}
+.lab-footer #context{grid-area:context;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lab-footer #action-toggle{grid-area:actions}
+.lab-footer #focus-toggle{grid-area:focus}
+.lab-footer #level{grid-area:level;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lab-footer button{width:100%;min-width:0;white-space:nowrap}
+@media(max-width:600px){
+  .lab-footer{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"context level" "actions focus";grid-template-rows:20px 44px}
+  .lab-footer #level{text-align:right}
+}

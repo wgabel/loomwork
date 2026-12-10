@@ -14,6 +14,10 @@ Read [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) first for the complete p
 - Keep secrets, actual employee records, access tokens and customer data out of demo fixtures and public deployments.
 - Use small reviewable pull requests, update documentation when contracts change, and avoid speculative features. No production authorization may rely on hidden canvas nodes.
 
+## Approved visual memory direction (2026-12-10)
+
+Before working on exploration, notes, image persistence, todos or contextual markers, read [Visual memory roadmap](docs/design/VISUAL_MEMORY_ROADMAP.md). It records the user's approved nonredundant information-first design, rich screenshot notes and shared todo identity; it supersedes older ratio-ring/text-first design examples without changing REQUIREMENTS.md.
+
 ## Mandatory projection and application boundaries
 
 - Every operation belongs to the application command/query boundary, never to a renderer, DOM handler or CLI parser. All future actions must be callable without a GUI; expose them through CLI and transport adapters with equivalent validation.
