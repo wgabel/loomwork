@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {placeContextToolbar} from '../src/presentation/context-toolbar-position.js';
+import {placeContextToolbar,fixedContextToolbar,accommodateContextCamera,contextCameraCorrection} from '../src/presentation/context-toolbar-position.js';
 
 const viewport={left:0,top:0,right:320,bottom:400};
 const size={width:176,height:44};
@@ -36,4 +36,25 @@ test('toolbar can reclaim label space but never covers hard exclusions',()=>{
   const reserved=[{left:65,top:90,right:255,bottom:145}];
   assert.deepEqual(placeContextToolbar(anchor,size,viewport,reserved,[viewport]),{left:72,top:218});
   assert.equal(placeContextToolbar(anchor,size,viewport,[viewport],[]),null);
+});
+
+test('fixed toolbar only uses the right or bottom, even with insufficient room',()=>{
+  const wide={left:0,top:0,right:900,bottom:600};
+  assert.deepEqual(fixedContextToolbar(anchor,size,wide),{left:188,top:158,side:'right'});
+  assert.deepEqual(fixedContextToolbar(anchor,size,viewport),{left:72,top:218,side:'bottom'});
+  assert.equal(fixedContextToolbar({...anchor,left:850,right:890},size,wide).left,898);
+});
+test('camera accommodation translates rather than changing scale or world geometry',()=>{
+  const p={x:850,y:300,scale:2};
+  const target=accommodateContextCamera(p,{x:0,y:0},{left:0,top:0,right:900,bottom:600},size,{halfWidth:80,halfHeight:70});
+  assert.equal(target.scale,2);
+  assert.ok(target.x+80+8+size.width<=892);
+  assert.equal(target.y,p.y);
+});
+
+test('actual painted correction only moves the required axis and protects the anchor',()=>{
+  const wide={left:0,top:0,right:900,bottom:600};
+  assert.deepEqual(contextCameraCorrection({left:600,top:100,right:780,bottom:160},{side:'right',left:788,top:100,right:964,bottom:144},wide),{dx:-72,dy:0});
+  assert.deepEqual(contextCameraCorrection({left:10,top:20,right:780,bottom:160},{side:'right',left:788,top:100,right:964,bottom:144},wide),{dx:-2,dy:0});
+  assert.deepEqual(contextCameraCorrection({left:80,top:200,right:180,bottom:300},{side:'bottom',left:70,top:308,right:246,bottom:440},viewport),{dx:0,dy:-48});
 });

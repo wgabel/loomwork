@@ -12,7 +12,7 @@ export function packCanvasLabels(ctx,candidates,width,height,theme,options){
     useFont(ctx,theme,kind);return ctx.measureText(text).width;
   },options);
 }
-export function paintCanvasLabels(ctx,labels,theme,{overlay=null,motion=null}={}){
+export function paintCanvasLabels(ctx,labels,theme,{overlay=null,motion=null,alphaFor=()=>1}={}){
   ctx.textAlign='center';ctx.textBaseline='top';
   for(const label of labels){
     const visible=labelLinesOutside(label,overlay);
@@ -23,7 +23,7 @@ export function paintCanvasLabels(ctx,labels,theme,{overlay=null,motion=null}={}
       ctx.globalAlpha=opacity;ctx.fillStyle=theme.background;
       ctx.fillRect(line.box.left,line.box.top,line.box.right-line.box.left,line.box.bottom-line.box.top);
       ctx.fillStyle=line.kind==='detail'?theme.muted:label.selected?theme.selection:theme.label;
-      ctx.globalAlpha=opacity*(line.alpha??1);
+      ctx.globalAlpha=opacity*(line.alpha??1)*alphaFor(label.node);
       ctx.fillText(line.text,line.x,line.y);
     }
   }

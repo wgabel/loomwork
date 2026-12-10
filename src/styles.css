@@ -337,3 +337,32 @@ canvas.dragging { cursor:grabbing; }
 .portal-marker svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
 .portal-label {max-width:90px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:var(--surface-canvas);}
 .layer-portal:hover .portal-marker,.layer-portal:focus-visible .portal-marker {background:var(--surface-hover);}
+
+
+/* Structure exploration keeps one contextual surface on a predictable side.
+ * The transform tracks the rendered anchor; clipping and opacity explain
+ * opening/closing without delaying the camera or making the graph reflow. */
+.context-toolbar[data-fixed=true][data-docked=false]{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:192px;
+  max-width:calc(100% - 16px);align-items:stretch;gap:2px;padding:4px;
+  opacity:0;clip-path:inset(0 100% 0 0);visibility:hidden;
+  /* Reveal clip/opacity are driven by shared bounded RevealMotion. */
+}
+.context-toolbar[data-fixed=true][data-side=bottom]{clip-path:inset(0 0 100% 0)}
+.context-toolbar[data-fixed=true][data-visible=true]{opacity:1;clip-path:inset(0);visibility:visible}
+
+.context-toolbar[data-fixed=true] .context-action{min-width:0;min-height:44px}
+.context-focus-summary{grid-column:1/-1;padding:0 8px;display:grid;gap:4px;overflow-wrap:anywhere;max-height:0;opacity:0;overflow:hidden;border-top:0 solid var(--border-subtle)}
+
+.context-focus-summary p{margin:0;color:var(--text-secondary);font-size:12px}
+.context-focus-summary strong{font-size:14px}
+@media(max-width:600px){
+  .context-toolbar[data-fixed=true][data-docked=false]{grid-template-columns:repeat(3,minmax(0,1fr));width:192px}
+  
+}
+@media(prefers-reduced-motion:reduce){
+  .context-toolbar[data-fixed=true],.context-focus-summary{transition:none}
+}
+
+.context-toolbar[data-fixed=true][data-side=bottom]{grid-template-columns:repeat(3,minmax(0,1fr))}
+.context-toolbar[data-fixed=true]{overflow:auto;overscroll-behavior:contain}

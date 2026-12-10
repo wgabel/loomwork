@@ -29,5 +29,5 @@ export function describeEntity(organization,id){
   const findLinkTargets=(query='',include)=>external?
     findNodeChoices(organization,n=>organization.canLinkTo(id,n.id),query,include):[];
   const linkCandidates=findLinkTargets();
-  return {node,parent,candidates,findParents,actions:[{type:'add',parentId:id}],children:organization.childrenOf(id),canAddExternal,linkCandidates,findLinkTargets,links,contextCounts:nodeContextCounts(organization,id),work:describeWork(organization,id)};
+  return {node,parent,candidates,findParents,actions:[{type:'add',parentId:id}],children:organization.childrenOf(id),descendantCount:organization.descendantCount(id),canAddExternal,linkCandidates,findLinkTargets,links,contextCounts:nodeContextCounts(organization,id),work:describeWork(organization,id)};
 }

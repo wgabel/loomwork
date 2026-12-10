@@ -1,4 +1,5 @@
 import {chromium} from 'playwright';
+import {verifyStructureExploration} from './structure-exploration-browser-check.mjs';
 import {verifyExplorationLab} from './exploration-browser-check.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -441,7 +442,8 @@ try{
  const toolbar=page.locator('#context-toolbar');
  await toolbar.waitFor({state:'visible'});
  assert.equal(await toolbar.getAttribute('data-entity-id'),'d-0');
- assert.equal(await toolbar.locator('button').count(),4);
+ assert.equal(await toolbar.locator('button').count(),5);
+ await verifyStructureExploration(page);
  const toolbarSize=await toolbar.boundingBox();
  const beforeToolbarZoom=parseFloat(await page.locator('#zoom').textContent());
  await page.click('#zoom-in');
