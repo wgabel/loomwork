@@ -34,18 +34,25 @@ export class AtlasMap {
   resize(){
     const w=Math.max(1,this.canvas.clientWidth),h=Math.max(1,this.canvas.clientHeight);
     const changed=w!==this.width||h!==this.height,retarget=changed&&this.motion.active&&this.scene?.byId.get(this.selectedId);
+    if(changed&&this.returnPose){this.returnPose.x+=(w-this.width)/2;this.returnPose.y+=(h-this.height)/2;}
     this.viewport.resize(w,h);
     const size=resizeCanvasBackingStore(this.canvas,this.viewport.width,this.viewport.height,window.devicePixelRatio);
     this.width=size.width;this.height=size.height;this.dpr=size.dpr;
     if(this.scene&&this.initial)this.fit();
-    if(this.focusId&&this.scene?.byId.has(this.focusId))this.focusCameraFor(this.scene.byId.get(this.focusId));
+    if(changed&&this.focusId&&this.scene?.byId.has(this.focusId))this.focusCameraFor(this.scene.byId.get(this.focusId));
     else if(retarget)this.center(retarget,true);
     this.invalidate();
   }
   setScene(scene,{refit=false}={}){
+    const previous=this.scene?.byId.get(this.focusId);
     this.viewport.setScene(scene);
     if(!scene.byId.has(this.selectedId)){this.leaveFocus({restore:false});this.selectedId=null;}
-    if(this.initial||refit)this.fit();else this.invalidate();
+    if(this.initial||refit)this.fit();
+    else{
+      const current=scene.byId.get(this.focusId);
+      if(current&&previous&&(current.x!==previous.x||current.y!==previous.y))this.focusCameraFor(current);
+      else this.invalidate();
+    }
   }
   fit(){
     if(!this.scene||this.toolbar?.editing)return;this.leaveFocus({restore:false});this.viewport.fit(this.scene.bounds,Math.min(70,this.width*.12));this.initial=false;this.invalidate();
