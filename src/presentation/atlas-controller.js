@@ -16,7 +16,7 @@ import {organizationColor,projectColor,ticketColor,layerColors} from './entity-c
 import {colorEditor} from './color-editor.js';
 import {EditorSession} from './editor-session.js';
 import {workStatusNames as statusNames,workStatusText} from './work-status.js';
-import {atlasContextActions} from './context-toolbar.js';
+import {atlasContextActions,atlasAdvancedActions} from './context-toolbar.js';
 const byId=id=>document.getElementById(id);
 
 
@@ -89,6 +89,13 @@ export class AtlasController {
     this.toolbar.closeEditor({restoreFocus,onClosed:next??(creation&&restoreFocus&&creation.kind!=='task'?()=>byId(creation.kind==='history'?'history-new':'project-new').focus({preventScroll:true}):null)});
     map?.invalidate();return true;
   }
+  continueContextEditor(action,id,layer){
+    return this.closeContextEditor({restoreFocus:false,next:()=>{
+      const map=this.maps[layer],node=map?.scene?.byId.get(id);
+      if(this.deck.active!==layer||map.selectedId!==id||!node)return;
+      this.contextAction(action,id);
+    }});
+  }
   openContextEditor(action,node){
     if(this.toolbar?.editing||this.toolbar?.editorTransitioning||this.creation)return;
     if(this.editorSession.busy){
@@ -96,10 +103,21 @@ export class AtlasController {
       this.detailKey=null;this.renderDetails();
     }
     const root=byId('atlas-details');
+    const layer=this.deck.active;
+    const writable=this.getEditState().writable&&!(layer==='projects'?this.sampleProjects:this.sampleHistory);
+    const choices=atlasAdvancedActions(node,writable,layer);
+    const chooser=choices.length>1;
     let borrowed;
-    if(action==='more'){
+    if(action==='more'&&chooser){
+      const content=element('div',undefined,'context-advanced-menu');
+      for(const choice of choices){
+        const control=button(choice.label,()=>this.continueContextEditor(choice.id,node.id,layer),'quiet');
+        control.dataset.contextChoice=choice.id;content.append(control);
+      }
+      borrowed={content,input:content.firstElementChild,release:()=>{}};
+    }else if(action==='more'||action==='read-context'){
       const content=element('div',undefined,'context-editor-fields context-atlas-reading');
-      content.append(element('strong',node.name),...this.readContext(node,this.deck.active));
+      content.append(...this.readContext(node,this.deck.active));
       borrowed={content,input:null,release:()=>{}};
     }else{
       const selector=action==='edit-work'?'[name="project-edit-title"],[name="work-edit-title"]':action==='edit-color'?'[name="entity-color"]':'[name="history-title"]';
@@ -108,7 +126,9 @@ export class AtlasController {
       borrowed=borrowControls(input.closest('form'),input,root.querySelector('[role="status"]'));
     }
     if(!borrowed)return;
-    if(!this.toolbar.showEditor(action==='more'?'read-context':action,borrowed,()=>this.closeContextEditor())){borrowed.release();return;}
+    const fromMore=chooser&&['edit-color','read-context'].includes(action);
+    const back=fromMore?()=>this.continueContextEditor('more',node.id,layer):()=>this.closeContextEditor();
+    if(!this.toolbar.showEditor(action==='more'&&!chooser?'read-context':action,borrowed,back)){borrowed.release();return;}
     this.maps[this.deck.active].accommodateEditor();
   }
   focusSummary(node,layer){
@@ -352,7 +372,7 @@ export class AtlasController {
     const map=this.maps[this.deck.active],node=map?.scene?.byId.get(map.selectedId);
     if(!node||node.id!==id)return;
     const writable=this.getEditState().writable&&!(map.kind==='projects'?this.sampleProjects:this.sampleHistory);
-    if(!atlasContextActions(node,writable,map.kind).includes(action))return;
+    if(!atlasContextActions(node,writable,map.kind).includes(action)&&!atlasAdvancedActions(node,writable,map.kind).some(choice=>choice.id===action))return;
     if(action==='add-task')return this.newTask(node.id);
     if(action==='history')return this.deck.go('notes');
     if(action==='explore')return this.toggleFocus(node,map);
