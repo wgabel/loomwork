@@ -363,16 +363,14 @@ function animateProjection(reason,anchorId=null,options={}){
   viewport.invalidate();
 }
 const inspector=new Inspector(byId('details'),{
-  execute:executeCommand,focus,toggle,
-  collapsed:id=>session.workspace.isCollapsed(id),
+  execute:executeCommand,
   name:id=>session.workspace.organization.get(id).name,
   select:id=>viewport.scene.byId.has(id)?select(id):focus(id),
-  refresh:()=>{updatePanels();refreshShared();},layout:layoutAction
+  layout:layoutAction
 });
 function canChangeLayer(){
   if(!closeContextEditor({restoreFocus:false}))return false;
-  // A company editor may have a draft even when the panel is closed.
-  // Never let another layer's revision silently replace it.
+  // A pending revision must never be replaced by another layer's view.
   if(byId('atlas-stage').dataset.layer!=='companies'||!inspector.busy)return true;
   if(!inspector.canLeave())return false;
   inspector.reset();updatePanels();
@@ -422,7 +420,7 @@ function beginLayoutDrag(candidate){
 function canChangeSelection(id){return !session.workspace||closeContextEditor({restoreFocus:false})&&(id===session.workspace.selectedId||inspector.canLeave());}
 function navigateOrganization(id){
   if(!session.workspace)return false;
-  if(id===null){if(!canChangeSelection(session.workspace.organization.rootId))return false;leaveEntityFocus();if(view()==='folder')spatialPoses.clear();contextFocus=false;session.workspace.overview();contextSelected=false;contextToolbar.hide();navigation.revealSelection();animateProjection('overview');return true;}
+  if(id===null){if(!canChangeSelection(session.workspace.organization.rootId))return false;leaveEntityFocus();if(view()==='folder')spatialPoses.clear();contextFocus=false;session.workspace.overview();announceWorkspace();contextSelected=false;contextToolbar.hide();navigation.revealSelection();animateProjection('overview');return true;}
   return focus(id);
 }
 function isWritable(){return session.writable;}
@@ -463,7 +461,7 @@ function deselectStructure(){
   if(contextToolbar.editing)return closeContextEditor();
   if(!inspector.canLeave())return false;
   if(leaveEntityFocus({restore:true}))return true;
-  session.workspace.deselect();contextCorrectionPending=false;contextSelected=false;contextFocus=false;hoveredId=null;
+  session.workspace.deselect();announceWorkspace();contextCorrectionPending=false;contextSelected=false;contextFocus=false;hoveredId=null;
   cameraMotion.cancel();transition.releaseCamera();contextToolbar.hide();layerPortals.hide();
   inspector.clearSelection();updatePanels(transition.target??viewport.scene);invalidate();return true;
 }
