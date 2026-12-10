@@ -129,7 +129,7 @@ function closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
 }
 const advancedEditorIds=new Set(['move','add-root','relationships','placement','children','entity-details','work']);
 function continueContextEditor(action,id){
-  return closeContextEditor({restoreFocus:false,next:()=>{
+  return closeContextEditor({restoreFocus:action==='toggle-children'||action==='refresh',next:()=>{
     if(byId('atlas-stage').dataset.layer!=='companies'||session.workspace?.selectedId!==id)return;
     if(action==='toggle-children')toggle(id);
     else if(action==='refresh'){inspector.reset();updatePanels();refreshShared();}
@@ -171,12 +171,7 @@ function contextAction(action,id){
   if(action==='explore'){toggleEntityFocus(id);return;}
   if(action==='focus'){focus(id);return;}
   if(action==='projects'||action==='history'){atlas.openNodeContext(id,action==='projects'?'projects':'notes');return;}
-  panels.open('inspector',{focus:true});
-  const details=byId('details');
-  const target=action==='edit'?details.querySelector('input[name="entity-name"]:not(:disabled)'):
-    action==='add'?details.querySelector('input[name="child-name"]:not(:disabled),input[name="external-name"]:not(:disabled)'):
-      details.querySelector('.inspector-actions h3');
-  if(target){if(action==='more'||action==='full-properties')target.tabIndex=-1;target.focus();}
+
 }
 // Read shell exclusions once per frame in canvas CSS coordinates. The
 // renderer remains independent of DOM geometry and the contextual toolbar.
