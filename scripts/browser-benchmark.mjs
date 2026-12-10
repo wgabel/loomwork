@@ -590,10 +590,30 @@ try{
  const projectToolbar=page.locator('[data-surface=projects] #context-toolbar');
  await projectToolbar.waitFor({state:'visible'});
  assert.equal(await page.locator('#context-toolbar').count(),1);
- assert.equal(await projectToolbar.locator('button').count(),1);
+ assert.equal(await projectToolbar.locator('.context-action').count(),2);
+ assert.equal(await projectToolbar.getAttribute('data-fixed'),'true');
  await projectToolbar.getByRole('button',{name:'More selected entity actions'}).click();
- assert.equal(await page.locator('#inspector-panel').isVisible(),true);
- await page.click('#close-inspector');
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ assert.match(await projectToolbar.locator('.context-atlas-reading').textContent(),/Assigned to:/);
+ await projectToolbar.locator('[data-context-back]').click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ const projectFocusZoom=await page.locator('#project-zoom').textContent();
+ const focusFrames=await page.evaluate(async()=>{
+   const shell=document.querySelector('#context-toolbar'),samples=[];
+   shell.querySelector('[data-action=explore]').click();
+   for(let i=0;i<240;i++){
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     const summary=shell.querySelector('.context-focus-summary');
+     samples.push({opacity:Number(getComputedStyle(summary).opacity),height:summary.getBoundingClientRect().height});
+     if(samples.at(-1).opacity===1&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle')break;
+   }
+   return samples;
+ });
+ assert.ok(focusFrames.some(f=>f.opacity>0&&f.opacity<1&&f.height>0),'actual atlas focus intermediate');
+ await projectToolbar.getByRole('button',{name:'Exit entity focus'}).click();
+ await page.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle'&&Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
+ assert.equal(await page.locator('#project-zoom').textContent(),projectFocusZoom);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'project-semantic-detail.png')});
 
  await page.locator('#breadcrumbs [data-crumb-id="project:demo-project"]').click();
@@ -620,11 +640,14 @@ try{
  assert.equal(await page.locator('#inspector-panel').isVisible(),false);
  const historyToolbar=page.locator('[data-surface=notes] #context-toolbar');
  await historyToolbar.waitFor({state:'visible'});
- assert.equal(await historyToolbar.locator('button').count(),1);
+ assert.equal(await historyToolbar.locator('.context-action').count(),2);
+ assert.equal(await historyToolbar.getAttribute('data-fixed'),'true');
  await historyToolbar.getByRole('button',{name:'More selected entity actions'}).click();
- assert.equal(await page.locator('#inspector-panel').isVisible(),true);
- assert.match(await page.locator('#atlas-details').textContent(),/Example note · not saved/);
- await page.click('#close-inspector');
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ assert.match(await historyToolbar.locator('.context-atlas-reading').textContent(),/Example note · not saved/);
+ await historyToolbar.locator('[data-context-back]').click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
 
  await verifyIdleCanvases('History');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-history.png')});
@@ -815,8 +838,11 @@ try{
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  // R0 characterization: project editor retains a draft when navigation is cancelled,
  // surfaces a rejected save, and prevents layer changes while a save is pending.
- const projectColorInput=page.locator('#atlas-details input[name="entity-color"]');
- const projectColorSave=page.locator('#atlas-details').getByRole('button',{name:'Save color',exact:true});
+ await page.locator('#context-toolbar').getByRole('button',{name:'Edit selected color',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ const projectColorInput=page.locator('#context-toolbar input[name="entity-color"]');
+ const projectColorSave=page.locator('#context-toolbar').getByRole('button',{name:'Save color',exact:true});
  await projectColorInput.fill('#8459dd');
  page.once('dialog',dialog=>dialog.dismiss());
  await layer('notes').click();
@@ -826,7 +852,7 @@ try{
   status:409,contentType:'application/json',body:JSON.stringify({error:'Revision conflict; reload and retry'})
  }),{times:1});
  await projectColorSave.click();
- await page.waitForFunction(()=>document.querySelector('#atlas-details [role="status"]').textContent.includes('Revision conflict'));
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar [role="status"]').textContent.includes('Revision conflict'));
  assert.equal(await projectColorInput.inputValue(),'#8459dd');
  assert.equal(await projectColorSave.isEnabled(),true);
  let releaseProjectSave,projectSaveStarted;
@@ -889,10 +915,12 @@ try{
  assert.equal(entry.references[0].id,'d-0');
  assert.equal(entry.references[1].type,'project');
  assert.equal(await page.locator('#atlas-navigation .nav-item').count(),1);
- await page.locator('[name=history-content]').fill('Revised decision');
- await page.getByRole('button',{name:'Save changes',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#atlas-details [role=status]')?.textContent==='Changes saved');
- await page.click('#close-inspector');
+ await page.locator('#context-toolbar').getByRole('button',{name:'Edit history entry',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ await page.locator('#context-toolbar [name=history-content]').fill('Revised decision');
+ await page.locator('#context-toolbar').getByRole('button',{name:'Save changes',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details [role=status]')?.textContent==='Changes saved');
  await layer('companies').click();await settle('companies');
  // Explicitly select a populated branch; portals must use native controls and
  // the same source identity and scope as the ordinary layer transition.
