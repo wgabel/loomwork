@@ -1,5 +1,6 @@
 import {element,button} from './dom.js';
 import {placeContextToolbar,fixedContextToolbar} from './context-toolbar-position.js';
+import {RevealMotion} from '../canvas/reveal-motion.js';
 
 /** Action availability comes from the same entity query consumed by Inspector.
  * These are presentation affordances, not authorization or domain commands.
@@ -54,6 +55,7 @@ function actionButton(action,activate){
  */
 export class ContextToolbar {
   #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#summaryLines=[];#focused=false;#fixed=false;
+  #reveal=new RevealMotion();#wanted=false;#pending=null;#lastPosition=null;#clipLimit=1;#viewportKey=null;
   constructor(surface,{activate,fallback,invalidate}){
     this.#surface=surface;this.#activate=activate;this.#fallback=fallback;
     this.#root=element('div',undefined,'context-toolbar');
@@ -70,9 +72,18 @@ export class ContextToolbar {
     this.setActions(model.node,actions);
   }
   setActions(node,actions){
+    const key=JSON.stringify([node.id,node.name,actions]);
+    if(this.#pending?.key===key)return;
+    if(key===this.#key){this.#pending=null;return;}
+    // Retire the displayed menu before replacing its identity. The selection
+    // itself is already committed by the owner; only visual chrome waits.
+    if(this.#fixed&&this.#root.dataset.entityId!==node.id&&this.#reveal.value>0&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
+      this.#pending={node,actions,key};this.hide();return;
+    }
+    this.#pending=null;this.#applyActions(node,actions,key);
+  }
+  #applyActions(node,actions,key){
     const {id,name}=node;
-    const key=JSON.stringify([id,name,actions]);
-    if(key===this.#key)return;
     if(this.#root.contains(document.activeElement))this.#fallback();
     this.#key=key;this.#root.dataset.entityId=id;this.#root.dataset.extended=String(actions.length>4);
     this.#root.setAttribute('aria-label','Actions for '+name);
@@ -88,7 +99,14 @@ export class ContextToolbar {
     const parent=container??this.#surface;
     if(this.#root.parentElement!==parent)parent.append(this.#root);
     this.#root.dataset.docked=String(Boolean(container));
+    const wasFixed=this.#fixed;
     this.#fixed=!container&&this.#surface.dataset.surface==='companies';
+    if(wasFixed!==this.#fixed){
+      this.#reveal.start(0,performance.now(),0);this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
+      if(this.#pending){const p=this.#pending;this.#pending=null;this.#applyActions(p.node,p.actions,p.key);}
+      for(const name of ['opacity','clip-path','visibility'])this.#root.style.removeProperty(name);
+      this.#root.dataset.visible='false';this.#root.inert=true;
+    }
     this.#root.dataset.fixed=String(this.#fixed);
     if(this.#summary)this.#summary.hidden=!this.#fixed;
     if(!this.#fixed){this.#root.style.removeProperty('max-width');this.#root.style.removeProperty('max-height');}
@@ -98,6 +116,7 @@ export class ContextToolbar {
   configureViewport(viewport){
     if(!this.#fixed)return;
     const side=viewport.side??(viewport.right-viewport.left>=600?'right':'bottom');
+    const key=JSON.stringify(viewport);if(key===this.#viewportKey)return;this.#viewportKey=key;
     this.#root.dataset.side=side;
     const maxWidth=Math.max(1,viewport.right-viewport.left-16);
     const maxHeight=Math.max(1,viewport.bottom-viewport.top-16);
@@ -121,14 +140,48 @@ export class ContextToolbar {
     this.#measure();
   }
   presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
+  get animating(){return this.#fixed&&this.#reveal.active;}
+  resetMotionClock(){this.#reveal.resetClock();}
+  advance(now){
+    if(!this.#fixed)return;
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches)this.#reveal.finishImmediately();
+    else this.#reveal.advance(now);
+    if(this.#pending&&this.#reveal.value===0&&!this.#reveal.active){
+      const p=this.#pending;this.#pending=null;this.#lastPosition=null;
+      this.#applyActions(p.node,p.actions,p.key);
+    }
+    this.#paintReveal();
+  }
+  #revealTo(visible){
+    if(this.#wanted===visible)return;
+    this.#wanted=visible;
+    this.#reveal.start(visible?1:0,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:visible?220:180);
+  }
+  #paintReveal(){
+    if(!this.#fixed)return;
+    const value=Math.min(this.#reveal.value,this.#clipLimit),cut=100*(1-value);
+    this.#root.style.opacity=String(this.#reveal.value);
+    this.#root.style.clipPath=this.#root.dataset.side==='bottom'?'inset(0 0 '+cut+'% 0)':'inset(0 '+cut+'% 0 0)';
+    this.#root.style.visibility=value>0?'visible':'hidden';
+  }
   hide(){
-    if(this.#root.dataset.visible==='false')return;
     if(this.#root.contains(document.activeElement))this.#fallback();
     this.#root.dataset.visible='false';this.#root.inert=true;
+    if(this.#fixed){this.#revealTo(false);this.#paintReveal();}
   }
   /** Resolve the rectangle before label drawing, then present it once per frame. */
   position(anchor,viewport,reserved=[],preferred=[]){
     if(!anchor||!this.#key||!this.#size)return null;
+    this.#clipLimit=1;
+    if(this.#fixed&&this.#pending&&this.#lastPosition){
+      const p=this.#lastPosition;
+      // A new selection made via navigation can be behind the old closing
+      // surface. Limit its visible slice to keep that new anchor protected.
+      if(p.left<anchor.right&&p.right>anchor.left&&p.top<anchor.bottom&&p.bottom>anchor.top){
+        this.#clipLimit=Math.max(0,Math.min(1,p.side==='bottom'?(anchor.top-p.top)/(p.bottom-p.top):(anchor.left-p.left)/(p.right-p.left)));
+      }
+      return p;
+    }
     const point=this.#fixed?fixedContextToolbar(anchor,this.#size,viewport):placeContextToolbar(anchor,this.#size,viewport,reserved,preferred);
     return point?{...point,right:point.left+this.#size.width,bottom:point.top+this.#size.height}:null;
   }
@@ -137,8 +190,11 @@ export class ContextToolbar {
   }
   present(position){
     if(!position){this.hide();return;}
+    if(this.#fixed&&this.#pending){this.#paintReveal();return;}
     if(position.side)this.#root.dataset.side=position.side;
+    this.#lastPosition=position;
     this.#root.style.transform='translate('+position.left+'px,'+position.top+'px)';
     this.#root.dataset.visible='true';this.#root.inert=false;
+    if(this.#fixed){this.#revealTo(true);this.#paintReveal();}
   }
 }
