@@ -1,3 +1,9 @@
 # Contextual Structure editing
 
 Migrate Rename, Add child, and Color from permanent inspector into existing fixed-side toolbar for Radial/Cluster. Keep More and header Properties as fallback for advanced operations and Folder/other layers. Move the actual existing editor form and status into the same shell rather than duplicate commands, controls, or EditorSession. Animate menu-to-editor and back via existing bounded frame clock, preserve selected anchor and world geometry; adjust camera only as needed. Cancel/leave/navigation must honor pending save and dirty confirmation; successful commands rebuild existing views. Reduced motion and keyboard Escape must work. Browser checks cover opening, actual intermediate exit, focus and mobile. No production parity claim before CI.
+
+
+## Advanced Structure operations
+More now opens a compact, query-driven chooser within the same anchored shell. Change parent, Add root node, Relationships, Canvas placement, Children and Entity details each use the existing form or section, including its original command callbacks and EditorSession. Show only operations relevant to the entity and permissions; local placement remains available in read-only spatial demos. Back from a secondary editor returns to More, Escape returns to the quick menu; no new dialog or renderer. A continuation runs only after the previous editor has retired and can be canceled on navigation. Original disclosure state is restored when releasing the borrowed section. Relationship-target changes participate in the existing dirty-draft guard.
+
+Keep the explicit Work and full properties fallback and existing header Properties for complex work forms, nonspatial views and other layers. The remaining migration is to integrate the Projects/History interaction and complex work editing, then remove redundant inspector UI after verified parity.
