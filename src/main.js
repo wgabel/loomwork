@@ -241,7 +241,7 @@ const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>sessi
   contextToolbar.mount(companySurface);
   if(session.workspace?.selectedId!=null){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model,isWritable(),{explore:spatial()});}else contextToolbar.hide();
   if(folder.visible&&folder.scene)showFolder();else invalidate();
-},onLayerChange:()=>{leaveEntityFocus({restore:true});cancelLayoutDrag();contextToolbar.hide();layerPortals.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),getEditState:()=>({revision:session.revision,writable:isWritable()})});
+},onLayerChange:()=>{leaveEntityFocus({restore:true});cancelLayoutDrag();contextToolbar.hide();layerPortals.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,openInspector:()=>panels.open('inspector',{focus:true}),closeInspector:()=>panels.close('inspector'),getEditState:()=>({revision:session.revision,writable:isWritable()})});
 /** Return a marker in surface-local coordinates; the anchor adapter converts
  * to stage geometry before/after layer transforms. */
 function structureAnchorPoint(id){
@@ -642,7 +642,8 @@ observeViewport({canvas,surface:companySurface,panels:['inspector-panel','naviga
   reducedMotion,resize,invalidate});
 document.addEventListener('visibilitychange',()=>{
   transition.resetMotionClock();cameraMotion.resetClock();explorationMotion.resetClock();contextToolbar.resetMotionClock();
+  for(const map of Object.values(atlas.maps)){map.motion.resetClock();map.exploration.resetClock();if(!document.hidden&&map.active)map.invalidate();}
   if(document.hidden)viewport.cancelFrame();else viewport.invalidate();
 });
-reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches){transition.finishImmediately();cameraMotion.finishImmediately();explorationMotion.finishImmediately();}viewport.invalidate();});
+reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches){transition.finishImmediately();cameraMotion.finishImmediately();explorationMotion.finishImmediately();for(const map of Object.values(atlas.maps)){map.motion.finishImmediately();map.exploration.finishImmediately();if(map.active)map.invalidate();}}viewport.invalidate();});
 loadDemo();
