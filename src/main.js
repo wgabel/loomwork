@@ -14,10 +14,10 @@ import {LayerPortals} from './presentation/layer-portals.js';
 import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {Inspector} from './presentation/inspector.js';
-import {ContextToolbar} from './presentation/context-toolbar.js';
+import {ContextToolbar,advancedContextActions} from './presentation/context-toolbar.js';
 import {accommodateContextCamera,contextCameraCorrection} from './presentation/context-toolbar-position.js';
 import {RevealMotion} from './canvas/reveal-motion.js';
-import {button,readCanvasExclusions,observeViewport} from './presentation/dom.js';
+import {element,button,readCanvasExclusions,observeViewport} from './presentation/dom.js';
 import {WorkspacePanels} from './presentation/panels.js';
 import {readCanvasTheme} from './presentation/theme.js';
 import {AtlasController} from './presentation/atlas-controller.js';
@@ -115,20 +115,39 @@ const contextToolbar=new ContextToolbar(companySurface,{
 const layerPortals=new LayerPortals(companySurface,contextAction,()=>byId('toggle-inspector').focus({preventScroll:true}));
 /** Closing an editor is a presentation operation, but cannot bypass its
  * existing revision, pending-save or draft contract. */
-function closeContextEditor({saved=false,restoreFocus=true}={}){
-  if(!contextToolbar.editing)return true;
+function closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
+  if(!contextToolbar.editing){contextToolbar.cancelEditorContinuation();return true;}
   if(!saved&&!inspector.canLeave())return false;
-  contextToolbar.closeEditor({restoreFocus});
-  if(!saved){inspector.reset();updatePanels(transition.target??viewport.scene);}
+  // Rebuild before closing: reduced motion can run the continuation synchronously.
+  if(!saved&&inspector.busy){inspector.reset();updatePanels(transition.target??viewport.scene);}
+  contextToolbar.closeEditor({restoreFocus,onClosed:next});
   return true;
+}
+const advancedEditorIds=new Set(['move','add-root','relationships','placement','children','entity-details']);
+function continueContextEditor(action,id){
+  return closeContextEditor({restoreFocus:false,next:()=>{
+    if(byId('atlas-stage').dataset.layer!=='companies'||!contextToolbar.fixed||session.workspace?.selectedId!==id)return;
+    if(action==='full-properties')contextAction(action,id);
+    else openContextEditor(action,id);
+  }});
+}
+function advancedMenu(id){
+  const model=describeEntity(session.workspace.organization,id);
+  const content=element('div',undefined,'context-advanced-menu');
+  for(const action of advancedContextActions(model,{writable:isWritable(),spatial:spatial()})){
+    const control=button(action.label,()=>continueContextEditor(action.id,id),'quiet');
+    control.dataset.contextChoice=action.id;content.append(control);
+  }
+  return {content,input:content.firstElementChild,release:()=>{}};
 }
 function openContextEditor(action,id){
   if(contextToolbar.editorTransitioning||contextToolbar.editing)return;
   if(inspector.busy){if(!inspector.canLeave())return;inspector.reset();updatePanels();}
-  const borrowed=inspector.borrowContextForm(action);
+  const borrowed=action==='more'?advancedMenu(id):inspector.borrowContextForm(action);
   if(!borrowed)return;
   panels.close('inspector');
-  if(!contextToolbar.showEditor(action,borrowed,()=>closeContextEditor())){borrowed.release();return;}
+  const back=advancedEditorIds.has(action)?()=>continueContextEditor('more',id):()=>closeContextEditor();
+  if(!contextToolbar.showEditor(action,borrowed,back)){borrowed.release();return;}
   const node=(transition.target??viewport.scene)?.byId.get(id);
   if(node){
     const target=accommodateSelection(camera,node,{focus:explorationId===id});
@@ -142,7 +161,7 @@ function contextAction(action,id){
   if(byId('atlas-stage').dataset.layer!=='companies'){atlas.contextAction(action,id);return;}
   if(id==null||session.workspace?.selectedId!==id)return;
   if(contextToolbar.editing&&!closeContextEditor({restoreFocus:false}))return;
-  if(contextToolbar.fixed&&['edit','add','edit-color'].includes(action)){openContextEditor(action,id);return;}
+  if(contextToolbar.fixed&&['edit','add','edit-color','more'].includes(action)){openContextEditor(action,id);return;}
   if(action==='explore'){toggleEntityFocus(id);return;}
   if(action==='focus'){focus(id);return;}
   if(action==='projects'||action==='history'){atlas.openNodeContext(id,action==='projects'?'projects':'notes');return;}
@@ -151,7 +170,7 @@ function contextAction(action,id){
   const target=action==='edit'?details.querySelector('input[name="entity-name"]:not(:disabled)'):
     action==='add'?details.querySelector('input[name="child-name"]:not(:disabled),input[name="external-name"]:not(:disabled)'):
       details.querySelector('.inspector-actions h3');
-  if(target){if(action==='more')target.tabIndex=-1;target.focus();}
+  if(target){if(action==='more'||action==='full-properties')target.tabIndex=-1;target.focus();}
 }
 // Read shell exclusions once per frame in canvas CSS coordinates. The
 // renderer remains independent of DOM geometry and the contextual toolbar.
@@ -567,7 +586,7 @@ dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>b
 // A canvas/treegrid consumes its own Escape; other shell controls may clear
 // the active selection without sending a second request or stealing input.
 document.addEventListener('keydown',event=>{
-  if(event.key==='Escape'&&contextToolbar.editing){event.preventDefault();event.stopImmediatePropagation();closeContextEditor();}
+  if(event.key==='Escape'&&(contextToolbar.editing||contextToolbar.editorTransitioning)){event.preventDefault();event.stopImmediatePropagation();closeContextEditor();}
 },true);
 document.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||event.defaultPrevented||event.target?.closest?.('input,textarea,select,[contenteditable=true]'))return;
