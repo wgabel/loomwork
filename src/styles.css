@@ -398,3 +398,9 @@ canvas.dragging { cursor:grabbing; }
 .context-editor-fields select,.context-editor-fields input{width:100%;min-width:0;max-width:100%}
 .context-editor-fields input[type=checkbox]{width:auto}
 .context-editor-fields .entity-id{overflow-wrap:anywhere}
+
+
+/* Long history entries use a reading surface; retain their paragraph breaks. */
+.context-atlas-reading{overflow-wrap:anywhere;line-height:1.45}
+.atlas-reading-body{white-space:pre-wrap;overflow-wrap:anywhere}
+.context-editor-fields textarea{width:100%;min-width:0;max-width:100%;resize:vertical}

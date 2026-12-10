@@ -65,3 +65,13 @@ export function contextCameraCorrection(anchor,position,viewport){
   return {dx:Math.max(dx,Math.min(0,viewport.left+gap-anchor.left)),
     dy:Math.max(dy,Math.min(0,viewport.top+gap-anchor.top))};
 }
+
+
+/** Keep the same side policy across atlas layers; reserve persistent rail
+ * and bottom controls without inspecting neighboring graph entities. */
+export function contextViewportBounds(width,height,reserved=[]){
+  const rail=reserved.filter(r=>r.right>=width-75&&r.top<height*.72&&r.bottom>height*.28&&r.bottom-r.top<height*.8);
+  const bottom=reserved.filter(r=>r.top>height*.72&&r.bottom>=height-75);
+  const right=Math.max(Math.min(100,width),Math.min(width,...rail.map(r=>r.left)));
+  return {left:0,top:0,right,bottom:Math.max(Math.min(100,height),Math.min(height,...bottom.map(r=>r.top))),side:width>=600?'right':'bottom'};
+}
