@@ -5,8 +5,8 @@ import * as workspace from '../src/application/workspace-state.js';
 import {noteText,editNoteDocument} from '../src/domain/note-document.js';
 
 // Synthetic 1x1 PNG; no real screenshot or private data.
-const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPZkAAAAASUVORK5CYII=';
-const image={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:68,alt:'Synthetic screenshot'};
+const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC';
+const image={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:72,alt:'Synthetic screenshot'};
 const document={version:1,blocks:[{type:'text',text:'Before\n'},image,{type:'text',text:'After'}]};
 const initial=()=>workspace.initialWorkspace(new Organization([{id:'root',name:'Root',parentId:null}],[],{},[]));
 const command={type:'history-add',id:'note',title:'Meeting',timestamp:'2026-12-10T10:00:00Z',document,attachments:[{id:'shot',data}]};
