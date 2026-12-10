@@ -15,7 +15,7 @@ export const GAP=12, PAD=8;
 export function composition(width,height,focus=0){
   const side=width>=600?'right':'bottom';
   const w=side==='right'?Math.min(width-2*PAD,204+156*focus,Math.floor(width*.46)):Math.max(1,width-2*PAD);
-  const h=side==='right'?Math.max(1,Math.min(height-2*PAD,146+184*focus)):Math.max(1,Math.min(Math.floor(height*.51),146+184*focus,Math.max(1,height-2*PAD-GAP-140)));
+  const h=side==='right'?Math.max(1,Math.min(height-2*PAD,146+210*focus)):Math.max(1,Math.min(Math.floor(height*.51),146+210*focus,Math.max(1,height-2*PAD-GAP-140)));
   return {side,width:w,height:h,viewportWidth:width,viewportHeight:height};
 }
 /** A single side, independent of neighbors. Only perpendicular alignment is clamped. */
