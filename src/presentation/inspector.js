@@ -1,4 +1,4 @@
-import {element,button,field,searchableNodeSelect} from './dom.js';
+import {element,button,field,searchableNodeSelect,borrowControls} from './dom.js';
 import {renderWorkSection} from './work-section.js';
 import {colorEditor} from './color-editor.js';
 import {EditorSession} from './editor-session.js';
@@ -26,17 +26,7 @@ export class Inspector {
       if(!section||section.hidden)return null;
       input=section.querySelector('input:not(:disabled),select:not(:disabled),button:not(:disabled)');
     }
-    if(!section)return null;
-    const wasOpen=section.tagName==='DETAILS'?section.open:null;
-    if(wasOpen!==null)section.open=true;
-    const nodes=[section,...(this.#status?[this.#status]:[])],slots=nodes.map(node=>{
-      const slot=document.createComment('context form');node.before(slot);return {node,slot};
-    });
-    const content=element('div',undefined,'context-editor-fields');content.append(...nodes);
-    return {content,input,release:()=>{
-      if(wasOpen!==null)section.open=wasOpen;
-      for(const {node,slot} of slots)if(slot.parentNode)slot.replaceWith(node);
-    }};
+    return borrowControls(section,input,this.#status);
   }
   syncLayout(layout){
     if(!this.#layoutControls)return;
