@@ -44,10 +44,10 @@ const viewport=new ViewportRuntime(camera,{
   onState:state=>{canvas.dataset.cameraTransition=state;},
   draw:now=>{
     if(document.hidden)return false;
-    if(transition.active){const running=transition.advance(now);return running||cameraMotion.active||labelsAnimating()||explorationMotion.active;}
+    if(transition.active){const running=transition.advance(now);return running||cameraMotion.active||labelsAnimating()||explorationMotion.active||contextToolbar.animating;}
     if(folder.visible)return false;
     drawNow(now);
-    return cameraMotion.active||labelsAnimating()||explorationMotion.active;
+    return cameraMotion.active||labelsAnimating()||explorationMotion.active||contextToolbar.animating;
   }
 }),cameraMotion=viewport.motion;
 const transition=new ProjectionTransition(viewport,{draw:drawNow});
@@ -137,8 +137,8 @@ function canvasExclusions(){
 function contextViewport(reserved=canvasExclusions()??[]){
   const rail=reserved.filter(r=>r.right>=width-75&&r.top<height*.72&&r.bottom>height*.28&&r.bottom-r.top<height*.8);
   const bottom=reserved.filter(r=>r.top>height*.72&&r.bottom>=height-75);
-  const right=Math.max(100,Math.min(width,...rail.map(r=>r.left)));
-  return {left:0,top:0,right,bottom:Math.max(100,Math.min(height,...bottom.map(r=>r.top))),side:width>=600?'right':'bottom'};
+  const right=Math.max(Math.min(100,width),Math.min(width,...rail.map(r=>r.left)));
+  return {left:0,top:0,right,bottom:Math.max(Math.min(100,height),Math.min(height,...bottom.map(r=>r.top))),side:width>=600?'right':'bottom'};
 }
 function accommodateSelection(target,node,{focus=false}={}){
   if(!node||!contextSelected||!contextToolbar.fixed)return target;
@@ -146,7 +146,7 @@ function accommodateSelection(target,node,{focus=false}={}){
   contextToolbar.configureViewport(bounds);
   const size=contextToolbar.targetSize(focus);
   if(!size)return target;
-  const marker=structureMarkerRadius(node,target.scale)+(focus?18:8);
+  const marker=structureMarkerRadius(node,target.scale)+(focus?25:8);
   const extent={halfWidth:Math.max(marker,84),halfHeight:marker+42};
   return accommodateContextCamera(target,node,bounds,size,extent,{focus});
 }
@@ -155,7 +155,7 @@ function focusSummary(model){
   const counts=model.contextCounts??{};
   return [model.node.name,model.parent?'Parent: '+model.parent.name:'Root node',
     count+' direct '+(count===1?'child':'children')+' · '+total+' descendants',
-    ...(total>0?[count+' / '+total+' direct descendants (ring)']:[]),
+    ...(total>0?[count+' / '+total+' direct children / all descendants (ring)']:[]),
     ...(counts.projects?[counts.projects+' related projects']:[]),
     ...(counts.history?[counts.history+' related history entries']:[])];
 }
@@ -231,7 +231,7 @@ function zoomToSelection(id,context=false){
 }
 function drawNow(now=performance.now()){
   if(!viewport.scene||folder.visible)return;
-  cameraMotion.advance(now);explorationMotion.advance(now);
+  cameraMotion.advance(now);explorationMotion.advance(now);contextToolbar.advance(now);
   if(explorationId===null&&!explorationMotion.active&&!cameraMotion.active){explorationReturn=null;explorationModel=null;}
   const reserved=canvasExclusions();
   let toolbarPosition=null;
@@ -288,7 +288,7 @@ function animateProjection(reason,anchorId=null,options={}){
   transition.start(to,target,{duration:reducedMotion.matches?0:450,strategy,onComplete:metrics=>{
     updatePanels();canvas.dataset.transition='idle';
     if(view()==='folder')showFolder();
-    if(cameraMotion.active||labelsAnimating()||explorationMotion.active)invalidate();
+    if(cameraMotion.active||labelsAnimating()||explorationMotion.active||contextToolbar.animating)invalidate();
     const {started,...sample}=metrics;
     canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),strategy,nodes:to.nodes.length,...sample,elapsedMs:performance.now()-started,dpr:window.devicePixelRatio}}));
   }});
@@ -555,13 +555,17 @@ const resize=()=>{
       const node=(transition.target??viewport.scene).byId.get(explorationId);
       if(node)cameraMotion.start(accommodateSelection(camera,node,{focus:true}),performance.now(),reducedMotion.matches?0:320);
     }else if(retarget)zoomToSelection(session.workspace.selectedId,contextFocus);
+    else if(changed&&contextSelected&&spatial()){
+      const node=(transition.target??viewport.scene).byId.get(session.workspace.selectedId);
+      if(node){const target=accommodateSelection(camera,node);if(Math.hypot(target.x-camera.x,target.y-camera.y)>1)cameraMotion.start(target,performance.now(),reducedMotion.matches?0:320);}
+    }
     invalidate();
   }
 };
 observeViewport({canvas,surface:companySurface,panels:['inspector-panel','navigation-panel'].map(byId),
   reducedMotion,resize,invalidate});
 document.addEventListener('visibilitychange',()=>{
-  transition.resetMotionClock();cameraMotion.resetClock();explorationMotion.resetClock();
+  transition.resetMotionClock();cameraMotion.resetClock();explorationMotion.resetClock();contextToolbar.resetMotionClock();
   if(document.hidden)viewport.cancelFrame();else viewport.invalidate();
 });
 reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches){transition.finishImmediately();cameraMotion.finishImmediately();explorationMotion.finishImmediately();}viewport.invalidate();});
