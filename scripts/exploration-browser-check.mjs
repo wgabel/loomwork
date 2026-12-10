@@ -21,7 +21,7 @@ export async function verifyExplorationLab(browser,url){
           const s=shell.getBoundingClientRect(),n=node.querySelector('.lab-dot').getBoundingClientRect(),v=stage.getBoundingClientRect(),style=getComputedStyle(shell);
           frames.push({x:n.x+n.width/2,y:n.y+n.height/2,nodeRight:n.right,nodeBottom:n.bottom,
             panelLeft:s.left,panelTop:s.top,panelRight:s.right,panelBottom:s.bottom,
-            stageRight:v.right,stageBottom:v.bottom,opacity:Number(style.opacity),visible:style.visibility==='visible',
+            stageRight:v.right,stageBottom:v.bottom,stageWidth:v.width,stageHeight:v.height,nodeWidth:n.width,opacity:Number(style.opacity),visible:style.visibility==='visible',
             side:shell.dataset.side,clip:style.clipPath,width:s.width,height:s.height});
           if(i>2&&stage.dataset.transition==='idle')return frames;
         }
@@ -63,7 +63,9 @@ export async function verifyExplorationLab(browser,url){
       }
       const exiting=await sample('#focus-toggle');protectedNode(exiting);
       const back=exiting.at(-1);
-      assert.ok(Math.abs(back.x-quick.x)<2&&Math.abs(back.y-quick.y)<2,'restore prior camera');
+      const geometry={viewport:width,quick,focused:end,back};
+      assert.ok(Math.abs(back.x-quick.x)<2&&Math.abs(back.y-quick.y)<2&&Math.abs(back.nodeWidth-quick.nodeWidth)<2,'restore prior camera: '+JSON.stringify(geometry));
+      assert.ok([...entering,...exiting].every(f=>Math.abs(f.stageHeight-quick.stageHeight)<1&&Math.abs(f.stageWidth-quick.stageWidth)<1),'mode labels must not resize the canvas: '+JSON.stringify(geometry));
       // Reverse from a genuinely painted intermediate camera frame.
       const reversed=await page.evaluate(async()=>{
         const stage=document.querySelector('#lab-stage'),toggle=document.querySelector('#focus-toggle'),node=document.querySelector('[data-id=eng] .lab-dot');
