@@ -1,7 +1,7 @@
 import {Camera} from '../canvas/camera.js';
 import {CameraMotion} from '../canvas/camera-motion.js';
 import {button,element,field} from '../presentation/dom.js';
-import {detailLevel,composition,anchoredRect,fitSubject,RevealMotion} from './exploration-model.js';
+import {detailLevel,composition,anchoredRect,fitSubject,RevealMotion,explorationSummaries} from './exploration-model.js';
 
 const $=id=>document.getElementById(id);
 const stage=$('lab-stage'),nodes=$('nodes'),edges=$('edges'),shell=$('shell'),detail=$('detail'),edit=$('edit');
@@ -24,6 +24,7 @@ const base=[
 ];
 let records=[],selected=null,rendered=new Map(),lines=new Map(),levels=new Map(),frame=0,lastSize=null;
 let menuOpen=false,focused=false,withRings=false,savedCamera=null,savedMenuOpen=false,pendingSelection,detailKey='',editState=null,serial=0;
+let dataVersion=0,summary=[],afterEdit=null;
 const pointers=new Map(),entries=new Map();
 const get=id=>records.find(n=>n.id===id);
 const children=id=>records.filter(n=>n.parent===id);
@@ -62,14 +63,16 @@ function zoom(factor,point=null){
   travel(menuOpen&&n?accommodatedPose(n,target):target);
 }
 function leaveEdit(){
+  afterEdit=null;
   if(!editState)return true;
-  if(editState.input.value!==editState.initial&&!confirm('Discard unsaved changes?'))return false;
+  if(editState.input&&editState.input.value!==editState.initial&&!confirm('Discard unsaved changes?'))return false;
   closeEdit();return true;
 }
-function closeEdit(){
+function closeEdit(next=null){
   if(!editState)return;
-  editState=null;animate(editMotion,0,180);detail.inert=false;detail.style.visibility='visible';
-  detail.querySelector('button')?.focus({preventScroll:true});
+  editState=null;afterEdit=typeof next==='function'?next:null;
+  edit.inert=true;animate(editMotion,0,180);detail.inert=false;detail.style.visibility='visible';
+  detail.querySelector('.lab-action-list button')?.focus({preventScroll:true});
 }
 function openMenu(center=false){
   const n=get(selected);if(!n)return;
@@ -128,7 +131,7 @@ function reset(){
       records.push({id:'extra'+i,name:'Node '+(i+1),x:Math.cos(angle)*r,y:Math.sin(angle)*r,parent:'eng',color:colors[0]});
     }
   }
-  selected=null;detailKey='';serial=0;levels.clear();entries.clear();
+  selected=null;detailKey='';summary=[];dataVersion++;serial=0;levels.clear();entries.clear();
   rendered.clear();lines.clear();nodes.replaceChildren();edges.replaceChildren();
   rebuild();fit();
 }
@@ -143,15 +146,16 @@ function rebuild(){
     control.dataset.id=n.id;
     const dot=element('span',undefined,'lab-dot'),label=element('span',n.name,'lab-label'),meta=element('span',undefined,'lab-meta');
     const ring=document.createElementNS(svgNS,'svg');ring.setAttribute('class','lab-ring');ring.setAttribute('aria-hidden','true');
-    const track=circle(40,'#40516a'),portion=circle(40,'#64d8b0');portion.setAttribute('transform','rotate(-90)');
+    const track=circle(40,'#40516a');
     const orbit=document.createElementNS(svgNS,'g');
-    ring.append(track,portion,orbit);control.append(dot,ring,label,meta);nodes.append(control);
-    rendered.set(n.id,{control,label,meta,ring,track,portion,orbit});
+    ring.append(track,orbit);control.append(dot,ring,label,meta);nodes.append(control);
+    rendered.set(n.id,{control,label,meta,ring,track,orbit});
     if(n.parent){const line=document.createElementNS(svgNS,'line');edges.append(line);lines.set(n.id,line);}
   }
   invalidate();
 }
 function editAction(kind){
+  if(editState?.kind==='more'){closeEdit(()=>editAction(kind));return;}
   const n=get(selected);if(!n||!leaveEdit())return;
   const input=element('input');input.required=true;
   const initial=kind==='rename'?n.name:kind==='color'?n.color:'';
@@ -159,14 +163,14 @@ function editAction(kind){
   editState={kind,id:n.id,input,initial};
   const title=kind==='rename'?'Rename':kind==='color'?'Change color':'Add child';
   const save=button('Save',null,'primary');save.type='submit';
-  const cancel=button('Cancel',closeEdit);
+  const cancel=button('Cancel',leaveEdit);
   const controls=element('div',undefined,'buttons');controls.append(cancel,save);
-  edit.replaceChildren(element('h2',title),element('p',n.name,'muted'),field(kind==='color'?'Color':'Name',input),controls);
+  edit.replaceChildren(element('h2',title),field(kind==='color'?'Color':'Name',input),controls);
   edit.inert=false;edit.style.visibility='visible';detail.inert=true;animate(editMotion,1,180);
   input.focus({preventScroll:true});if(input.type==='text')input.select();
 }
 edit.addEventListener('submit',e=>{
-  e.preventDefault();if(!editState)return;
+  e.preventDefault();if(!editState?.input)return;
   const {kind,id,input}=editState,n=get(id),value=input.value.trim();if(!value||!n)return;
   if(kind==='rename')n.name=value;
   else if(kind==='color')n.color=value;
@@ -183,30 +187,56 @@ edit.addEventListener('submit',e=>{
     const entry=new RevealMotion();entry.start(1,performance.now(),duration(320));entries.set(childId,entry);
     rebuild();
   }
-  detailKey='';closeEdit();invalidate();
+  dataVersion++;detailKey='';closeEdit();invalidate();
 });
+function openMore(){
+  const n=get(selected);if(!n||!leaveEdit())return;
+  editState={kind:'more',id:n.id};
+  const back=button('Back',leaveEdit,'quiet');
+  const actions=element('div',undefined,'lab-related');
+  actions.append(button('Change color',()=>editAction('color'),'quiet'));
+  for(const child of children(n.id))actions.append(button(child.name,()=>select(child.id),'quiet'));
+  edit.replaceChildren(back,actions);edit.inert=false;edit.style.visibility='visible';
+  detail.inert=true;animate(editMotion,1,180);back.focus({preventScroll:true});
+}
+const branchColors=['#8eafff','#b5c5e1','#7084a6'];
+/** Bound the visual legend, not the domain. The remaining branches stay
+ * accessible in More, and their sizes are included in the aggregate. */
+function groups(hierarchy){
+  if(!hierarchy)return [];
+  const branches=hierarchy.branches;
+  return branches.length<=3?branches:[...branches.slice(0,2),
+    {id:null,name:'Other branches ('+(branches.length-2)+')',size:branches.slice(2).reduce((sum,b)=>sum+b.size,0)}];
+}
 function content(n){
-  const parent=get(n.parent),count=children(n.id).length,total=descendants(n.id);
-  const key=JSON.stringify([n.id,n.name,n.color,count,total,parent?.name,children(n.id).map(c=>c.name)]);
+  const key=JSON.stringify([n.id,dataVersion]);
   if(key===detailKey)return;detailKey=key;
-  const title=element('h2',n.name),stats=element('p',count+' direct '+(count===1?'child':'children'));
-  const actionList=element('div',undefined,'lab-action-list');
-  actionList.append(button('Rename',()=>editAction('rename')),button('+ Add child',()=>editAction('add')),button('Color',()=>editAction('color')));
-  const explore=button('Explore entity',focusToggle,'quiet');explore.id='shell-focus';
+  summary=explorationSummaries({children:children(n.id).map(child=>({id:child.id,name:child.name,size:1+descendants(child.id)})),descendantCount:descendants(n.id)});
+  const hierarchy=summary.find(s=>s.kind==='hierarchy');
   const extra=element('div',undefined,'lab-focus-extra');extra.id='focus-extra';
-  extra.append(element('p',total+' descendants','muted'));
-  if(total){
-    const legend=element('p','Outer ring: direct children / all descendants · '+count+' / '+total+'. Inner dots: '+Math.min(12,count)+(count>12?' of '+count:'')+' direct children','muted');
-    legend.id='ring-legend';extra.append(legend);
+  if(hierarchy){
+    const metrics=element('div',undefined,'lab-metrics');
+    for(const [value,label] of [[hierarchy.direct,'Direct children'],[hierarchy.total,'Descendants']]){
+      const cell=element('div',undefined,'lab-metric');
+      cell.append(element('strong',String(value)),element('span',label,'muted'));metrics.append(cell);
+    }
+    const branches=element('div',undefined,'lab-branches');
+    branches.setAttribute('aria-label','Descendants by direct branch, including the child itself');
+    const strip=element('div',undefined,'lab-branch-strip');strip.setAttribute('aria-hidden','true');
+    groups(hierarchy).forEach((group,i)=>{
+      const segment=element('span');segment.style.flex=String(group.size);segment.style.background=branchColors[i];strip.append(segment);
+      const row=button(undefined,()=>group.id?select(group.id):openMore(),'lab-branch-row quiet');
+      const swatch=element('span',undefined,'lab-branch-swatch');swatch.style.background=branchColors[i];swatch.setAttribute('aria-hidden','true');
+      row.append(swatch,element('span',group.name),element('strong',String(group.size)));
+      row.setAttribute('aria-label',group.name+', '+group.size+' nodes'+(group.id?', explore branch':', view children'));
+      branches.append(row);
+    });
+    extra.append(metrics,strip,branches);
   }
-  if(count){
-    const list=element('div',undefined,'lab-related');
-    list.append(element('p','Explore children','muted'));
-    for(const child of children(n.id).slice(0,3))list.append(button(child.name,()=>select(child.id),'quiet'));
-    if(count>3)list.append(element('p','+'+(count-3)+' more on the map','muted'));
-    extra.append(list);
-  }
-  detail.replaceChildren(title,element('p',parent?'Parent: '+parent.name:'Root node','muted'),stats,actionList,explore,extra);
+  const actionList=element('div',undefined,'lab-action-list');
+  const explore=button('Explore',focusToggle,'quiet');explore.id='shell-focus';
+  actionList.append(button('Rename',()=>editAction('rename')),button('Add child',()=>editAction('add')),explore,button('More',openMore));
+  detail.replaceChildren(extra,actionList);
 }
 /** Keep focus information in the same shell and reveal its actual height and
  * opacity continuously. No replacement of content when crossing zoom thresholds. */
@@ -220,42 +250,53 @@ function revealContent(control,value,interactive){
 function draw(now){
   frame=0;motion.advance(now);
   for(const m of [reveal,focusMotion,ringMotion,editMotion])m.advance(now);
+  if(afterEdit&&!editMotion.active&&editMotion.value===0){const next=afterEdit;afterEdit=null;next();}
   if(!focused&&!focusMotion.active&&focusMotion.value===0&&!motion.active)savedCamera=null;
   if(pendingSelection!==undefined&&reveal.value===0&&!reveal.active&&!focusMotion.active&&!ringMotion.active){
     const next=pendingSelection;beginSelection(next);
   }
   const {width,height}=dimensions(),l=layout(),geometry=new Map();
   const focus=focusMotion.value,ringProgress=ringMotion.value;
+  const selectedNode=get(selected);if(selectedNode&&reveal.value>0)content(selectedNode);
+  const hierarchy=summary.find(s=>s.kind==='hierarchy');
   for(const n of records){
     const entry=entries.get(n.id);if(entry){entry.advance(now);if(!entry.active)entries.delete(n.id);}
     const ep=entry?.value??1,parent=get(n.parent);
     const wx=parent?parent.x+(n.x-parent.x)*ep:n.x,wy=parent?parent.y+(n.y-parent.y)*ep:n.y;
     const p=camera.worldToScreen(wx,wy),r=visualRadius(camera.scale)*Math.max(.15,ep);
     const active=n.id===selected,level=detailLevel(r,active,levels.get(n.id));levels.set(n.id,level);
-    const {control,label,meta,ring,track,portion,orbit}=rendered.get(n.id);
+    const {control,label,meta,ring,track,orbit}=rendered.get(n.id);
     const direct=children(n.id).length;
     const rp=active&&direct?ringProgress:0,ringSpace=rp*18;
     control.style.left=p.x+'px';control.style.top=p.y+'px';control.style.setProperty('--diameter',2*r+'px');control.style.setProperty('--identity',n.color);control.style.setProperty('--ring-space',ringSpace+'px');
-    control.style.opacity=String(ep*(active?1:1-.72*focus));
+    control.style.opacity=String(ep*(active?1:1-.48*focus));
     control.inert=focused&&!active;
     control.setAttribute('aria-pressed',String(active));control.setAttribute('aria-label',n.name);
     label.textContent=n.name;label.style.opacity=level===1&&!active&&n.parent!==null?'0':'1';
-    meta.textContent=children(n.id).length+' children';meta.style.opacity=level===2&&active&&!focused?'1':'0';
+    meta.textContent='';meta.style.opacity='0';
     const rr=r+ringSpace,diameter=2*(rr+4);
     ring.style.width=diameter+'px';ring.style.height=diameter+'px';ring.setAttribute('viewBox',[-rr-4,-rr-4,diameter,diameter].join(' '));
-    ring.style.opacity=String(rp);track.setAttribute('r',rr);portion.setAttribute('r',rr);
-    if(rp>0){
-      const total=descendants(n.id),perimeter=2*Math.PI*rr;portion.setAttribute('stroke-dasharray',(total?perimeter*direct/total:0)+' '+perimeter);
-      const count=Math.min(12,direct);
-      while(orbit.children.length>count)orbit.lastChild.remove();
-      while(orbit.children.length<count){const dot=circle(2.5,'none');dot.setAttribute('fill','#a9c1ff');orbit.append(dot);}
-      [...orbit.children].forEach((dot,i)=>{const a=i*2*Math.PI/count-Math.PI/2,rad=r+ringSpace*.45;dot.setAttribute('cx',Math.cos(a)*rad);dot.setAttribute('cy',Math.sin(a)*rad);});
+    ring.style.opacity=String(rp);track.setAttribute('r',rr);
+    if(rp>0&&hierarchy){
+      // A partition of real branches, not a progress ring. Every segment
+      // represents its share of descendants; the adjacent legend names it.
+      const parts=groups(hierarchy),perimeter=2*Math.PI*rr;
+      while(orbit.children.length>parts.length)orbit.lastChild.remove();
+      while(orbit.children.length<parts.length)orbit.append(circle(rr,'none'));
+      let offset=0;
+      [...orbit.children].forEach((arc,i)=>{
+        const span=perimeter*parts[i].size/hierarchy.total;
+        arc.setAttribute('r',rr);arc.setAttribute('stroke',branchColors[i]);
+        arc.setAttribute('stroke-dasharray',Math.max(0,span-3)+' '+(perimeter-Math.max(0,span-3)));
+        arc.setAttribute('stroke-dashoffset',-offset);arc.setAttribute('transform','rotate(-90)');
+        offset+=span;
+      });
     }
     const extent=r+ringSpace;
     const anchor={x:p.x,y:p.y,halfWidth:Math.max(90,extent+5),halfHeight:extent+46};
     geometry.set(n.id,{p,anchor,level});
   }
-  edges.style.opacity=String(1-.72*focus);
+  edges.style.opacity=String(1-.48*focus);
   for(const n of records){
     const line=lines.get(n.id),p=geometry.get(n.id)?.p,parent=geometry.get(n.parent)?.p;
     if(line&&p&&parent){line.setAttribute('x1',parent.x);line.setAttribute('y1',parent.y);line.setAttribute('x2',p.x);line.setAttribute('y2',p.y);}
@@ -270,8 +311,7 @@ function draw(now){
   shell.inert=!menuOpen||reveal.value===0;
   if(n&&reveal.value>0){
     content(n);
-    $('shell-focus').textContent=focused?'Exit focus':'Explore entity';
-    revealContent($('ring-legend'),ringProgress,focused&&withRings);
+    $('shell-focus').textContent=focused?'Exit exploration':'Explore';
     revealContent($('focus-extra'),focus,focused);
     const box=anchoredRect(g.anchor,l),v=reveal.value;
     Object.assign(shell.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px',visibility:'visible',
