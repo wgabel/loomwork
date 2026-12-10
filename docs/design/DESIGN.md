@@ -75,3 +75,8 @@ The collaboration inspector uses the existing native parent-search interaction: 
 
 ### Cluster spatial projection
 Optional Cluster (workspace settings → Structure display → Layout) groups nearby siblings and separates independent subtree territories by negative space rather than global depth rings. Preserve the current visual language and shared semantic labels. Keep unaffected valid territories stationary on expansion; animate geometry using the existing SceneMorph. Pins are scoped to the current spatial projection; switching views keeps the other view's preferences. Folder remains a native scrolling treegrid. No permanent cluster outlines, settings panel or continuous force simulation. See [Cluster projection](CLUSTER_PROJECTION.md).
+
+
+## Approved 2026-12-10 refinement
+
+[Visual memory roadmap](VISUAL_MEMORY_ROADMAP.md) supersedes older inspector, repeated title/type and ratio-ring examples in this design baseline. Selection is for acting, exploration for understanding; nonredundant visuals, real data and predictable semantic slots. Rich notes with database-backed screenshots and shared todos will contribute to this same exploration surface.
