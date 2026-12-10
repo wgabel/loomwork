@@ -57,3 +57,41 @@ test('SQLite changes only affected rows, not entire workspace on rename',()=>{
   assert.deepEqual(raw.prepare('SELECT id FROM changed').all().map(row=>row.id),['company']);
  }finally{raw.close();db.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('legacy SQLite history migrates additively and rich documents survive reopen',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'loomwork-rich-note-')),file=join(dir,'workspace.sqlite');
+ let db=new SqliteWorkspace(file);
+ try{
+  const literal='First\r\n\r\nŻółć <img src=x onerror=alert(1)>\nLast';
+  const legacy=db.execute({type:'history-add',id:'legacy',title:'Meeting',timestamp:'2026-12-10T10:00:00Z',content:literal,references:[{type:'node',id:'company'}]},db.snapshot().revision);
+  db.close();db=null;
+  // Reproduce the prior table schema and a real existing note.
+  const old=new DatabaseSync(file);
+  try{
+   old.exec('ALTER TABLE history_entries DROP COLUMN document');
+   old.exec('CREATE TABLE changed_history(id TEXT); CREATE TRIGGER track_history_update AFTER UPDATE ON history_entries BEGIN INSERT INTO changed_history VALUES (NEW.id); END;');
+  }finally{old.close();}
+  db=new SqliteWorkspace(file);
+  assert.deepEqual(db.snapshot(),legacy);
+  const renamed=db.execute({type:'rename',id:'company',name:'Renamed'},legacy.revision);
+  const inspect=new DatabaseSync(file,{readOnly:true});
+  try{assert.deepEqual(inspect.prepare('SELECT * FROM changed_history').all(),[]);}
+  finally{inspect.close();}
+  const document={version:1,blocks:[{type:'text',text:'First\r\n\r\n'},{type:'text',text:'Żółć <img src=x onerror=alert(1)>\nLast'}]};
+  const next=db.execute({type:'history-update',id:'legacy',document},renamed.revision);
+  assert.equal(next.history[0].content,literal);
+  assert.throws(()=>db.execute({type:'history-update',id:'legacy',document:{version:1,blocks:[{type:'image',id:'missing'}]}},next.revision),/note document/i);
+  assert.throws(()=>db.execute({type:'history-update',id:'legacy',content:'stale'},legacy.revision),/Revision conflict/);
+  assert.deepEqual(db.snapshot(),next);
+  db.close();db=new SqliteWorkspace(file);
+  assert.deepEqual(db.snapshot(),next);
+  const raw=new DatabaseSync(file,{readOnly:true});
+  try{
+   const row=raw.prepare('SELECT content,document FROM history_entries WHERE id=?').get('legacy');
+   assert.equal(row.content,literal);
+   assert.deepEqual(JSON.parse(row.document),document);
+   assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{raw.close();}
+ }finally{db?.close();rmSync(dir,{recursive:true,force:true});}
+});
