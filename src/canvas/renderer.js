@@ -4,6 +4,7 @@ import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 import {LabelMotion} from './label-motion.js';
 import {resizeCanvasBackingStore} from './viewport-runtime.js';
 import {placeLayerPortals} from './context-portals.js';
+import {hierarchyColors} from '../presentation/exploration-summaries.js';
 import {layerColors} from '../presentation/entity-colors.js';
 
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
@@ -29,7 +30,7 @@ export class CanvasRenderer {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
     const disclosure=structureDisclosure(scene,selectedId,contextActive,hoveredId);
     const focus=table<.5?Math.max(0,Math.min(1,entityFocus?.progress??0)):0;
-    const focusAlpha=n=>n.id===selectedId?1:1-.72*focus;
+    const focusAlpha=n=>n.id===selectedId?1:1-.48*focus;
     const emphasis=n=>(table+(1-table)*disclosure.emphasis(n))*focusAlpha(n);
     let focusRing=null;
     c.setTransform(this.#dpr,0,0,this.#dpr,0,0);
@@ -92,16 +93,18 @@ export class CanvasRenderer {
         if(p.x>=0&&p.x<=this.#width&&p.y>=0&&p.y<=this.#height)
           selectedAnchor={left:p.x-r-7,top:p.y-r-7,right:p.x+r+7,bottom:p.y+r+7};
         c.beginPath(); c.strokeStyle=theme.selection; c.lineWidth=2; c.arc(p.x,p.y,r+5,0,Math.PI*2); c.stroke();
-        if(focus>0&&entityFocus.total>0){
-          // Real hierarchy counts, not a fictional work-completion metric.
-          const outer=r+10+12*focus,ratio=Math.min(1,entityFocus.direct/entityFocus.total);
+        if(focus>0&&entityFocus.hierarchy){
+          const {total,groups}=entityFocus.hierarchy,outer=r+10+12*focus;
+          // Partition the full circumference by actual descendant counts.
+          // Shared palette matches the selected entity's actionable legend.
           c.globalAlpha=focus*opacity(n);c.lineWidth=3;
           c.strokeStyle=theme.edge;c.beginPath();c.arc(p.x,p.y,outer,0,Math.PI*2);c.stroke();
-          c.strokeStyle='#64d8b0';c.beginPath();c.arc(p.x,p.y,outer,-Math.PI/2,-Math.PI/2+Math.PI*2*ratio);c.stroke();
-          const count=Math.min(12,entityFocus.direct),inner=r+6+4*focus;
-          c.fillStyle=theme.selection;c.beginPath();
-          for(let i=0;i<count;i++){const a=i*2*Math.PI/count-Math.PI/2,x=p.x+Math.cos(a)*inner,y=p.y+Math.sin(a)*inner;c.moveTo(x+2,y);c.arc(x,y,2,0,Math.PI*2);}
-          c.fill();c.globalAlpha=opacity(n);
+          let angle=-Math.PI/2;
+          for(let i=0;i<groups.length;i++){
+            const span=2*Math.PI*groups[i].size/total,gap=Math.min(span*.2,3/outer);
+            c.strokeStyle=hierarchyColors[i];c.beginPath();c.arc(p.x,p.y,outer,angle+gap/2,angle+span-gap/2);c.stroke();angle+=span;
+          }
+          c.globalAlpha=opacity(n);
           focusRing={left:p.x-outer-3,top:p.y-outer-3,right:p.x+outer+3,bottom:p.y+outer+3,radius:outer+3};include(focusRing);
         }
       }

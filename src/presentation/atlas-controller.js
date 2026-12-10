@@ -112,11 +112,11 @@ export class AtlasController {
     this.maps[this.deck.active].accommodateEditor();
   }
   focusSummary(node,layer){
-    if(layer==='notes')return [node.name,node.record.day+' · '+node.record.time+' · '+node.kind,
+    if(layer==='notes')return [node.record.day+' · '+node.record.time+' · '+node.kind,
       (node.record.references??[]).length+' linked references'];
-    if(node.kind==='project')return [node.name,node.done+' of '+node.total+' tasks done','Owner: '+entityPathLabel(this.projectOrg,node.record.ownerId)];
+    if(node.kind==='project')return [node.done+' of '+node.total+' tasks done','Owner: '+entityPathLabel(this.projectOrg,node.record.ownerId)];
     const detail=describeWorkItem(this.projectOrg,node.record);
-    return [node.name,workStatusText(detail.status,detail.blocked),'Assigned to: '+detail.assigneeName,'Project: '+detail.projectTitle];
+    return [workStatusText(detail.status,detail.blocked),'Assigned to: '+detail.assigneeName,'Project: '+detail.projectTitle];
   }
   toggleFocus(node,map){
     if(!this.canLeave())return;

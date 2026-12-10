@@ -1,3 +1,4 @@
+import {hierarchyGroups,hierarchyColors} from '../presentation/exploration-summaries.js';
 import {Camera} from '../canvas/camera.js';
 import {CameraMotion} from '../canvas/camera-motion.js';
 import {button,element,field} from '../presentation/dom.js';
@@ -199,15 +200,6 @@ function openMore(){
   edit.replaceChildren(back,actions);edit.inert=false;edit.style.visibility='visible';
   detail.inert=true;animate(editMotion,1,180);back.focus({preventScroll:true});
 }
-const branchColors=['#8eafff','#b5c5e1','#7084a6'];
-/** Bound the visual legend, not the domain. The remaining branches stay
- * accessible in More, and their sizes are included in the aggregate. */
-function groups(hierarchy){
-  if(!hierarchy)return [];
-  const branches=hierarchy.branches;
-  return branches.length<=3?branches:[...branches.slice(0,2),
-    {id:null,name:'Other branches ('+(branches.length-2)+')',size:branches.slice(2).reduce((sum,b)=>sum+b.size,0)}];
-}
 function content(n){
   const key=JSON.stringify([n.id,dataVersion]);
   if(key===detailKey)return;detailKey=key;
@@ -223,10 +215,10 @@ function content(n){
     const branches=element('div',undefined,'lab-branches');
     branches.setAttribute('aria-label','Descendants by direct branch, including the child itself');
     const strip=element('div',undefined,'lab-branch-strip');strip.setAttribute('aria-hidden','true');
-    groups(hierarchy).forEach((group,i)=>{
-      const segment=element('span');segment.style.flex=String(group.size);segment.style.background=branchColors[i];strip.append(segment);
+    hierarchyGroups(hierarchy).forEach((group,i)=>{
+      const segment=element('span');segment.style.flex=String(group.size);segment.style.background=hierarchyColors[i];strip.append(segment);
       const row=button(undefined,()=>group.id?select(group.id):openMore(),'lab-branch-row quiet');
-      const swatch=element('span',undefined,'lab-branch-swatch');swatch.style.background=branchColors[i];swatch.setAttribute('aria-hidden','true');
+      const swatch=element('span',undefined,'lab-branch-swatch');swatch.style.background=hierarchyColors[i];swatch.setAttribute('aria-hidden','true');
       row.append(swatch,element('span',group.name),element('strong',String(group.size)));
       row.setAttribute('aria-label',group.name+', '+group.size+' nodes'+(group.id?', explore branch':', view children'));
       branches.append(row);
@@ -280,13 +272,13 @@ function draw(now){
     if(rp>0&&hierarchy){
       // A partition of real branches, not a progress ring. Every segment
       // represents its share of descendants; the adjacent legend names it.
-      const parts=groups(hierarchy),perimeter=2*Math.PI*rr;
+      const parts=hierarchyGroups(hierarchy),perimeter=2*Math.PI*rr;
       while(orbit.children.length>parts.length)orbit.lastChild.remove();
       while(orbit.children.length<parts.length)orbit.append(circle(rr,'none'));
       let offset=0;
       [...orbit.children].forEach((arc,i)=>{
         const span=perimeter*parts[i].size/hierarchy.total;
-        arc.setAttribute('r',rr);arc.setAttribute('stroke',branchColors[i]);
+        arc.setAttribute('r',rr);arc.setAttribute('stroke',hierarchyColors[i]);
         arc.setAttribute('stroke-dasharray',Math.max(0,span-3)+' '+(perimeter-Math.max(0,span-3)));
         arc.setAttribute('stroke-dashoffset',-offset);arc.setAttribute('transform','rotate(-90)');
         offset+=span;

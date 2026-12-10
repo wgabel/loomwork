@@ -16,3 +16,14 @@ export function explorationSummaries({children=[],descendantCount=0,links,projec
     if(positive(count))result.push({kind,count});
   return result;
 }
+
+
+// Stable semantic palette and at most three visual groups, including the
+// remainder. Counts still include every descendant.
+export const hierarchyColors=Object.freeze(['#8eafff','#b5c5e1','#7084a6']);
+export function hierarchyGroups(hierarchy){
+  if(!hierarchy)return [];
+  const branches=hierarchy.branches;
+  return branches.length<=3?branches:[...branches.slice(0,2),
+    {id:null,name:'Other branches ('+(branches.length-2)+')',size:branches.slice(2).reduce((sum,b)=>sum+b.size,0)}];
+}
