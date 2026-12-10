@@ -110,6 +110,7 @@ export class ContextToolbar {
     }
     this.#root.dataset.fixed=String(this.#fixed);
     if(this.#summary)this.#summary.hidden=!this.#fixed;
+    if(wasFixed!==this.#fixed&&this.#fixed){this.#focusProgress=-1;this.setFocusProgress(0);}
     if(!this.#fixed){this.#root.style.removeProperty('max-width');this.#root.style.removeProperty('max-height');}
     this.#measure();
   }
@@ -133,7 +134,7 @@ export class ContextToolbar {
     return {width:this.#size.width,height:Math.min(maximum,this.#size.height-current+(focused?expanded:0))};
   }
   get fixed(){return this.#fixed;}
-  #syncExplore(){const b=this.#root.querySelector('[data-action=explore]');if(b){b.querySelector('span').textContent=this.#focused?'Exit':'Explore';b.setAttribute('aria-label',this.#focused?'Exit entity focus':'Explore selected entity');}}
+  #syncExplore(){const b=this.#root.querySelector('[data-action=explore]');if(b){b.querySelector('span').textContent=this.#focused?'Exit':'Explore';const name=this.#focused?'Exit entity focus':'Explore selected entity';b.title=name;b.setAttribute('aria-label',name);}}
   #renderSummary(){if(this.#summary){this.#summary.replaceChildren(...this.#summaryLines.map((line,i)=>element(i===0?'strong':'p',line)));this.#summary.inert=!this.#focused;}}
   setFocus(focused,summary=[]){
     const changed=JSON.stringify(summary)!==JSON.stringify(this.#summaryLines);
