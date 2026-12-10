@@ -232,6 +232,7 @@ function zoomToSelection(id,context=false){
 function drawNow(now=performance.now()){
   if(!viewport.scene||folder.visible)return;
   cameraMotion.advance(now);explorationMotion.advance(now);contextToolbar.advance(now);
+  if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.setFocusProgress(explorationMotion.value);
   if(explorationId===null&&!explorationMotion.active&&!cameraMotion.active){explorationReturn=null;explorationModel=null;}
   const reserved=canvasExclusions();
   let toolbarPosition=null;
