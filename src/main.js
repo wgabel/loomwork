@@ -291,6 +291,11 @@ function animateProjection(reason,anchorId=null,options={}){
     else if(contextFocus)target=contextCamera(to,session.workspace.selectedId)??target;
   }
   if(reason==='focus'&&spatial()&&contextSelected){const n=to.byId.get(session.workspace.selectedId);if(n){target=accommodateSelection(target,n);contextCorrectionPending=true;}}
+  if(explorationId!==null&&spatial()){
+    const n=to.byId.get(explorationId);
+    if(n){target.scale=Math.max(target.scale,3.2);target=accommodateSelection(target,n,{focus:true});contextCorrectionPending=true;}
+    else leaveEntityFocus();
+  }
   // Local spatial operations use the chosen damped endpoint response.
   // Bulk and cross-projection morphs retain their bounded-duration reference
   // timing: the coordinate systems may be radically different.
