@@ -1,3 +1,4 @@
+import {hierarchyGroups,hierarchyColors} from '../presentation/exploration-summaries.js';
 import {Camera} from '../canvas/camera.js';
 import {CameraMotion} from '../canvas/camera-motion.js';
 import {button,element,field} from '../presentation/dom.js';
