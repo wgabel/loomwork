@@ -19,9 +19,10 @@ export function contextActions(model,writable){
 }
 
 /** Work and example history expose only actions already supported by their adapters. */
-export function atlasContextActions(node,writable){
+export function atlasContextActions(node,writable,layer='projects'){
   if(!node)return [];
-  return writable&&node.kind==='project'?['edit-work','add-task','history','more']:writable&&node.kind==='ticket'?['edit-work','history','more']:['more'];
+  if(layer==='notes')return [...(writable?['edit-history']:[]),'explore','more'];
+  return [...(writable?['edit-work',...(node.kind==='project'?['add-task']:[]),'edit-color','history']:[]),'explore','more'];
 }
 
 /** Secondary actions are discovered from the existing entity description.
@@ -42,10 +43,12 @@ export function advancedContextActions(model,{writable,spatial}){
 const editorTitles={
   edit:'Rename',add:'Add child','edit-color':'Change color',more:'More actions',
   move:'Change parent','add-root':'Add root node',relationships:'Relationships',
-  placement:'Canvas placement',children:'Children','entity-details':'Entity details'
+  placement:'Canvas placement',children:'Children','entity-details':'Entity details',
+  'edit-work':'Edit work','edit-history':'Edit history entry','read-context':'Details'
 };
 
 const definitions={
+  'edit-history':['Edit','Edit history entry','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   'edit-work':['Edit','Edit selected work','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   'add-task':['Task','Add task','M12 5v14M5 12h14'],
   'edit-color':['Color','Edit selected color','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
@@ -121,13 +124,20 @@ export class ContextToolbar {
     this.#syncExplore();
     this.#measure();
   }
-  mount(surface){this.#surface=surface;this.setFocus(false);this.dock();}
+  mount(surface){
+    if(surface!==this.#surface){
+      this.cancelEditorContinuation();this.#finishEditor();
+      this.#reveal.start(0,performance.now(),0);this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;this.#pending=null;this.#key=null;
+      this.#root.dataset.visible='false';this.#root.inert=true;this.#paintReveal();
+    }
+    this.#surface=surface;this.setFocus(false);this.dock();
+  }
   dock(container=null){
     const parent=container??this.#surface;
     if(this.#root.parentElement!==parent)parent.append(this.#root);
     this.#root.dataset.docked=String(Boolean(container));
     const wasFixed=this.#fixed;
-    this.#fixed=!container&&this.#surface.dataset.surface==='companies';
+    this.#fixed=!container&&['companies','projects','notes'].includes(this.#surface.dataset.surface);
     if(wasFixed!==this.#fixed){
       this.cancelEditorContinuation();this.#finishEditor();
       this.#reveal.start(0,performance.now(),0);this.#focusProgress=0;this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
