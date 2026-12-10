@@ -67,7 +67,9 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
       const parts=draft.parts,first=parts.indexOf(target)+1,last=parts.indexOf(tail);
       let anchor=rows.get(target).row;
       for(const part of parts.slice(first,last+1)){
-        const row=mount(part);anchor.after(row);anchor=row;animateRow(row,true);
+        const row=mount(part);anchor.after(row);anchor=row;animateRow(row,true,()=>{
+          if(part===tail&&globalThis.document.activeElement===rows.get(tail)?.input)rows.get(tail).input.scrollIntoView({block:'nearest',behavior:reduced()?'auto':'smooth'});
+        });
       }
       lastText=tail;view.announce('Screenshot added — save to keep it.');endCapture();
       const next=rows.get(tail).input;next.focus({preventScroll:true});next.setSelectionRange(0,0);
@@ -83,7 +85,9 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
       input.addEventListener('focus',()=>{lastText=part;});
       input.addEventListener('input',()=>{draft.setText(part,input.value);view.updateDirty();});
       input.addEventListener('paste',event=>{
-        const files=[...(event.clipboardData?.files??[])].filter(file=>file.type.startsWith('image/'));
+        const data=event.clipboardData;
+        const candidates=data?.files?.length?[...data.files]:[...(data?.items??[])].filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);
+        const files=candidates.filter(file=>file.type.startsWith('image/'));
         if(!files.length)return;event.preventDefault();insertFiles(files,part);
       });
       row.append(input);rows.set(part,{row,input});return row;
