@@ -1,5 +1,6 @@
 import {element,button} from './dom.js';
-import {placeContextToolbar,fixedContextToolbar,creationContextPosition} from './context-toolbar-position.js';
+import {placeContextToolbar,fixedContextToolbar,creationContextPosition,explorationShellWidth} from './context-toolbar-position.js';
+import {hierarchyColors} from './exploration-summaries.js';
 import {RevealMotion} from '../canvas/reveal-motion.js';
 
 /** Action availability comes from the same entity query consumed by Inspector.
@@ -92,7 +93,7 @@ function actionButton(action,activate){
  * existing editor/navigation ports. No domain mutation or camera motion here.
  */
 export class ContextToolbar {
-  #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#summaryLines=[];#focused=false;#fixed=false;
+  #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#summaryContent=null;#summaryLines=[];#viewport=null;#focused=false;#fixed=false;
   #reveal=new RevealMotion();#wanted=false;#pending=null;#lastPosition=null;#clipLimit=1;#viewportKey=null;#focusProgress=0;
   #actionsRoot;#editor=null;#editMotion=new RevealMotion();#editorOpen=false;#invalidate;#returnAction=null;#editorNext=null;
   constructor(surface,{activate,fallback,invalidate}){
@@ -127,9 +128,10 @@ export class ContextToolbar {
     this.#root.setAttribute('aria-label','Actions for '+name);
     this.#actionsRoot.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
     this.#summary=element('div',undefined,'context-focus-summary');
-    this.#summary.hidden=!this.#fixed;this.#summary.inert=!this.#focused;this.#actionsRoot.append(this.#summary);
+    this.#summaryContent=element('div',undefined,'context-summary-content');this.#summary.append(this.#summaryContent);
+    this.#summary.hidden=!this.#fixed;this.#summary.inert=!this.#focused;this.#actionsRoot.prepend(this.#summary);
     this.#renderSummary();
-    this.setFocusProgress(this.#focusProgress);
+    const progress=this.#focusProgress;this.#focusProgress=-1;this.setFocusProgress(Math.max(0,progress));
     this.#syncExplore();
     this.#measure();
   }
@@ -157,7 +159,7 @@ export class ContextToolbar {
     this.#root.dataset.fixed=String(this.#fixed);
     if(this.#summary)this.#summary.hidden=!this.#fixed;
     if(wasFixed!==this.#fixed&&this.#fixed){this.#focusProgress=-1;this.setFocusProgress(0);}
-    if(!this.#fixed){this.#root.style.removeProperty('max-width');this.#root.style.removeProperty('max-height');}
+    if(!this.#fixed){this.#root.style.removeProperty('max-width');this.#root.style.removeProperty('max-height');this.#root.style.removeProperty('width');this.#viewport=null;}
     this.#measure();
   }
   get size(){return this.#size;}
@@ -214,11 +216,12 @@ export class ContextToolbar {
     if(!this.#fixed||this.#pending&&this.#lastPosition)return;
     const side=viewport.side??(viewport.right-viewport.left>=600?'right':'bottom');
     const key=JSON.stringify(viewport);if(key===this.#viewportKey)return;this.#viewportKey=key;
-    this.#root.dataset.side=side;
+    this.#root.dataset.side=side;this.#viewport={...viewport,side};
     const maxWidth=Math.max(1,viewport.right-viewport.left-16);
     const available=viewport.bottom-viewport.top;
     const maxHeight=Math.max(1,side==='bottom'?Math.min(available-16,Math.floor(available*.55)):available-16);
     this.#root.style.maxWidth=maxWidth+'px';this.#root.style.maxHeight=maxHeight+'px';
+    this.#root.style.width=explorationShellWidth(this.#viewport,Math.max(0,this.#focusProgress))+'px';
     this.#measure();
   }
   /** No selected entity exists: use the initiating control instead of
@@ -238,17 +241,50 @@ export class ContextToolbar {
     if(!this.#size)return null;
     if(this.#editorOpen&&this.#editor){const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;return {width:this.#size.width,height:Math.min(maximum,this.#editor.host.scrollHeight+12)};}
     const current=this.#summary?.offsetHeight??0;
-    const expanded=this.#summary?Math.min(144,this.#summary.scrollHeight+16):0;
+    const expanded=this.#summaryContent?this.#summaryContent.scrollHeight+12:0;
     const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;
-    return {width:this.#size.width,height:Math.min(maximum,this.#size.height-current+(focused?expanded:0))};
+    const width=this.#viewport?explorationShellWidth(this.#viewport,focused?1:0):this.#size.width;
+    // Use intrinsic action height even when the shell is already scrolling.
+    const actionHeight=Math.max(this.#size.height-current,this.#actionsRoot.scrollHeight-current+10);
+    return {width,height:Math.min(maximum,Math.max(0,actionHeight)+(focused?expanded:0))};
   }
   get fixed(){return this.#fixed;}
   #syncExplore(){const b=this.#root.querySelector('[data-action=explore]');if(b){b.querySelector('span').textContent=this.#focused?'Exit':'Explore';const name=this.#focused?'Exit entity focus':'Explore selected entity';b.title=name;b.setAttribute('aria-label',name);}}
-  #renderSummary(){if(this.#summary){this.#summary.replaceChildren(...this.#summaryLines.map((line,i)=>element(i===0?'strong':'p',line)));this.#summary.inert=!this.#focused;}}
+  #renderSummary(){
+    if(!this.#summaryContent)return;
+    const sections=[];
+    for(const fact of this.#summaryLines){
+      if(typeof fact==='string'){sections.push(element('p',fact));continue;}
+      if(fact.kind==='hierarchy'){
+        const metrics=element('div',undefined,'context-summary-metrics');
+        for(const [value,label] of [[fact.direct,'Direct children'],[fact.total,'Descendants']]){
+          const metric=element('div',undefined,'context-summary-metric');
+          metric.append(element('strong',String(value)),element('span',label));metrics.append(metric);
+        }
+        const legend=element('div',undefined,'context-summary-branches');
+        legend.setAttribute('aria-label','Descendants by direct branch, including the child itself');
+        fact.groups.forEach((group,i)=>{
+          const row=button(undefined,()=>this.#activate(group.id===null?'more':'explore-child',group.id??this.#root.dataset.entityId),'context-summary-branch quiet');
+          const swatch=element('span',undefined,'context-summary-swatch');swatch.style.background=hierarchyColors[i];swatch.setAttribute('aria-hidden','true');
+          row.append(swatch,element('span',group.name),element('strong',String(group.size)));
+          row.setAttribute('aria-label',group.name+', '+group.size+' nodes'+(group.id===null?', more actions':', navigate to child'));
+          legend.append(row);
+        });
+        sections.push(metrics,legend);
+      }else if(['relationships','projects','history'].includes(fact.kind)){
+        const labels={relationships:'Relationships',projects:'Projects',history:'History'};
+        const action=fact.kind==='relationships'?'relationships':fact.kind;
+        const row=button(undefined,()=>this.#activate(action,this.#root.dataset.entityId),'context-summary-link quiet');
+        row.append(element('span',labels[fact.kind]),element('strong',String(fact.count)));
+        row.setAttribute('aria-label',labels[fact.kind]+': '+fact.count);sections.push(row);
+      }
+    }
+    this.#summaryContent.replaceChildren(...sections);this.#summary.inert=!this.#focused;
+  }
   setFocus(focused,summary=[]){
     const changed=JSON.stringify(summary)!==JSON.stringify(this.#summaryLines);
     this.#focused=focused;this.#root.dataset.focused=String(focused);this.#syncExplore();
-    if(focused&&changed){this.#summaryLines=summary;this.#renderSummary();}
+    if(focused&&changed){this.#summaryLines=summary;this.#renderSummary();const p=this.#focusProgress;this.#focusProgress=-1;this.setFocusProgress(Math.max(0,p));}
     if(this.#summary)this.#summary.inert=!focused;
     this.#measure();
   }
@@ -257,8 +293,10 @@ export class ContextToolbar {
     const value=Math.max(0,Math.min(1,progress));
     if(this.#focusProgress===value&&this.#summary.style.maxHeight)return;
     this.#focusProgress=value;
-    Object.assign(this.#summary.style,{maxHeight:144*value+'px',opacity:String(value),padding:(8*value)+'px 8px',
-      borderTopWidth:value+'px',overflow:value===1?'auto':'hidden'});
+    if(this.#viewport)this.#root.style.width=explorationShellWidth(this.#viewport,value)+'px';
+    const contentHeight=this.#summaryContent?.scrollHeight??0;
+    Object.assign(this.#summary.style,{maxHeight:value===1?'none':contentHeight*value+'px',opacity:String(value),padding:(6*value)+'px 6px',
+      borderBottomWidth:value+'px',visibility:value===0?'hidden':'visible',overflow:value===1?'visible':'hidden'});
     this.#measure();
   }
   presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
