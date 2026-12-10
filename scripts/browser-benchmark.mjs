@@ -827,7 +827,16 @@ try{
  const directTask=directSnapshot.work.items.find(i=>i.title==='Direct task');
  assert.equal(directTask.projectId,directProject.id);assert.equal(directTask.assigneeId,'d-0-t-0');
  await page.click('#close-inspector');
-  await page.locator('[data-surface=projects] #context-toolbar').getByRole('button',{name:'Show related history',exact:true}).click();
+  // Edit an actual task using the same anchored menu and restore the fixture title.
+ for(const title of ['Direct task revised','Direct task']){
+   await page.locator('#context-toolbar').getByRole('button',{name:'Edit selected work',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+   assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+   await page.locator('#context-toolbar [name=work-edit-title]').fill(title);
+   await page.locator('#context-toolbar').getByRole('button',{name:'Save work item',exact:true}).click();
+   await page.waitForFunction(expected=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details h2')?.textContent===expected,title);
+ }
+ await page.locator('[data-surface=projects] #context-toolbar').getByRole('button',{name:'Show related history',exact:true}).click();
  await settle('notes');await page.click('#history-new');
  assert.match(await page.locator('.history-references').textContent(),/Direct task/);
  await page.locator('[name=history-title]').fill('Cancelled note');
