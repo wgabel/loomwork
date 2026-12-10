@@ -19,12 +19,22 @@ test('external creation capability is supplied by the query',()=>{
 });
 
 test('projects and tickets expose only implemented work actions',()=>{
- assert.deepEqual(atlasContextActions({kind:'project'},true),['edit-work','add-task','history','more']);
- assert.deepEqual(atlasContextActions({kind:'ticket'},true),['edit-work','history','more']);
- assert.deepEqual(atlasContextActions({kind:'ticket'},false),['more']);
+ assert.deepEqual(atlasContextActions({kind:'project'},true),['edit-work','add-task','edit-color','history','explore','more']);
+ assert.deepEqual(atlasContextActions({kind:'ticket'},true),['edit-work','edit-color','history','explore','more']);
+ assert.deepEqual(atlasContextActions({kind:'ticket'},false),['explore','more']);
 });
-test('fictional history remains read-only even in a writable workspace',()=>{
- assert.deepEqual(atlasContextActions({kind:'meeting'},true),['more']);
- assert.deepEqual(atlasContextActions({kind:'decision'},true),['more']);
+test('non-work nodes never receive mutation actions without an explicit history layer',()=>{
+ assert.deepEqual(atlasContextActions({kind:'meeting'},true),['explore','more']);
+ assert.deepEqual(atlasContextActions({kind:'decision'},true),['explore','more']);
  assert.deepEqual(atlasContextActions(null,true),[]);
+});
+
+test('fictional history uses the selected source writability, not workspace writability',()=>{
+  assert.deepEqual(atlasContextActions({kind:'meeting'},false,'notes'),['explore','more']);
+  assert.deepEqual(atlasContextActions({kind:'decision'},false,'notes'),['explore','more']);
+});
+test('unknown or mismatched layer/entity combinations cannot expose mutations',()=>{
+  assert.deepEqual(atlasContextActions({kind:'unknown'},true,'projects'),['explore','more']);
+  assert.deepEqual(atlasContextActions({kind:'project'},true,'notes'),['explore','more']);
+  assert.deepEqual(atlasContextActions({kind:'ticket'},true,'unknown'),['explore','more']);
 });
