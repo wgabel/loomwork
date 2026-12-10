@@ -37,6 +37,9 @@ export async function verifyExplorationLab(browser,url){
       }
       protectedNode(opening);
       const quick=opening.at(-1);
+      assert.deepEqual(await page.locator('#detail .lab-action-list button').allTextContents(),['Rename','Add child','Explore','More']);
+      assert.equal(await page.locator('#detail h2').count(),0,'no duplicate entity title');
+      assert.equal(await page.locator('#focus-extra').evaluate(el=>getComputedStyle(el).visibility),'hidden');
       assert.ok(quick.panelRight<=quick.stageRight+1&&quick.panelBottom<=quick.stageBottom+1,'quick panel fits');
       await page.selectOption('#variant','rings');
       const entering=await sample('#focus-toggle'),end=entering.at(-1),axis=mobile?'y':'x';
@@ -44,6 +47,13 @@ export async function verifyExplorationLab(browser,url){
       assert.ok(entering.some(f=>Math.abs(f[axis]-quick[axis])>1&&Math.abs(f[axis]-end[axis])>1),'actual camera intermediate');
       assert.ok(end.panelRight<=end.stageRight+1&&end.panelBottom<=end.stageBottom+1,'focus panel fits');
       assert.equal(await page.locator('#lab-stage').getAttribute('data-mode'),'rings');
+      assert.ok(entering.some(f=>f.height>quick.height+1&&f.height<end.height-1),'actual shell growth');
+      if(!mobile)assert.ok(entering.some(f=>f.width>quick.width+1&&f.width<end.width-1),'actual width growth');
+      assert.deepEqual(await page.locator('#focus-extra .lab-metric strong').allTextContents(),['19','21']);
+      assert.equal(await page.locator('#focus-extra .lab-branch-row').count(),3,'bounded legend');
+      assert.equal(await page.locator('#detail').evaluate(el=>el.textContent.includes('Root node')||el.textContent.includes('Entity overview')||el.textContent.includes('Outer ring:')),false);
+      assert.equal(await page.locator('#detail').evaluate(el=>el.firstElementChild.id),'focus-extra','information first');
+      if(!mobile)assert.ok(await page.locator('#detail').evaluate(el=>el.scrollHeight<=el.clientHeight+2),'desktop focus needs no scrolling');
       assert.equal(await page.locator('[data-id=eng] .lab-ring').evaluate(n=>getComputedStyle(n).opacity),'1');
       if(process.env.LOOMWORK_SCREENSHOTS){
         await mkdir(process.env.LOOMWORK_SCREENSHOTS,{recursive:true});
@@ -76,6 +86,9 @@ export async function verifyExplorationLab(browser,url){
       assert.ok(distance(reversed.middle,reversed.before)>3,'camera actually traveled');
       assert.ok(distance(reversed.middle,reversed.next)<distance(reversed.middle,reversed.before),'no instant snap on reversal');
       assert.ok(distance(reversed.before,reversed.after)<2,'restore original camera after reversal');
+      await page.getByRole('button',{name:'More',exact:true}).click();await idle();
+      assert.equal(await page.getByRole('button',{name:'Change color',exact:true}).isVisible(),true);
+      await page.getByRole('button',{name:'Back',exact:true}).click();await idle();
       const shellBefore=await page.locator('#shell').boundingBox();
       await page.getByRole('button',{name:'Rename',exact:true}).click();await idle();
       await page.locator('#edit input').fill('Engineering revised');
