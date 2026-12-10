@@ -177,7 +177,7 @@ function toggleEntityFocus(id){
   explorationMotion.start(1,now,duration);cameraMotion.start(destination,now,duration);viewport.invalidate();
 }
 function leaveEntityFocus({restore=false,immediate=false}={}){
-  if(explorationId===null)return false;
+  if(explorationId===null){if(!restore)explorationReturn=null;return false;}
   explorationId=null;contextCorrectionPending=false;contextToolbar.setFocus(false);
   const now=performance.now(),duration=immediate||reducedMotion.matches?0:440;
   explorationMotion.start(0,now,duration);
@@ -251,7 +251,7 @@ function drawNow(now=performance.now()){
       contextCorrectionPending=false;
       if(contextSelected&&anchor&&toolbarPosition){
         const {dx,dy}=contextCameraCorrection(anchor,toolbarPosition,contextViewport(reserved??[]));
-        if(Math.hypot(dx,dy)>1)cameraMotion.start({x:camera.x+dx,y:camera.y+dy,scale:camera.scale},now,reducedMotion.matches?0:240);
+        if(Math.hypot(dx,dy)>1){cameraMotion.start({x:camera.x+dx,y:camera.y+dy,scale:camera.scale},now,reducedMotion.matches?0:240);viewport.invalidate();}
       }
     }
   }
