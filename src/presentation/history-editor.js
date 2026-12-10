@@ -23,6 +23,11 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
   // Native textareas normalize CRLF to LF. Preserve the exact original
   // document when only metadata changes, rather than silently rewriting text.
   const initialContent=content.value;
+  // Inline block editing arrives with clipboard capture. Until then keep
+  // image-bearing documents intact when metadata is edited.
+  const hasImages=noteDocument(original).blocks.some(block=>block.type==='image');
+  content.readOnly=hasImages;
+  if(hasImages)content.title='Image note text is read-only until inline block editing is available';
   const search=element('input');search.type='search';search.placeholder='Search nodes, projects or tickets';search.setAttribute('aria-label','Find reference');
   const type=element('select');type.setAttribute('aria-label','Reference type');
   for(const value of ['node','project','ticket']){const option=element('option',value==='node'?'Structure':value==='project'?'Project':'Ticket');option.value=value;type.append(option);}
