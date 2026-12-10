@@ -132,6 +132,7 @@ function continueContextEditor(action,id){
   return closeContextEditor({restoreFocus:false,next:()=>{
     if(byId('atlas-stage').dataset.layer!=='companies'||session.workspace?.selectedId!==id)return;
     if(action==='toggle-children')toggle(id);
+    else if(action==='refresh'){inspector.reset();updatePanels();refreshShared();}
     else openContextEditor(action,id);
   }});
 }
