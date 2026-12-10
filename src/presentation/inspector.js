@@ -12,6 +12,18 @@ export class Inspector {
   canLeave(){return this.#session.canLeave({onPending:()=>this.announce('Wait for the current save to finish.','error'),confirmDiscard:()=>window.confirm('Discard unsaved changes to this entity?')});}
   reset(){this.#status=null;this.#toggleButton=null;this.#layoutControls=null;this.#key=null;this.#session.reset();this.#root.replaceChildren();}
   clearSelection(){this.reset();this.#root.append(element('h2','Structure'),element('p','Select a node to inspect or edit it.','muted'));}
+  /** Borrow the existing form and status with their live EditorSession bindings.
+   * The original placeholders remain until the view is rebuilt. No new mutation path. */
+  borrowContextForm(action){
+    const selector=action==='edit'?'[name="entity-name"]':action==='add'?'[name="child-name"]':action==='edit-color'?'[name="entity-color"]':null;
+    const input=selector?this.#root.querySelector(selector):null,form=input?.closest('form');
+    if(!form||input.disabled)return null;
+    const nodes=[form,...(this.#status?[this.#status]:[])],slots=nodes.map(node=>{
+      const slot=document.createComment('context form');node.before(slot);return {node,slot};
+    });
+    const content=element('div',undefined,'context-editor-fields');content.append(...nodes);
+    return {content,input,release:()=>{for(const {node,slot} of slots)if(slot.parentNode)slot.replaceWith(node);}};
+  }
   syncLayout(layout){
     if(!this.#layoutControls)return;
     const {section,pin,reset,arrows,mode}=this.#layoutControls;
