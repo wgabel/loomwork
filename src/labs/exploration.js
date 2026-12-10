@@ -303,7 +303,8 @@ function draw(now){
   }
   const n=get(selected),g=geometry.get(selected);
   $('zoom').value=Math.round(camera.scale*100)+'%';
-  $('context').textContent=n?(get(n.parent)?.name?get(n.parent).name+' / ':'')+n.name:'Select a node';
+  const context=n?(get(n.parent)?.name?get(n.parent).name+' / ':'')+n.name:'Select a node';
+  $('context').textContent=context;$('context').title=context;
   $('level').textContent=n?focused?'Focus':['','Overview','Context','Detail','Close-up'][g.level]:'';
   $('action-toggle').disabled=!n;$('action-toggle').textContent=menuOpen?'Close actions':'Actions';
   $('focus-toggle').disabled=!n;$('focus-toggle').textContent=focused?'Exit focus':'Enter focus';
@@ -367,11 +368,16 @@ document.addEventListener('keydown',e=>{
 });
 new ResizeObserver(()=>{
   const size=dimensions();
-  if(lastSize){
+  if(lastSize&&(size.width!==lastSize.width||size.height!==lastSize.height)){
     const dx=(size.width-lastSize.width)/2,dy=(size.height-lastSize.height)/2;
     if(savedCamera){savedCamera.x+=dx;savedCamera.y+=dy;}
-    const target=new Camera();Object.assign(target,camera);target.pan(dx,dy);
-    const n=get(selected);travel(n&&menuOpen?accommodatedPose(n,target,focused,withRings):target);
+    // During focus exit, resize must rebase the saved destination, not
+    // replace it with an accommodated intermediate camera.
+    if(!focused&&savedCamera)travel(savedCamera,440);
+    else{
+      const target=new Camera();Object.assign(target,camera);target.pan(dx,dy);
+      const n=get(selected);travel(n&&menuOpen?accommodatedPose(n,target,focused,withRings):target);
+    }
   }
   lastSize=size;invalidate();
 }).observe(stage);
