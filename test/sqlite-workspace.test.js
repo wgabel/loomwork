@@ -95,3 +95,45 @@ test('legacy SQLite history migrates additively and rich documents survive reope
   }finally{raw.close();}
  }finally{db?.close();rmSync(dir,{recursive:true,force:true});}
 });
+
+
+test('SQLite commits image BLOBs atomically, retrieves by owner and removes orphans',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'loomwork-images-')),file=join(dir,'workspace.sqlite');
+ let db=new SqliteWorkspace(file);
+ try{
+  const baseline=db.snapshot();db.close();db=null;
+  const old=new DatabaseSync(file);
+  try{old.exec('DROP TABLE note_images');}finally{old.close();}
+  db=new SqliteWorkspace(file);
+  assert.deepEqual(db.snapshot(),baseline);
+  const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC';
+  const image={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:72,alt:'Synthetic'};
+  const command={type:'history-add',id:'image-note',title:'Image note',timestamp:'2026-12-10T10:00:00Z',document:{version:1,blocks:[{type:'text',text:'Before'},image,{type:'text',text:'After'}]},attachments:[{id:'shot',data}]};
+  const raw=new DatabaseSync(file);
+  try{
+   raw.exec("CREATE TRIGGER reject_image BEFORE INSERT ON note_images BEGIN SELECT RAISE(ABORT,'test image write failure'); END;");
+   assert.throws(()=>db.execute(command,baseline.revision),/test image write failure/);
+   assert.deepEqual(db.snapshot(),baseline);
+   assert.equal(db.getImage('image-note','shot'),null);
+   raw.exec('DROP TRIGGER reject_image');
+   const saved=db.execute(command,baseline.revision);
+   assert.equal(saved.history[0].content,'BeforeAfter');
+   assert.ok(!JSON.stringify(saved).includes(data));
+   assert.equal(raw.prepare('SELECT typeof(bytes) AS kind FROM note_images').get().kind,'blob');
+   assert.throws(()=>db.execute({type:'history-remove',id:'image-note'},baseline.revision),/Revision conflict/);
+   assert.equal(db.getImage('other','shot'),null);
+   db.close();db=new SqliteWorkspace(file);
+   assert.deepEqual(db.snapshot(),saved);
+   const payload=db.getImage('image-note','shot');
+   assert.equal(payload.mime,'image/png');
+   assert.deepEqual(Buffer.from(payload.bytes),Buffer.from(data,'base64'));
+   const edited=db.execute({type:'history-update',id:'image-note',title:'Edited'},saved.revision);
+   assert.deepEqual(Buffer.from(db.getImage('image-note','shot').bytes),Buffer.from(data,'base64'));
+   const removed=db.execute({type:'history-remove',id:'image-note'},edited.revision);
+   assert.equal(removed.history.length,0);
+   assert.equal(db.getImage('image-note','shot'),null);
+   assert.equal(raw.prepare('SELECT COUNT(*) AS count FROM note_images').get().count,0);
+   assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
+  }finally{raw.close();}
+ }finally{db?.close();rmSync(dir,{recursive:true,force:true});}
+});

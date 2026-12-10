@@ -3,10 +3,11 @@ import {verifyStructureExploration} from './structure-exploration-browser-check.
 import {verifyExplorationLab} from './exploration-browser-check.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,rm,mkdir} from 'node:fs/promises';
+import {mkdtemp,rm,mkdir,writeFile,readFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir,cpus} from 'node:os';
 import assert from 'node:assert/strict';
+import {OrganizationClient} from '../src/application/organization-client.js';
 import {createDemo,createPartnerDemo} from '../src/infrastructure/demo.js';
 import {buildProjectMap,buildHistoryMap} from '../src/canvas/atlas-layout.js';
 import {exampleHistory} from '../src/infrastructure/history-example.js';
@@ -1320,6 +1321,60 @@ try{
    }
  });
  assert.deepEqual(idb,{fulfilled:1,conflict:true,revision:8,invalid:true,unchanged:true,reopened:true,upgraded:true,history:2,rich:true,participants:['d-0']});
+ // Reopen a genuine version-2 store and exercise screenshot byte isolation.
+ const idbImages=await staticPage.evaluate(async()=>{
+   const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
+   const {initialWorkspace}=await import('/src/application/workspace-state.js');
+   const {createDemo}=await import('/src/infrastructure/demo.js');
+   const {workspaceRows}=await import('/src/infrastructure/workspace-rows.js');
+   const name='loomwork-images-'+crypto.randomUUID(),baseline=initialWorkspace(createDemo(2,2,3));
+   await new Promise((resolve,reject)=>{
+     const req=indexedDB.open(name,2);
+     req.onupgradeneeded=()=>{
+       const rows={metadata:[{id:'workspace',revision:baseline.revision}],...workspaceRows(baseline)};
+       for(const [table,records] of Object.entries(rows)){
+         const store=req.result.createObjectStore(table,{keyPath:'id'});for(const row of records)store.put(row);
+       }
+     };
+     req.onsuccess=()=>{req.result.close();resolve();};req.onerror=()=>reject(req.error);
+   });
+   const a=new BrowserWorkspace(indexedDB,name),b=new BrowserWorkspace(indexedDB,name);
+   try{
+     const before=await a.snapshot();
+     const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC';
+     const image={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:72,alt:'Synthetic'};
+     const document={version:1,blocks:[{type:'text',text:'Before'},image,{type:'text',text:'After'}]};
+     const command={type:'history-add',id:'image-note',title:'Image note',timestamp:'2026-12-10T10:00:00Z',document,attachments:[{id:'shot',data}]};
+     let rejected=false;try{await a.execute({...command,attachments:[]},before.revision);}catch(e){rejected=/Missing image/.test(e.message);}
+     const unchanged=JSON.stringify(await b.snapshot())===JSON.stringify(before);
+     const saved=await a.execute(command,before.revision);
+     await a.close();const payload=await b.getImage('image-note','shot');
+     const same=payload.mime==='image/png'&&btoa(String.fromCharCode(...payload.bytes))===data;
+     const decoded=await createImageBitmap(new Blob([payload.bytes],{type:payload.mime}));
+     const raster=decoded.width===1&&decoded.height===1;decoded.close();
+     const ownerScoped=await b.getImage('other','shot')===null;
+     const reopened=JSON.stringify(await a.snapshot())===JSON.stringify(saved);
+     const rawBlob=await new Promise((resolve,reject)=>{
+       const req=indexedDB.open(name,3);
+       req.onerror=()=>reject(req.error);
+       req.onsuccess=()=>{
+         const db=req.result,tx=db.transaction('note_images','readonly');
+         const get=tx.objectStore('note_images').get(JSON.stringify(['image-note','shot']));
+         get.onsuccess=()=>resolve(get.result.blob instanceof Blob);
+         get.onerror=()=>reject(get.error);tx.oncomplete=()=>db.close();tx.onabort=()=>db.close();
+       };
+     });
+     const removed=await b.execute({type:'history-remove',id:'image-note'},saved.revision);
+     const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v);
+     return {upgraded:canonical(before)===canonical(baseline),rejected,unchanged,same,raster,ownerScoped,reopened,rawBlob,
+       snapshotOnly:!JSON.stringify(saved).includes(data)&&saved.history[0].content==='BeforeAfter',
+       removed:removed.history.length===0&&await a.getImage('image-note','shot')===null};
+   }finally{
+     await a.close();await b.close();
+     await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase(name);r.onsuccess=resolve;r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Image database remained open'));});
+   }
+ });
+ assert.deepEqual(idbImages,{upgraded:true,rejected:true,unchanged:true,same:true,raster:true,ownerScoped:true,reopened:true,rawBlob:true,snapshotOnly:true,removed:true});
  await staticPage.close();
  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true});
  mobile.on('pageerror',e=>errors.push(e.message));
@@ -1566,6 +1621,34 @@ try{
   assert.equal(await touchClear.locator('#zoom').textContent(),zoom);
   assert.equal(await touchClear.locator('.layer-portal:visible').count(),0);
  }finally{await touchClear.close();}
+ // Exercise HTTP and CLI after visual scenarios, keeping their fixtures unchanged.
+ {
+ const imageClient=new OrganizationClient(url);
+ const attachmentData='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC';
+ const screenshot={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:72,alt:'Synthetic'};
+ const imageDocument={version:1,blocks:[{type:'text',text:'Before'},screenshot,{type:'text',text:'After'}]};
+ const file=join(dir,'attachments.json'),output=join(dir,'screenshot.png');
+ await writeFile(file,JSON.stringify([{id:'shot',data:attachmentData}]));
+ const runCli=async(args)=>{
+   const child=spawn(process.execPath,['scripts/cli.mjs','--url',url,...args],{stdio:['ignore','pipe','pipe']});
+   let out='',err='';child.stdout.on('data',data=>{out+=data;});child.stderr.on('data',data=>{err+=data;});
+   const [code]=await once(child,'close');assert.equal(code,0,err);return JSON.parse(out);
+ };
+ const created=await runCli(['history-add','--id','http-image-note','--title','Screenshot fixture','--document',JSON.stringify(imageDocument),'--attachments-file',file]);
+ const snapshot=await imageClient.snapshot();
+ assert.deepEqual(snapshot.history.find(n=>n.id==='http-image-note').document,imageDocument);
+ assert.ok(!JSON.stringify(snapshot).includes(attachmentData));
+ assert.equal(created.historyEntry.content,'BeforeAfter');
+ const response=await fetch(url+'/api/organization/image?note=http-image-note&image=shot');
+ assert.equal(response.status,200);assert.equal(response.headers.get('content-type'),'image/png');
+ assert.equal(response.headers.get('cache-control'),'no-store');assert.equal(response.headers.get('x-content-type-options'),'nosniff');
+ assert.deepEqual(Buffer.from(await response.arrayBuffer()),Buffer.from(attachmentData,'base64'));
+ assert.equal(await imageClient.getImage('wrong-owner','shot'),null);
+ const downloaded=await runCli(['history-image','--id','http-image-note','--image','shot','--output',output]);
+ assert.equal(downloaded.byteLength,72);assert.deepEqual(await readFile(output),Buffer.from(attachmentData,'base64'));
+ await imageClient.execute({type:'history-remove',id:'http-image-note'},snapshot.revision);
+ assert.equal(await imageClient.getImage('http-image-note','shot'),null);
+ }
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{
