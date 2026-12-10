@@ -1,0 +1,77 @@
+# Island-level force layout Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: use superpowers:subagent-driven-development or superpowers:executing-plans. Work task-by-task with TDD and verification-before-completion.
+
+**Goal:** Reserve exclusive sibling territories before disclosure and move neighboring territories with fluid, interruptible force-like motion inspired by FalkorDB Canvas.
+
+**Architecture:** Keep local child-slot policy separate from global island collision and rendering. Islands are collision bodies; their attached members inherit translation. Spatial membership is not logical containment. Reuse the existing projection transition, bounded motion clock and viewport scheduler.
+
+**Tech stack:** Existing ES modules, Node 22, Canvas2D, native Node tests. Evaluate D3 Force (https://d3js.org/d3-force) against the existing dependency-free PD solver; obtain explicit approval before adding a runtime dependency per AGENTS.md. Do not copy FalkorDB implementation.
+
+**Spec:** This document records the user's approved 2026-12-10 direction and supersedes the individual-marker collision approach for the new experimental motion strategy, not the existing production behavior until verified. Read REQUIREMENTS.md, AGENTS.md and the prior spatial-layout PD plan.
+
+## Global constraints
+
+- R01/R02: continuous visible transitions, recognizable landmarks, last intent wins, reduced motion, no jumps.
+- Calculate child positions using existing radial/horizontal/vertical policies and actual marker extents, label footprint where visible, and padding. Reserve the complete target envelope before reveal, not a count-only estimate.
+- Global contact calculation uses island bodies only, including singleton and detached micro-islands. No per-child global collision iteration. Local layout still guarantees member clearance.
+- A child explicitly pinned outside its home island is a fixed micro-island; logical parent and stable ID are unchanged. A pin inside the home island must retain its position; do not make an entire unrelated family immovable by accident. Existing parent-relative pin storage needs an explicit compatibility decision: spatial obstacle must not drift during automatic correction.
+- Nested groups require single ownership of each displayed marker; a parent may own a child island while acting as its contextual anchor. Distinguish legitimate ancestor context from foreign territory penetration; never translate a member twice. Do not treat the whole tree as one enormous enclosing disk.
+- No global reflow, unnecessary recentering or idle drift. Wake only contacts and their necessary propagation neighbors. Keep expanding anchor preferred; fixed pins do not move. Report infeasible constraints explicitly.
+- Keep existing renderer and single RAF. Fixed 60 Hz simulation, bounded catch-up, interpolate painted state and respect existing screen-space displacement cap; discard stalled time.
+- D3 forceCollide is soft, not a guarantee of separation. Hard clearance and reveal gating are required; do not reveal a child into an occupied foreign territory even during interpolation. Target reservations may temporarily intersect while moving existing bodies apart, but painted members must not penetrate another occupied territory. Resolve impossible pin cases or retain previous presentation with an explicit conflict.
+- No new UI or dependencies before headless contracts. Use native tests and reproducible generated cases, no fast-check installation.
+
+## Current implementation evidence
+
+- src/canvas/child-slots.js already owns radial and directional preferred slots.
+- src/canvas/sibling-territories.js computes conservative disks for parents and direct children; currently includes pinned children and does not provide independent detached bodies.
+- src/canvas/incremental-disclosure.js performs endpoint correction with markers and territories.
+- src/canvas/local-relaxation.js and live-disclosure-motion.js implement bounded contact-driven PD with per-marker contacts. Reuse timing/transition interfaces rather than add another scheduler.
+- src/layout-lab/lab.js already supports endpoint and live PD comparison. Production Structure remains unchanged until a separate reviewed integration.
+
+## Review focus
+
+1. A pin outside its family should not inflate the family envelope; inside pins, multiple pins, nested pinned expansion and unpinning must be explicit.
+2. Multiple nested disclosures and rapid reversal must not double-translate anchors, lose stable IDs or teleport.
+3. Full intended reservation can overlap a pinned obstacle: no movement of fixed pins, no foreign reveal; bounded failure and fallback.
+4. Force convergence is not proof of clearance, especially between rendered ticks; assert intermediate painted geometry.
+5. High frame rate and frame stalls, touch, reduced motion, idle scheduling, distant landmarks and 1k/10k node scenes.
+
+## Task 1 — Reusable reservation geometry (first slice)
+
+- [ ] Add native tests for enclosing actual member disks, deterministic translation, padding, empty members, detached pins and invalid geometry.
+- [ ] Extract an enclosing disk helper in sibling-territories.js and reuse it for existing sibling territories without changing default behavior. Expose a pure reservation helper for a parent plus locally positioned members with explicitly detached pinned IDs; exclude detached members from the family envelope and return fixed micro-islands. Use marker radius or supplied conservative footprint radius, including labels when measured.
+- [ ] Confirm focused RED/GREEN; run npm test, npm run check:architecture and npm run benchmark on actual checkout. Do not claim full verification without evidence.
+
+## Task 2 — Exclusive spatial ownership and body registry
+
+- [ ] Design a pure registry based on scene edges, displayed poses, local slot plans and explicit spatial pin state; document stable body IDs, member ownership, anchor relationships and conflict policy.
+- [ ] Prove every visible marker has exactly one translation owner, all attached member geometry is enclosed, detached pins remain independent and logical ancestry unchanged. Generate trees with uneven depths and pinned nodes, compare against independent geometric oracle.
+- [ ] Handle collapse, nested expansion, pinned-root growth, unpin, drag and reversal. Update geometry only on intent, not pan/zoom. Keep old production projection intact.
+
+## Task 3 — Contact-driven island dynamics
+
+- [ ] Add a pure fixed-step island solver adjacent to local-relaxation.js, reusing helpers where practical. Inputs are body disks, full target reservations, fixed flags, preferred positions and velocities; outputs immutable body poses, convergence and conflicts.
+- [ ] Wake expanding reservation contacts; propagate only when necessary. Use damped velocity-based response, bounded speed/acceleration, stable ordering and deterministic coincident-center fallback. Preserve velocity on retarget when IDs survive; stop only when residual and speed are low. Fixed/fixed conflicts and work budget exhaustion are explicit.
+- [ ] Add tests for two bodies, chain propagation, fixed pin, coincident centers, distant landmarks, rigid offsets, finite values, budget termination, determinism and clearance; compare D3-like feel in lab before deciding on dependency.
+
+## Task 4 — Continuous reveal and hard constraints
+
+- [ ] Wire solver through live-disclosure-motion.js and existing ProjectionTransition. Start from painted state; reserve before reveal, release space only when exits clear it. Gate child travel by actual free space. Validate swept paths or safe staged transitions, including interpolated positions. Never jump to a solved endpoint.
+- [ ] Test 30%/70% reversal, five rapid toggles, layout changes, 1s stalls, background tab, pointer release and reduced motion. Check actual intermediate rendered positions and ownership invariants; no second RAF.
+
+## Task 5 — Laboratory and motion comparison
+
+- [ ] Add experimental island strategy alongside existing smoothstep, endpoint PD and live PD in layout lab. Reuse fixtures; extend with detached pins, nested islands, chained neighbors and label-heavy cases. Add optional territory overlay, residual/contact counts, fixed bodies, frame/update metrics and damping controls using existing controls.
+- [ ] Compare fluidity to FalkorDB, tune one parameter at a time; user playtest. Measure sleep, frame p95, CPU p95, post-stall displacement, mouse/touch and 1k/10k cases. Record device and viewport; CI is not physical mobile evidence.
+
+## Task 6 — Production integration after laboratory acceptance
+
+- [ ] Integrate with shared Structure scene/projection path without replacing renderer or domain. Respect Radial/Cluster policies, manual pins, headless application commands, stable IDs, accessibility and reduced motion.
+- [ ] Verify actual browser intermediate states and no regressions in selection, zoom, focus, layout mode and persistence.
+- [ ] Run npm test, npm run check:architecture, npm run benchmark and browser checks; report actual results, open a small PR per slice, update SESSION_HANDOFF.md. Never merge with failing CI.
+
+## Skills
+
+Repository writing-plans, using-superpowers, test-driven-development, verification-before-completion, node-link-and-diagram-layout, physics-tuning (fixed step/CCD), property-based-testing and Loomwork motion/design. Native execution and visual verification must be reported separately from source review.
