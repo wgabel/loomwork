@@ -15,7 +15,7 @@ import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {Inspector} from './presentation/inspector.js';
 import {ContextToolbar} from './presentation/context-toolbar.js';
-import {accommodateContextCamera} from './presentation/context-toolbar-position.js';
+import {accommodateContextCamera,contextCameraCorrection} from './presentation/context-toolbar-position.js';
 import {RevealMotion} from './canvas/reveal-motion.js';
 import {button,readCanvasExclusions,observeViewport} from './presentation/dom.js';
 import {WorkspacePanels} from './presentation/panels.js';
@@ -35,7 +35,7 @@ const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(can
 let width=1,height=1;
 let dragBinding=null,activeDrag=null,contextSelected=false,hoveredId=null;
 const explorationMotion=new RevealMotion();
-let explorationId=null,explorationReturn=null,explorationModel=null;
+let explorationId=null,explorationReturn=null,explorationModel=null,contextCorrectionPending=false;
 function cancelLayoutDrag(){dragBinding?.cancelDrag();}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
@@ -172,13 +172,13 @@ function toggleEntityFocus(id){
   const target=organizationFocusCamera(node,width,height,camera);
   target.scale=Math.max(target.scale,3.2);
   target.center(node.x,node.y,width,height);
-  const destination=accommodateSelection(target,node,{focus:true});
+  const destination=accommodateSelection(target,node,{focus:true});contextCorrectionPending=true;
   const now=performance.now(),duration=reducedMotion.matches?0:440;
   explorationMotion.start(1,now,duration);cameraMotion.start(destination,now,duration);viewport.invalidate();
 }
 function leaveEntityFocus({restore=false,immediate=false}={}){
   if(explorationId===null)return false;
-  explorationId=null;contextToolbar.setFocus(false);
+  explorationId=null;contextCorrectionPending=false;contextToolbar.setFocus(false);
   const now=performance.now(),duration=immediate||reducedMotion.matches?0:440;
   explorationMotion.start(0,now,duration);
   if(restore&&explorationReturn){
@@ -216,7 +216,7 @@ function structureAnchorPoint(id){
   return {...point,radius:structureMarkerRadius(node,camera.scale,viewport.scene.table??0)};
 }
 function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transition.active){transition.cancel();viewport.cancelFrame();}canvas.dataset.transition='idle';}
-function beginManipulation(){leaveEntityFocus();contextFocus=false;cameraMotion.cancel();transition.releaseCamera();}
+function beginManipulation(){leaveEntityFocus();contextCorrectionPending=false;contextFocus=false;cameraMotion.cancel();transition.releaseCamera();}
 function contextCamera(scene,id){
   const node=scene?.byId.get(id);
   return node?organizationContextCamera(scene,node,session.workspace.organization,width,height,camera,{centerOnSelection:view()==='cluster'}):null;
@@ -227,7 +227,7 @@ function zoomToSelection(id,context=false){
   const targetScene=transition.target??viewport.scene,node=targetScene?.byId.get(id);if(!node)return;
   transition.releaseCamera();
   const target=context?contextCamera(targetScene,id):organizationFocusCamera(node,width,height,camera);
-  viewport.focus(accommodateSelection(target,node),performance.now(),reducedMotion.matches);invalidate();
+  contextCorrectionPending=true;viewport.focus(accommodateSelection(target,node),performance.now(),reducedMotion.matches);invalidate();
 }
 function drawNow(now=performance.now()){
   if(!viewport.scene||folder.visible)return;
@@ -238,14 +238,23 @@ function drawNow(now=performance.now()){
   let toolbarPosition=null;
   const portalsEnabled=spatial()&&contextSelected&&!activeDrag&&reserved!==null&&byId('atlas-stage').dataset.layer==='companies';
   if(!portalsEnabled)layerPortals.hide();
-  renderer.draw(viewport.scene,viewport.index,camera,session.workspace.selectedId,{
+  const anchor=renderer.draw(viewport.scene,viewport.index,camera,session.workspace.selectedId,{
     showWork:byId('show-work').checked,contextActive:contextSelected,hoveredId,reserved:reserved??[],now,reducedMotion:reducedMotion.matches,
     entityFocus:explorationModel?.node.id===session.workspace.selectedId?{progress:explorationMotion.value,direct:explorationModel.children.length,total:explorationModel.descendantCount}:null,
     resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved),
     resolvePortals:portalsEnabled?(placements,node)=>layerPortals.present(placements,node):null
   });
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
-  if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.present(toolbarPosition);
+  if(byId('atlas-stage').dataset.layer==='companies'){
+    contextToolbar.present(toolbarPosition);
+    if(contextCorrectionPending&&!transition.active&&!cameraMotion.active&&!contextToolbar.animating&&!explorationMotion.active){
+      contextCorrectionPending=false;
+      if(contextSelected&&anchor&&toolbarPosition){
+        const {dx,dy}=contextCameraCorrection(anchor,toolbarPosition,contextViewport(reserved??[]));
+        if(Math.hypot(dx,dy)>1)cameraMotion.start({x:camera.x+dx,y:camera.y+dy,scale:camera.scale},now,reducedMotion.matches?0:240);
+      }
+    }
+  }
 }
 function fitCamera(target,forView) {
   const c=new Camera();
@@ -281,7 +290,7 @@ function animateProjection(reason,anchorId=null,options={}){
     if(saved)restorePose(target,saved);
     else if(contextFocus)target=contextCamera(to,session.workspace.selectedId)??target;
   }
-  if(reason==='focus'&&spatial()&&contextSelected){const n=to.byId.get(session.workspace.selectedId);if(n)target=accommodateSelection(target,n);}
+  if(reason==='focus'&&spatial()&&contextSelected){const n=to.byId.get(session.workspace.selectedId);if(n){target=accommodateSelection(target,n);contextCorrectionPending=true;}}
   // Local spatial operations use the chosen damped endpoint response.
   // Bulk and cross-projection morphs retain their bounded-duration reference
   // timing: the coordinate systems may be radically different.
@@ -289,7 +298,7 @@ function animateProjection(reason,anchorId=null,options={}){
   transition.start(to,target,{duration:reducedMotion.matches?0:450,strategy,onComplete:metrics=>{
     updatePanels();canvas.dataset.transition='idle';
     if(view()==='folder')showFolder();
-    if(cameraMotion.active||labelsAnimating()||explorationMotion.active||contextToolbar.animating)invalidate();
+    if(cameraMotion.active||labelsAnimating()||explorationMotion.active||contextToolbar.animating||contextCorrectionPending)invalidate();
     const {started,...sample}=metrics;
     canvas.dispatchEvent(new CustomEvent('loomwork:transition',{detail:{reason,view:view(),strategy,nodes:to.nodes.length,...sample,elapsedMs:performance.now()-started,dpr:window.devicePixelRatio}}));
   }});
@@ -374,7 +383,7 @@ function executeCommand(command,expectedRevision){
 function invalidate(){if(!transition.active&&!folder.visible)viewport.invalidate();}
 function fit(){
   if(!session.workspace||view()==='folder'||!viewport.scene)return;
-  leaveEntityFocus();contextFocus=false;cancelLayoutDrag();transition.releaseCamera();
+  leaveEntityFocus();contextCorrectionPending=false;contextFocus=false;cancelLayoutDrag();transition.releaseCamera();
   const target=fitCamera(transition.target??viewport.scene,view());
   viewport.focus(target,performance.now(),reducedMotion.matches);viewport.invalidate();
 }
@@ -390,7 +399,7 @@ function rebuild({refit=true}={}) {
 function deselectStructure(){
   if(!session.workspace||session.workspace.selectedId===null||!inspector.canLeave())return false;
   if(leaveEntityFocus({restore:true}))return true;
-  session.workspace.deselect();contextSelected=false;contextFocus=false;hoveredId=null;
+  session.workspace.deselect();contextCorrectionPending=false;contextSelected=false;contextFocus=false;hoveredId=null;
   cameraMotion.cancel();transition.releaseCamera();contextToolbar.hide();layerPortals.hide();
   inspector.clearSelection();updatePanels(transition.target??viewport.scene);invalidate();return true;
 }
@@ -459,7 +468,7 @@ function updateSearch() {
   byId('results').replaceChildren(...items);
 }
 function loadDemo(){
-  leaveEntityFocus({immediate:true});explorationReturn=null;explorationModel=null;
+  leaveEntityFocus({immediate:true});explorationReturn=null;explorationModel=null;contextCorrectionPending=false;
   renderer.resetLabels();hoveredId=null;
   folder.reset();spatialPoses.clear();structureScenes.clear();activeProjection=view();lastSpatial=spatial()?view():'radial';contextFocus=false;
   cancelLayoutDrag();
