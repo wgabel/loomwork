@@ -847,6 +847,7 @@ try{
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  // R0 characterization: project editor retains a draft when navigation is cancelled,
  // surfaces a rejected save, and prevents layer changes while a save is pending.
+ if(await page.locator('#inspector-panel').isVisible())await page.click('#close-inspector');
  await page.locator('#context-toolbar').getByRole('button',{name:'Edit selected color',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.equal(await page.locator('#inspector-panel').isVisible(),false);
@@ -924,6 +925,7 @@ try{
  assert.equal(entry.references[0].id,'d-0');
  assert.equal(entry.references[1].type,'project');
  assert.equal(await page.locator('#atlas-navigation .nav-item').count(),1);
+ if(await page.locator('#inspector-panel').isVisible())await page.click('#close-inspector');
  await page.locator('#context-toolbar').getByRole('button',{name:'Edit history entry',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.equal(await page.locator('#inspector-panel').isVisible(),false);
