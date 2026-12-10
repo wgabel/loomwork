@@ -1,6 +1,8 @@
+import {normalizeNoteDocument,noteText} from './note-document.js';
+
 /**
  * @typedef {{type:'node'|'project'|'ticket',id:string}} HistoryReference
- * @typedef {{id:string,title:string,timestamp:string,content:string,kind:'note'|'meeting'|'decision',references:ReadonlyArray<HistoryReference>}} HistoryRecord
+ * @typedef {{id:string,title:string,timestamp:string,content:string,document?:import('./note-document.js').NoteDocument,kind:'note'|'meeting'|'decision',references:ReadonlyArray<HistoryReference>}} HistoryRecord
  */
 export const historyKinds=Object.freeze(['note','meeting','decision']);
 
@@ -13,7 +15,11 @@ export class HistoryJournal {
     const links=new Set(org.relationships.map(l=>l.id));
     for(const entry of entries){
       if(!entry||typeof entry.id!=='string'||!entry.id.trim()||this.#entries.has(entry.id)||org.get(entry.id)||org.work.project(entry.id)||org.work.item(entry.id)||links.has(entry.id))throw new Error('Invalid or duplicate history ID');
-      if(typeof entry.title!=='string'||!entry.title.trim()||entry.title.length>200||typeof entry.content!=='string'||!historyKinds.includes(entry.kind))throw new Error('Invalid history entry');
+      if(typeof entry.title!=='string'||!entry.title.trim()||entry.title.length>200||!historyKinds.includes(entry.kind))throw new Error('Invalid history entry');
+      const document=entry.document===undefined?undefined:normalizeNoteDocument(entry.document);
+      const content=document===undefined?entry.content:noteText(document);
+      if(typeof content!=='string')throw new Error('Invalid history entry content');
+      if(document!==undefined&&entry.content!==undefined&&entry.content!==content)throw new Error('History content does not match note document');
       if(typeof entry.timestamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(entry.timestamp)||!Number.isFinite(Date.parse(entry.timestamp)))throw new Error('Invalid history timestamp; use UTC ISO 8601');
       const canonical=new Date(entry.timestamp).toISOString();
       if(canonical.slice(0,19)!==entry.timestamp.slice(0,19))throw new Error('Invalid history timestamp');
@@ -26,7 +32,7 @@ export class HistoryJournal {
         if(seen.has(key))throw new Error('Duplicate history reference');
         seen.add(key);references.push(Object.freeze({type:ref.type,id:ref.id}));
       }
-      this.#entries.set(entry.id,Object.freeze({id:entry.id,title:entry.title,timestamp:entry.timestamp,content:entry.content,kind:entry.kind,references:Object.freeze(references)}));
+      this.#entries.set(entry.id,Object.freeze({id:entry.id,title:entry.title,timestamp:entry.timestamp,content,...(document===undefined?{}:{document}),kind:entry.kind,references:Object.freeze(references)}));
     }
   }
   get(id){return this.#entries.get(id);}
