@@ -32,17 +32,25 @@ export function atlasContextActions(node,writable,layer='projects'){
 
 /** Secondary actions are discovered from the existing entity description.
  * Placement is local presentation state, including in read-only demos. */
-export function advancedContextActions(model,{writable,spatial}){
+export function advancedContextActions(model,{writable,spatial,collapsed=false}){
   const actions=[];
   const add=(id,label)=>actions.push({id,label});
   if(writable&&model.parent)add('move','Change parent');
   if(writable&&model.canAddExternal)add('add-root','Add root node');
   if(model.links.length||(writable&&model.linkCandidates.length))add('relationships','Relationships');
   if(spatial)add('placement','Canvas placement');
-  if(model.children.length)add('children','Children');
+  if(model.children.length){add('children','Children');add('toggle-children',collapsed?'Expand children':'Collapse children');}
   if(model.work&&(model.work.projects.length||model.work.items.length||(writable&&(model.work.canCreateProject||model.work.canCreateItem))))add('work','Work');
   add('entity-details','Entity details');
-  add('full-properties','Full properties');
+  if(writable)add('refresh','Refresh workspace');
+  return actions;
+}
+
+/** Structure projections expose the same operations, except spatial-only Explore. */
+export function structureContextActions(model,writable,{spatial=true}={}){
+  const actions=contextActions(model,writable);
+  if(writable)actions.splice(actions.includes('add')?2:1,0,'edit-color');
+  if(spatial)actions.splice(actions.length-1,0,'explore');
   return actions;
 }
 
@@ -93,18 +101,13 @@ export class ContextToolbar {
     this.#root.id='context-toolbar';this.#root.setAttribute('role','group');
     this.#root.dataset.visible='false';this.#root.inert=true;
     this.#actionsRoot=element('div',undefined,'context-toolbar-actions');this.#root.append(this.#actionsRoot);
-    this.#root.dataset.editorProgress='0';this.dock();
+    this.#root.dataset.editorProgress='0';this.#root.dataset.editorActive='false';this.dock();
     this.#observer=new ResizeObserver(()=>{this.#measure();invalidate();});
     this.#observer.observe(this.#root);
   }
   #measure(){this.#size={width:this.#root.offsetWidth,height:this.#root.offsetHeight};}
   setEntity(model,writable,{explore=true}={}){
-    const actions=contextActions(model,writable);
-    if(explore&&this.#surface.dataset.surface==='companies'){
-      actions.splice(actions.length-1,0,'explore');
-      if(writable)actions.splice(2,0,'edit-color');
-    }
-    this.setActions(model.node,actions);
+    this.setActions(model.node,structureContextActions(model,writable,{spatial:explore}));
   }
   setActions(node,actions){
     const key=JSON.stringify([node.id,node.name,actions]);
@@ -161,7 +164,7 @@ export class ContextToolbar {
   get editing(){return this.#editorOpen;}
   get editorTransitioning(){return this.#editMotion.active;}
   showEditor(action,borrowed,onBack){
-    if(!this.#fixed||this.#editorOpen||this.#editor)return false;
+    if(this.#editorOpen||this.#editor)return false;
     const host=element('div',undefined,'context-inline-editor');
     const header=element('div',undefined,'context-editor-heading');
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
@@ -169,7 +172,7 @@ export class ContextToolbar {
     host.append(header,borrowed.content);this.#root.append(host);
     this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
     this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:'more';
-    this.#actionsRoot.inert=true;host.inert=false;
+    this.#root.dataset.editorActive='true';this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
     this.#paintEditor();this.#invalidate();return true;
   }
@@ -187,7 +190,7 @@ export class ContextToolbar {
     const {host,borrowed}=this.#editor;this.#editor=null;this.#editorOpen=false;
     borrowed.release();host.remove();this.#actionsRoot.inert=false;
     for(const prop of ['max-height','opacity','overflow','visibility'])this.#actionsRoot.style.removeProperty(prop);
-    this.#root.dataset.editorProgress='0';
+    this.#root.dataset.editorProgress='0';this.#root.dataset.editorActive='false';
     this.#editMotion.start(0,performance.now(),0);
     if(this.#returnAction&&this.#root.dataset.visible==='true')this.#actionsRoot.querySelector('[data-action="'+this.#returnAction+'"]')?.focus({preventScroll:true});
     this.#returnAction=null;this.#measure();
@@ -259,13 +262,13 @@ export class ContextToolbar {
     this.#measure();
   }
   presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
-  get animating(){return this.#fixed&&(this.#reveal.active||this.#editMotion.active);}
+  get animating(){return this.#editMotion.active||(this.#fixed&&this.#reveal.active);}
   resetMotionClock(){this.#reveal.resetClock();this.#editMotion.resetClock();}
   advance(now){
-    if(!this.#fixed)return;
     if(matchMedia('(prefers-reduced-motion: reduce)').matches){this.#reveal.finishImmediately();this.#editMotion.finishImmediately();}
     else {this.#reveal.advance(now);this.#editMotion.advance(now);}
     this.#paintEditor();
+    if(!this.#fixed)return;
     if(this.#pending&&this.#reveal.value===0&&!this.#reveal.active){
       const p=this.#pending;this.#pending=null;this.#lastPosition=null;
       this.#applyActions(p.node,p.actions,p.key);

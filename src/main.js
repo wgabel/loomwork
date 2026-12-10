@@ -45,7 +45,10 @@ const viewport=new ViewportRuntime(camera,{
   draw:now=>{
     if(document.hidden)return false;
     if(transition.active){const running=transition.advance(now);return running||cameraMotion.active||labelsAnimating()||explorationMotion.active||(byId('atlas-stage').dataset.layer==='companies'&&contextToolbar.animating);}
-    if(folder.visible)return false;
+    if(folder.visible){
+      if(byId('atlas-stage').dataset.layer!=='companies')return false;
+      contextToolbar.advance(now);return contextToolbar.animating;
+    }
     drawNow(now);
     return cameraMotion.active||labelsAnimating()||explorationMotion.active||(byId('atlas-stage').dataset.layer==='companies'&&contextToolbar.animating);
   }
@@ -65,7 +68,7 @@ const session=new WorkspaceSession(client,{
 const panels=new WorkspacePanels({navigation:{panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')},inspector:{panel:byId('inspector-panel'),toggle:byId('toggle-inspector'),close:byId('close-inspector')}});
 const companySurface=canvas.closest('.atlas-surface');
 const folder=new FolderTable(byId('folder-table'),{
-  select,toggle,deselect:deselectStructure,openEditor:()=>{if(session.workspace.selectedId!==null)contextAction('more',session.workspace.selectedId);},
+  select,toggle,deselect:deselectStructure,openEditor:()=>{const id=session.workspace.selectedId;if(id!==null&&(contextSelected||select(id)))contextAction('more',id);},
   densityChanged:()=>{if(session.workspace&&view()==='folder')rebuild({refit:false});}
 });
 let activeProjection=view(),lastSpatial='radial',contextFocus=false;
@@ -126,16 +129,17 @@ function closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
 }
 const advancedEditorIds=new Set(['move','add-root','relationships','placement','children','entity-details','work']);
 function continueContextEditor(action,id){
-  return closeContextEditor({restoreFocus:false,next:()=>{
-    if(byId('atlas-stage').dataset.layer!=='companies'||!contextToolbar.fixed||session.workspace?.selectedId!==id)return;
-    if(action==='full-properties')contextAction(action,id);
+  return closeContextEditor({restoreFocus:action==='toggle-children'||action==='refresh',next:()=>{
+    if(byId('atlas-stage').dataset.layer!=='companies'||session.workspace?.selectedId!==id)return;
+    if(action==='toggle-children')toggle(id);
+    else if(action==='refresh'){inspector.reset();updatePanels();refreshShared();}
     else openContextEditor(action,id);
   }});
 }
 function advancedMenu(id){
   const model=describeEntity(session.workspace.organization,id);
   const content=element('div',undefined,'context-advanced-menu');
-  for(const action of advancedContextActions(model,{writable:isWritable(),spatial:spatial()})){
+  for(const action of advancedContextActions(model,{writable:isWritable(),spatial:spatial(),collapsed:session.workspace.isCollapsed(id)})){
     const control=button(action.label,()=>continueContextEditor(action.id,id),'quiet');
     control.dataset.contextChoice=action.id;content.append(control);
   }
@@ -149,6 +153,7 @@ function openContextEditor(action,id){
   panels.close('inspector');
   const back=advancedEditorIds.has(action)?()=>continueContextEditor('more',id):()=>closeContextEditor();
   if(!contextToolbar.showEditor(action,borrowed,back)){borrowed.release();return;}
+  if(folder.visible){folder.revealSelected();invalidate();return;}
   const node=(transition.target??viewport.scene)?.byId.get(id);
   if(node){
     const target=accommodateSelection(camera,node,{focus:explorationId===id});
@@ -162,16 +167,11 @@ function contextAction(action,id){
   if(byId('atlas-stage').dataset.layer!=='companies'){atlas.contextAction(action,id);return;}
   if(id==null||session.workspace?.selectedId!==id)return;
   if(contextToolbar.editing&&!closeContextEditor({restoreFocus:false}))return;
-  if(contextToolbar.fixed&&['edit','add','edit-color','more'].includes(action)){openContextEditor(action,id);return;}
+  if(['edit','add','edit-color','more'].includes(action)){openContextEditor(action,id);return;}
   if(action==='explore'){toggleEntityFocus(id);return;}
   if(action==='focus'){focus(id);return;}
   if(action==='projects'||action==='history'){atlas.openNodeContext(id,action==='projects'?'projects':'notes');return;}
-  panels.open('inspector',{focus:true});
-  const details=byId('details');
-  const target=action==='edit'?details.querySelector('input[name="entity-name"]:not(:disabled)'):
-    action==='add'?details.querySelector('input[name="child-name"]:not(:disabled),input[name="external-name"]:not(:disabled)'):
-      details.querySelector('.inspector-actions h3');
-  if(target){if(action==='more'||action==='full-properties')target.tabIndex=-1;target.focus();}
+
 }
 // Read shell exclusions once per frame in canvas CSS coordinates. The
 // renderer remains independent of DOM geometry and the contextual toolbar.
@@ -432,7 +432,7 @@ function executeCommand(command,expectedRevision){
     else inspector.announce('Changes saved','success');
   });
 }
-function invalidate(){if(!transition.active&&!folder.visible)viewport.invalidate();}
+function invalidate(){if(!transition.active&&(!folder.visible||byId('atlas-stage').dataset.layer==='companies'&&contextToolbar.animating))viewport.invalidate();}
 function fit(){
   if(!closeContextEditor({restoreFocus:false}))return;
   if(!session.workspace||view()==='folder'||!viewport.scene)return;

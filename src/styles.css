@@ -261,9 +261,9 @@ canvas.dragging { cursor:grabbing; }
 .folder-marker {display:block;width:16px;height:16px;flex:0 0 16px;border-radius:50%;margin-right:7px;}
 .folder-name-text,.folder-kind,.folder-context {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
 .folder-kind,.folder-context {color:var(--text-secondary);font-size:12px;}
-.folder-footer {height:56px;flex:0 0 56px;display:flex;align-items:center;gap:8px;border-top:1px solid var(--border-subtle);padding:4px 8px;background:var(--surface-panel);min-width:0;}
-.folder-footer label {color:var(--text-secondary);font-size:12px;}
-.folder-footer select {width:auto;min-width:0;max-width:112px;font-size:12px;}
+.folder-footer {min-height:56px;flex:0 0 auto;display:flex;align-items:center;gap:8px;border-top:1px solid var(--border-subtle);padding:4px 8px;background:var(--surface-panel);min-width:0;}
+.folder-footer>label {color:var(--text-secondary);font-size:12px;}
+.folder-footer>select {width:auto;min-width:0;max-width:112px;font-size:12px;}
 .folder-actions {display:flex;justify-content:flex-end;min-width:0;flex:1;}
 .context-toolbar[data-docked=true] {position:static;transform:none !important;z-index:auto;max-width:100%;border:0;background:transparent;gap:2px;}
 .context-toolbar[data-docked=true] .context-action {min-width:38px;min-height:40px;}
@@ -275,7 +275,7 @@ canvas.dragging { cursor:grabbing; }
 @container (max-width:340px) {
   .folder-header,.folder-row {grid-template-columns:minmax(0,1fr);}
   .folder-kind {display:none;}
-  .folder-footer label {display:none;}
+  .folder-footer>label {display:none;}
   .folder-footer {gap:4px;padding-inline:4px;}
   .context-toolbar[data-docked=true] .context-action {min-width:32px;padding:2px;}
   .context-toolbar[data-docked=true] .context-action span {display:none;}
@@ -289,8 +289,8 @@ canvas.dragging { cursor:grabbing; }
 }
 
 @container (max-width:340px) {
-  .folder-footer {height:96px;flex-basis:96px;flex-wrap:wrap;justify-content:center;align-content:center;}
-  .folder-footer select {flex:0 0 auto;}
+  .folder-footer {min-height:96px;flex-basis:auto;flex-wrap:wrap;justify-content:center;align-content:center;}
+  .folder-footer>select {flex:0 0 auto;}
   .folder-actions {flex:0 0 100%;justify-content:center;}
 }
 @media (pointer:coarse) {
@@ -409,3 +409,20 @@ canvas.dragging { cursor:grabbing; }
 .context-editor-fields>.work-section{border-top:0;padding-top:0;min-width:0}
 .context-editor-fields>.work-section>summary{display:none}
 .context-editor-fields>.work-section>.work-body{padding-top:0}
+
+
+/* Folder uses the same shell in its existing footer; the native table remains
+ * scrollable and the selected row is retained as the editor grows. */
+.context-toolbar[data-docked=true]{
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:start;
+  width:min(100%,360px);max-width:100%;max-height:min(45dvh,360px);overflow:auto;padding:4px;
+  overscroll-behavior:contain;
+}
+.context-toolbar[data-docked=true] .context-toolbar-actions{
+  display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:start;gap:2px;min-width:0;
+}
+.context-toolbar[data-docked=true] .context-inline-editor{grid-column:1;min-width:0}
+.context-toolbar[data-docked=true] .context-editor-fields{min-width:0}
+@media (max-width:600px){
+  .context-toolbar[data-docked=true] .context-toolbar-actions{justify-content:center}
+}

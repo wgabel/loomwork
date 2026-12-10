@@ -28,7 +28,10 @@ export class FolderTable {
     });
     this.grid.addEventListener('keydown',e=>this.onKey(e));
     this.scroll.addEventListener('click',e=>{if(e.target===this.scroll||e.target===this.content||e.target===this.grid)this.deselect();});
-    new ResizeObserver(()=>{if(!root.hidden){this.scrollTop=this.scroll.scrollTop;this.render();}}).observe(this.scroll);
+    new ResizeObserver(()=>{if(!root.hidden){
+      if(root.querySelector('#context-toolbar[data-editor-active=true]'))this.revealSelected();
+      else {this.scrollTop=this.scroll.scrollTop;this.render();}
+    }}).observe(this.scroll);
   }
   get visible(){return !this.root.hidden;}
   get rowHeight(){return folderRowHeight(this.density.value);}
@@ -49,6 +52,12 @@ export class FolderTable {
     this.scroll.style.setProperty('--folder-row-height',this.rowHeight+'px');
     this.content.style.height=(this.scene?.nodes.length??0)*this.rowHeight+'px';
     this.scroll.scrollTop=this.scrollTop;
+    this.render();
+  }
+  revealSelected(){
+    if(!this.visible||!this.scene)return;
+    this.scrollTop=scrollForRow(this.selectedIndex,this.scroll.scrollTop,this.scroll.clientHeight,this.rowHeight,this.scene.nodes.length);
+    if(this.scroll.scrollTop!==this.scrollTop)this.scroll.scrollTop=this.scrollTop;
     this.render();
   }
   hide(){

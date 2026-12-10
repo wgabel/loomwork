@@ -532,6 +532,67 @@ try{
  assert.ok(await toolbar.locator('[data-context-section=children] button').count()>0);
  await page.keyboard.press('Escape');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ // Folder is another projection of the same selected entity and editor.
+ const switchStructureView=async value=>{
+   await page.evaluate(value=>{const input=document.querySelector('#view');input.value=value;input.dispatchEvent(new Event('change'));},value);
+   await page.waitForFunction(value=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#folder-table').hidden===(value!=='folder'),value);
+ };
+ await switchStructureView('folder');
+ const grid=page.locator('#folder-grid'),folderShell=page.locator('#folder-actions #context-toolbar');
+ assert.equal(await folderShell.getAttribute('data-docked'),'true');
+ assert.equal(await folderShell.getByRole('button',{name:'Explore selected entity'}).count(),0);
+ assert.equal(await folderShell.getByRole('button',{name:'Edit selected color'}).count(),1);
+ await grid.focus();await page.keyboard.press('Enter');
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ assert.equal(await folderShell.locator('[data-context-choice=placement]').count(),0);
+ assert.equal(await folderShell.locator('[data-context-choice=full-properties]').count(),0);
+ assert.equal(await folderShell.locator('[data-context-choice=toggle-children]').count(),1);
+ assert.equal(await folderShell.locator('[data-context-choice=refresh]').count(),1);
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ const folderFrames=await page.evaluate(async()=>{
+   const shell=document.querySelector('#context-toolbar'),samples=[];
+   shell.querySelector('[data-action=edit]').click();
+   for(let i=0;i<180;i++){
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     const form=shell.querySelector('.context-inline-editor'),scroll=document.querySelector('.folder-scroll');
+     samples.push({progress:Number(shell.dataset.editorProgress),opacity:form?Number(getComputedStyle(form).opacity):0,height:form?.getBoundingClientRect().height??0,viewport:scroll.clientHeight});
+     if(samples.at(-1).progress===1)break;
+   }
+   return samples;
+ });
+ assert.ok(folderFrames.some(f=>f.progress>0&&f.progress<1&&f.opacity>0&&f.opacity<1&&f.height>0),'painted intermediate docked editor');
+ assert.equal(await folderShell.locator('[name=entity-name]').evaluate(el=>el===document.activeElement),true);
+ assert.ok(await page.evaluate(()=>{
+   const row=document.querySelector('.folder-row[aria-selected=true]')?.getBoundingClientRect(),scroll=document.querySelector('.folder-scroll').getBoundingClientRect();
+   return row&&row.top>=scroll.top-1&&row.bottom<=scroll.bottom+1;
+ }),'selected Folder row remains visible while editing');
+ await folderShell.locator('[name=entity-name]').fill('Folder draft');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await page.evaluate(()=>{const input=document.querySelector('#view');input.value='radial';input.dispatchEvent(new Event('change'));});
+ assert.equal(await page.locator('#view').inputValue(),'folder');
+ assert.equal(await folderShell.locator('[name=entity-name]').inputValue(),'Folder draft');
+ await folderShell.locator('[name=entity-name]').fill('Engineering folder');
+ await folderShell.getByRole('button',{name:'Save name',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('.folder-row[aria-selected=true] .folder-name-text')?.textContent==='Engineering folder');
+ await folderShell.getByRole('button',{name:'Edit selected entity',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await folderShell.locator('[name=entity-name]').fill('Engineering');
+ await folderShell.getByRole('button',{name:'Save name',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('.folder-row[aria-selected=true] .folder-name-text')?.textContent==='Engineering');
+ // Branch toggle is explicit in the chooser, not dependent on Properties.
+ await folderShell.getByRole('button',{name:'More selected entity actions'}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ const expandedBefore=await page.locator('.folder-row[aria-selected=true]').getAttribute('aria-expanded');
+ await folderShell.locator('[data-context-choice=toggle-children]').click();
+ await page.waitForFunction(before=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('.folder-row[aria-selected=true]').getAttribute('aria-expanded')!==before,expandedBefore);
+ await folderShell.getByRole('button',{name:'More selected entity actions'}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await folderShell.locator('[data-context-choice=toggle-children]').click();
+ await page.waitForFunction(before=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('.folder-row[aria-selected=true]').getAttribute('aria-expanded')===before,expandedBefore);
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'folder-contextual-actions.png')});
+ await switchStructureView('radial');
  // Example maps are available only in explicitly selected read-only demos.
  await setDataset('small');
  await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Read-only synthetic demo'));
@@ -1271,6 +1332,22 @@ try{
   await mobileToolbar.locator('[data-context-back]').click();
   await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
   assert.equal(await mobile.locator('#zoom').textContent(),zoomBeforeEdit);
+  await mobile.evaluate(()=>{const input=document.querySelector('#view');input.value='folder';input.dispatchEvent(new Event('change'));});
+  await mobile.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&!document.querySelector('#folder-table').hidden);
+  assert.equal(await mobileToolbar.getAttribute('data-docked'),'true');
+  await mobileToolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
+  await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+  assert.equal(await mobileToolbar.locator('[name=entity-name]').evaluate(el=>el===document.activeElement),true);
+  assert.equal(await mobileToolbar.getByText('Name',{exact:true}).isVisible(),true);
+  assert.ok(await mobile.evaluate(()=>{
+    const row=document.querySelector('.folder-row[aria-selected=true]')?.getBoundingClientRect(),scroll=document.querySelector('.folder-scroll').getBoundingClientRect(),shell=document.querySelector('#context-toolbar').getBoundingClientRect(),table=document.querySelector('#folder-table').getBoundingClientRect();
+    return row&&row.top>=scroll.top-1&&row.bottom<=scroll.bottom+1&&shell.left>=table.left-1&&shell.right<=table.right+1&&shell.bottom<=table.bottom+1;
+  }),'mobile Folder editor stays in table and preserves selected row');
+  if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-folder-editor-'+width+'.png')});
+  await mobile.keyboard.press('Escape');
+  await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+  await mobile.evaluate(()=>{const input=document.querySelector('#view');input.value='radial';input.dispatchEvent(new Event('change'));});
+  await mobile.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#folder-table').hidden);
   await mobile.locator('[data-layer-target=notes]').click();
   await mobile.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes'&&document.querySelector('[data-surface=notes]').getAnimations().length===0);
   await mobile.click('#history-new');
