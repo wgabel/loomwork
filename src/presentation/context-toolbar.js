@@ -24,6 +24,27 @@ export function atlasContextActions(node,writable){
   return writable&&node.kind==='project'?['edit-work','add-task','history','more']:writable&&node.kind==='ticket'?['edit-work','history','more']:['more'];
 }
 
+/** Secondary actions are discovered from the existing entity description.
+ * Placement is local presentation state, including in read-only demos. */
+export function advancedContextActions(model,{writable,spatial}){
+  const actions=[];
+  const add=(id,label)=>actions.push({id,label});
+  if(writable&&model.parent)add('move','Change parent');
+  if(writable&&model.canAddExternal)add('add-root','Add root node');
+  if(model.links.length||(writable&&model.linkCandidates.length))add('relationships','Relationships');
+  if(spatial)add('placement','Canvas placement');
+  if(model.children.length)add('children','Children');
+  add('entity-details','Entity details');
+  add('full-properties','Work and full properties');
+  return actions;
+}
+
+const editorTitles={
+  edit:'Rename',add:'Add child','edit-color':'Change color',more:'More actions',
+  move:'Change parent','add-root':'Add root node',relationships:'Relationships',
+  placement:'Canvas placement',children:'Children','entity-details':'Entity details'
+};
+
 const definitions={
   'edit-work':['Edit','Edit selected work','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   'add-task':['Task','Add task','M12 5v14M5 12h14'],
@@ -56,7 +77,7 @@ function actionButton(action,activate){
 export class ContextToolbar {
   #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#summaryLines=[];#focused=false;#fixed=false;
   #reveal=new RevealMotion();#wanted=false;#pending=null;#lastPosition=null;#clipLimit=1;#viewportKey=null;#focusProgress=0;
-  #actionsRoot;#editor=null;#editMotion=new RevealMotion();#editorOpen=false;#invalidate;#returnAction=null;
+  #actionsRoot;#editor=null;#editMotion=new RevealMotion();#editorOpen=false;#invalidate;#returnAction=null;#editorNext=null;
   constructor(surface,{activate,fallback,invalidate}){
     this.#surface=surface;this.#activate=activate;this.#fallback=fallback;this.#invalidate=invalidate;
     this.#root=element('div',undefined,'context-toolbar');
@@ -108,7 +129,7 @@ export class ContextToolbar {
     const wasFixed=this.#fixed;
     this.#fixed=!container&&this.#surface.dataset.surface==='companies';
     if(wasFixed!==this.#fixed){
-      this.#finishEditor();
+      this.cancelEditorContinuation();this.#finishEditor();
       this.#reveal.start(0,performance.now(),0);this.#focusProgress=0;this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
       if(this.#pending){const p=this.#pending;this.#pending=null;this.#applyActions(p.node,p.actions,p.key);}
       for(const name of ['opacity','clip-path','visibility'])this.#root.style.removeProperty(name);
@@ -128,16 +149,17 @@ export class ContextToolbar {
     const host=element('div',undefined,'context-inline-editor');
     const header=element('div',undefined,'context-editor-heading');
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
-    header.append(element('strong',action==='edit'?'Rename':action==='add'?'Add child':'Change color'),back);
+    header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
-    this.#editor={host,borrowed};this.#editorOpen=true;this.#returnAction=action;
+    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;this.#returnAction=action;
     this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
     this.#paintEditor();this.#invalidate();return true;
   }
-  closeEditor({restoreFocus=true}={}){
+  cancelEditorContinuation(){this.#editorNext=null;}
+  closeEditor({restoreFocus=true,onClosed=null}={}){
     if(!this.#editorOpen)return;
-    this.#editorOpen=false;
+    this.#editorOpen=false;this.#editorNext=onClosed;
     this.#editor.host.inert=true;this.#actionsRoot.inert=false;
     if(!restoreFocus)this.#returnAction=null;
     this.#editMotion.start(0,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
@@ -152,6 +174,7 @@ export class ContextToolbar {
     this.#editMotion.start(0,performance.now(),0);
     if(this.#returnAction&&this.#root.dataset.visible==='true')this.#actionsRoot.querySelector('[data-action="'+this.#returnAction+'"]')?.focus({preventScroll:true});
     this.#returnAction=null;this.#measure();
+    const next=this.#editorNext;this.#editorNext=null;next?.();
   }
   #paintEditor(){
     if(!this.#editor)return;
