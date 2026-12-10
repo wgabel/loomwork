@@ -69,7 +69,7 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
     const id=entry?.id??crypto.randomUUID();
     let timestamp;
     try{timestamp=time.value===initialTime?original.timestamp:new Date(time.value).toISOString();}catch{view.announce('Enter a valid date and time');return;}
-    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,document:content.value===initialContent?noteDocument(original):editNoteDocument(original,content.value),references};
+    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,...(hasImages?{}:{document:content.value===initialContent?noteDocument(original):editNoteDocument(original,content.value)}),references};
     if(await session.run(view,command,dirty))onSaved?.(id);
   });
   const actions=element('div',undefined,'editor-actions');actions.append(save);
