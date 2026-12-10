@@ -22,8 +22,8 @@ const byId=id=>document.getElementById(id);
 
 /** Composition adapter for the atlas prototype. No new mutations or synthetic persisted data. */
 export class AtlasController {
-  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,openInspector,closeInspector=()=>{},structureAnchorPoint}){
-    this.toolbar=toolbar;this.openInspector=openInspector;this.closeInspector=closeInspector;this.structureAnchorPoint=structureAnchorPoint;
+  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,feedback=()=>{},structureAnchorPoint}){
+    this.toolbar=toolbar;this.feedback=feedback;this.structureAnchorPoint=structureAnchorPoint;
     this.visualAnchor=new ContextAnchor(root,ref=>this.returnToAnchor(ref));
     this.anchorFlight=null;
     this.onLayerChange=onLayerChange;this.getWorkspace=getWorkspace;this.onSelection=onSelection;this.canChangeLayer=canChangeLayer;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
@@ -60,7 +60,11 @@ export class AtlasController {
   get busy(){return this.editorSession.busy;}
   announce(message){
     const status=(this.toolbar?.editing?document.querySelector('#context-toolbar [role="status"]'):null)??byId('atlas-details').querySelector('[role="status"]');
-    if(this.deck.active!=='companies'&&status)status.textContent=message;
+    if(this.deck.active!=='companies'){
+      if(status)status.textContent=message;
+      if(message==='Changes saved')this.feedback(message,'success');
+      else if(!this.toolbar?.editing)this.feedback(message,'error');
+    }
   }
   canLeave(){
     if(this.deck?.active!=='companies'&&(this.toolbar?.editing||this.toolbar?.editorTransitioning))return this.closeContextEditor({restoreFocus:false});
@@ -104,7 +108,6 @@ export class AtlasController {
       borrowed=borrowControls(input.closest('form'),input,root.querySelector('[role="status"]'));
     }
     if(!borrowed)return;
-    this.closeInspector();
     if(!this.toolbar.showEditor(action==='more'?'read-context':action,borrowed,()=>this.closeContextEditor())){borrowed.release();return;}
     this.maps[this.deck.active].accommodateEditor();
   }
@@ -118,7 +121,7 @@ export class AtlasController {
   toggleFocus(node,map){
     if(!this.canLeave())return;
     if(map.focusId===node.id){map.leaveFocus();return;}
-    this.closeInspector();map.enterFocus(node,this.focusSummary(node,map.kind));
+    map.enterFocus(node,this.focusSummary(node,map.kind));
   }
   reset(){
     this.visualAnchor.hide();this.anchorFlight=null;
@@ -273,6 +276,7 @@ export class AtlasController {
     return this.toolbar.creationPosition(anchor,map.contextBounds(reserved));
   }
   beginCreation(kind,projectId=null){
+    this.feedback();
     const layer=kind==='history'?'notes':'projects',map=this.maps[layer];
     if(!this.getEditState().writable||this.deck.active!==layer)return;
     if(kind==='task'&&!this.getWorkspace().organization.work.project(projectId))return;
@@ -290,7 +294,6 @@ export class AtlasController {
     const root=byId('atlas-details'),form=root.querySelector('form'),input=form?.querySelector('input:not([type=search])');
     const borrowed=borrowControls(form,input,root.querySelector('[role="status"]'));
     if(!borrowed){this.creation=null;map.selectedId=returnId;this.detailKey=null;this.renderDetails();this.syncToolbar();return;}
-    this.closeInspector();
     if(kind!=='task')this.toolbar.prepareCreation(kind==='history'?'New history entry':'New project');
     if(!this.toolbar.showEditor('new-'+kind,borrowed,()=>this.cancelCreation())){
       borrowed.release();this.creation=null;map.selectedId=returnId;this.detailKey=null;this.renderDetails();this.syncToolbar();return;
@@ -345,6 +348,7 @@ export class AtlasController {
     map.invalidate();
   }
   contextAction(action,id){
+    this.feedback();
     const map=this.maps[this.deck.active],node=map?.scene?.byId.get(map.selectedId);
     if(!node||node.id!==id)return;
     const writable=this.getEditState().writable&&!(map.kind==='projects'?this.sampleProjects:this.sampleHistory);
