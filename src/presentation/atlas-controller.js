@@ -2,6 +2,7 @@ import {LayerDeck,layerNames} from './layer-deck.js';
 import {AtlasMap} from '../canvas/atlas-map.js';
 import {buildProjectMap,buildHistoryMap} from '../canvas/atlas-layout.js';
 import {projectsInContext,historyInContext,defaultContextScope,historyAnchorForLayer,contextReferenceLabel,contextEntity} from '../application/atlas-query.js';
+import {activateNoteMedia} from './note-media.js';
 import {renderNoteDocument} from './note-document-view.js';
 import {historyEditor} from './history-editor.js';
 import {projectEditor,taskEditor} from './work-editor.js';
@@ -24,8 +25,8 @@ const byId=id=>document.getElementById(id);
 
 /** Composition adapter for the atlas prototype. No new mutations or synthetic persisted data. */
 export class AtlasController {
-  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,feedback=()=>{},structureAnchorPoint}){
-    this.toolbar=toolbar;this.feedback=feedback;this.structureAnchorPoint=structureAnchorPoint;
+  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,feedback=()=>{},structureAnchorPoint,loadImage=async()=>null}){
+    this.toolbar=toolbar;this.loadImage=loadImage;this.feedback=feedback;this.structureAnchorPoint=structureAnchorPoint;
     this.visualAnchor=new ContextAnchor(root,ref=>this.returnToAnchor(ref));
     this.anchorFlight=null;
     this.onLayerChange=onLayerChange;this.getWorkspace=getWorkspace;this.onSelection=onSelection;this.canChangeLayer=canChangeLayer;this.onReturn=onReturn;this.navigateOrganization=navigateOrganization;this.execute=execute;this.getEditState=getEditState;
@@ -130,15 +131,20 @@ export class AtlasController {
     if(!borrowed)return;
     const fromMore=chooser&&['edit-color','read-context'].includes(action);
     const back=fromMore?()=>this.continueContextEditor('more',node.id,layer):()=>this.closeContextEditor();
+    let stopMedia=()=>{};const release=borrowed.release;
+    borrowed.release=()=>{stopMedia();release();};
     if(!this.toolbar.showEditor(action==='more'&&!chooser?'read-context':action,borrowed,back)){borrowed.release();return;}
+    stopMedia=activateNoteMedia(borrowed.content);
     this.maps[this.deck.active].accommodateEditor();
   }
   focusSummary(node,layer){
     if(layer==='notes'){
       const body=(node.record.body??node.record.content??'').trim();
       const references=historyReferenceSummary(node.record.references??[]);
+      const screenshots=(node.record.document?.blocks??[]).filter(block=>block.type==='image').length;
       return [
         ...(body?[{kind:'note-preview',text:body.length>280?body.slice(0,280).trimEnd()+'…':body}]:[]),
+        ...(screenshots?[{kind:'note-preview',text:screenshots+' screenshot'+(screenshots===1?'':'s')}]:[]),
         ...(references?[references]:[]),
         ...(this.sampleHistory?['Example note · not saved']:[])
       ];
@@ -330,9 +336,12 @@ export class AtlasController {
     const borrowed=borrowControls(form,input,root.querySelector('[role="status"]'));
     if(!borrowed){this.creation=null;map.selectedId=returnId;this.detailKey=null;this.renderDetails();this.syncToolbar();return;}
     if(kind!=='task')this.toolbar.prepareCreation(kind==='history'?'New history entry':'New project');
+    let stopMedia=()=>{};const release=borrowed.release;
+    borrowed.release=()=>{stopMedia();release();};
     if(!this.toolbar.showEditor('new-'+kind,borrowed,()=>this.cancelCreation())){
       borrowed.release();this.creation=null;map.selectedId=returnId;this.detailKey=null;this.renderDetails();this.syncToolbar();return;
     }
+    stopMedia=activateNoteMedia(borrowed.content);
     if(kind==='task')map.accommodateEditor();
     map.invalidate();
   }
@@ -457,7 +466,7 @@ export class AtlasController {
     const children=[];
     const map=this.maps[layer];
     if(layer==='notes'){
-      children.push(element('p',node.record.day+' · '+node.record.time+' · '+node.kind,'muted'),renderNoteDocument(node.record));
+      children.push(element('p',node.record.day+' · '+node.record.time+' · '+node.kind,'muted'),renderNoteDocument(node.record,this.loadImage));
       if(this.sampleHistory)children.push(element('p','Example note · not saved','muted'));
       else for(const ref of node.record.references??[])children.push(element('p',contextReferenceLabel(this.getWorkspace().organization,ref),'muted'));
     }else if(node.kind==='project'){
@@ -500,7 +509,7 @@ export class AtlasController {
       const status=element('p','','muted');status.setAttribute('role','status');
       const view=this.editorSession.beginView({writable:true,revision:edit.revision,announce:message=>{status.textContent=message;}});
       const refs=this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor];
-      const editor=historyEditor({organization:org,entry,initialReferences:refs,view,session:this.editorSession,onSaved:id=>this.historySaved(id),onCancel:!entry?()=>this.cancelCreation():null});
+      const editor=historyEditor({organization:org,entry,initialReferences:refs,view,loadImage:this.loadImage,session:this.editorSession,onSaved:id=>this.historySaved(id),onCancel:!entry?()=>this.cancelCreation():null});
       root.replaceChildren(element('h2',entry?.title??'New history entry'),editor,status);return;
     }
     if(!node){
