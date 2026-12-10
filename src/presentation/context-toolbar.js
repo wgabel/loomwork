@@ -42,7 +42,7 @@ export function advancedContextActions(model,{writable,spatial}){
   if(model.children.length)add('children','Children');
   if(model.work&&(model.work.projects.length||model.work.items.length||(writable&&(model.work.canCreateProject||model.work.canCreateItem))))add('work','Work');
   add('entity-details','Entity details');
-  add('full-properties','Work and full properties');
+  add('full-properties','Full properties');
   return actions;
 }
 
@@ -167,7 +167,8 @@ export class ContextToolbar {
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
     header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
-    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+action+'"]')?action:'more';
+    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
+    this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:'more';
     this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
     this.#paintEditor();this.#invalidate();return true;
@@ -207,7 +208,7 @@ export class ContextToolbar {
     this.#measure();
   }
   configureViewport(viewport){
-    if(!this.#fixed)return;
+    if(!this.#fixed||this.#pending&&this.#lastPosition)return;
     const side=viewport.side??(viewport.right-viewport.left>=600?'right':'bottom');
     const key=JSON.stringify(viewport);if(key===this.#viewportKey)return;this.#viewportKey=key;
     this.#root.dataset.side=side;
@@ -223,6 +224,9 @@ export class ContextToolbar {
     this.setActions({id:'',name:title},[]);
   }
   creationPosition(anchor,viewport){
+    // Retire the previous entity menu from its displayed side first.
+    if(this.#pending&&this.#lastPosition)return this.#lastPosition;
+    this.#clipLimit=1;
     this.configureViewport({...viewport,top:anchor.bottom,side:'bottom'});
     if(!this.#size)return null;
     return creationContextPosition(anchor,this.#size,viewport);
