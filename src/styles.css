@@ -352,8 +352,8 @@ canvas.dragging { cursor:grabbing; }
 .context-toolbar[data-fixed=true][data-visible=true]{opacity:1;clip-path:inset(0);visibility:visible}
 
 .context-toolbar[data-fixed=true] .context-action{min-width:0;min-height:44px}
-.context-focus-summary{grid-column:1/-1;padding:0 8px;display:grid;gap:4px;overflow-wrap:anywhere;max-height:0;opacity:0;overflow:hidden;border-top:0 solid var(--border-subtle);transition:max-height 280ms ease,padding 280ms ease,opacity 200ms ease,border-width 280ms ease}
-.context-toolbar[data-focused=true] .context-focus-summary{padding:8px;max-height:144px;opacity:1;overflow:auto;border-top-width:1px}
+.context-focus-summary{grid-column:1/-1;padding:0 8px;display:grid;gap:4px;overflow-wrap:anywhere;max-height:0;opacity:0;overflow:hidden;border-top:0 solid var(--border-subtle)}
+
 .context-focus-summary p{margin:0;color:var(--text-secondary);font-size:12px}
 .context-focus-summary strong{font-size:14px}
 @media(max-width:600px){
