@@ -34,3 +34,33 @@ test('unavailable or disabled original forms cannot be borrowed',()=>{
   assert.equal(editor.borrowContextForm('more'),null);
   assert.equal(editor.borrowContextForm('edit-color'),null);
 });
+
+test('placement borrows the original disclosure and restores its previous open state',()=>{
+  const previous=globalThis.document;
+  globalThis.document={createElement:tag=>new Node(tag),createComment:()=>new Node('comment')};
+  try{
+    const root=new Node('section'),placement=new Node('details'),pin=new Node('button');
+    placement.tagName='DETAILS';placement.open=false;placement.hidden=false;
+    placement.querySelector=()=>pin;placement.append(pin);root.append(placement);
+    root.querySelector=selector=>selector==='.layout-settings'?placement:null;
+    const editor=new Inspector(root,{execute:()=>{}});
+    const loan=editor.borrowContextForm('placement');
+    assert.equal(loan.content.children[0],placement);assert.equal(loan.input,pin);assert.equal(placement.open,true);
+    loan.release();assert.equal(root.children[0],placement);assert.equal(placement.open,false);
+    placement.hidden=true;assert.equal(editor.borrowContextForm('placement'),null);
+  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});
+test('move and root creation borrow their existing command forms',()=>{
+  const previous=globalThis.document;
+  globalThis.document={createElement:tag=>new Node(tag),createComment:()=>new Node('comment')};
+  try{
+    const root=new Node('section'),move=new Node('form'),parent=new Node('select'),add=new Node('form'),name=new Node('input');
+    move.append(parent);add.append(name);root.append(move,add);
+    root.querySelector=selector=>selector==='[name="entity-parent"]'?parent:selector==='[name="external-name"]'?name:null;
+    const editor=new Inspector(root,{execute:()=>{}});
+    for(const [action,form,input] of [['move',move,parent],['add-root',add,name]]){
+      const loan=editor.borrowContextForm(action);assert.equal(loan.input,input);assert.equal(loan.content.children[0],form);loan.release();
+    }
+    assert.deepEqual(root.children,[move,add]);
+  }finally{if(previous===undefined)delete globalThis.document;else globalThis.document=previous;}
+});
