@@ -71,3 +71,20 @@ export function observeViewport({canvas,surface,panels,reducedMotion,resize,inva
     reducedMotion.removeEventListener('change',motionChanged);
   };
 }
+
+
+/** Transfer live controls to a contextual surface, preserving listeners and
+ * the owning EditorSession. A rebuilt original view invalidates its slots. */
+export function borrowControls(section,input,status=null){
+  if(!section)return null;
+  const wasOpen=section.tagName==='DETAILS'?section.open:null;
+  if(wasOpen!==null)section.open=true;
+  const nodes=[section,...(status?[status]:[])],slots=nodes.map(node=>{
+    const slot=document.createComment('context form');node.before(slot);return {node,slot};
+  });
+  const content=element('div',undefined,'context-editor-fields');content.append(...nodes);
+  return {content,input,release:()=>{
+    if(wasOpen!==null)section.open=wasOpen;
+    for(const {node,slot} of slots)if(slot.parentNode)slot.replaceWith(node);
+  }};
+}
