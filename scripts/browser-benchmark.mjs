@@ -1647,6 +1647,15 @@ try{
  assert.equal(await imageClient.getImage('wrong-owner','shot'),null);
  const downloaded=await runCli(['history-image','--id','http-image-note','--image','shot','--output',output]);
  assert.equal(downloaded.byteLength,72);assert.deepEqual(await readFile(output),Buffer.from(attachmentData,'base64'));
+ const htmlPath=join(dir,'portable-note.html'),jsonPath=join(dir,'portable-note.json');
+ const htmlExport=await runCli(['history-export','--id','http-image-note','--format','html','--output',htmlPath]);
+ assert.equal(htmlExport.mime,'text/html');
+ assert.ok((await readFile(htmlPath,'utf8')).includes('data:image/png;base64,'+attachmentData));
+ const jsonExport=await runCli(['history-export','--id','http-image-note','--format','json','--output',jsonPath]);
+ assert.equal(jsonExport.mime,'application/json');
+ const portable=JSON.parse(await readFile(jsonPath,'utf8'));
+ assert.deepEqual(portable.note,snapshot.history.find(n=>n.id==='http-image-note'));
+ assert.deepEqual(portable.attachments,[{id:'shot',data:attachmentData}]);
  await imageClient.execute({type:'history-remove',id:'http-image-note'},snapshot.revision);
  assert.equal(await imageClient.getImage('http-image-note','shot'),null);
  }
