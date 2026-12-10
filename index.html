@@ -18,11 +18,11 @@
     </div>
     <nav id="breadcrumbs" class="top-breadcrumbs" aria-label="Current context"></nav>
     <div class="header-end">
+      <output id="workspace-action-status" role="status" aria-live="polite"></output>
       <details id="workspace-menu" class="workspace-menu">
         <summary class="icon-button quiet" aria-label="Workspace settings" title="Workspace settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg></summary>
         <div class="menu-content"><h2>Workspace data</h2><label for="dataset">Dataset</label><select id="dataset"><option value="shared">Local workspace</option><option value="small">1k nodes (demo)</option><option value="large">10k nodes (demo)</option><option value="partners">Multiple roots (demo)</option></select><p class="muted">Synthetic datasets are read-only.</p><div id="organization-tools" class="menu-organization-tools"><h2>Structure display</h2><label for="view">Layout</label><select id="view" aria-label="Visualization"><option value="radial">Radial tree</option><option value="cluster">Cluster</option><option value="folder">Folder table</option></select><label class="work-overlay-toggle"><input id="show-work" type="checkbox" checked> Work counts</label><button id="expand-all" class="quiet">Expand all</button><button id="collapse-all" class="quiet">Collapse deeper branches</button><button id="reset-layout" class="quiet">Reset canvas placement</button></div></div>
       </details>
-      <button id="toggle-inspector" class="icon-button quiet" aria-label="Toggle inspector" aria-controls="inspector-panel" aria-expanded="false" title="Inspector"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg></button>
     </div>
   </header>
   <main class="workspace">
@@ -75,11 +75,11 @@
         <button data-layer-target="notes"><span class="rail-dot notes-symbol" aria-hidden="true"></span><span class="rail-label">History</span></button>
       </nav>
     </section>
-    <aside id="inspector-panel" class="inspector-panel" aria-label="Node inspector" hidden>
-      <div class="panel-header"><h2>Inspector</h2><button id="close-inspector" class="icon-button quiet" aria-label="Close properties" title="Close properties"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+    <!-- Live form ownership; contextual shell borrows the actual controls. -->
+    <div id="editor-sources" hidden>
       <section id="details" aria-label="Selected entity"></section>
-      <section id="atlas-details" class="atlas-details" hidden aria-label="Selected project or note"></section>
-    </aside>
+      <section id="atlas-details" hidden aria-label="Selected project or note"></section>
+    </div>
   </main>
   <script type="module" src="./src/main.js"></script>
 </body>
