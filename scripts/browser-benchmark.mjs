@@ -397,15 +397,22 @@ try{
  await page.mouse.click(restoredRect.x+restoredPoint.x,restoredRect.y+restoredPoint.y);
  await page.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#inspector-panel').isVisible(),false);
- await page.click('#toggle-inspector');
- await page.locator('#details .layout-settings>summary').click();
- assert.equal(await page.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
+ const layoutToolbar=page.locator('#context-toolbar');
+ await layoutToolbar.getByRole('button',{name:'More selected entity actions'}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await layoutToolbar.locator('[data-context-choice=placement]').click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar .layout-settings'));
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ assert.equal(await layoutToolbar.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manual-branch-layout.png')});
  await page.getByRole('button',{name:'Reset branch layout',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='running');
  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').length===0,layoutKey);
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
- await page.click('#close-inspector');
+ await layoutToolbar.locator('[data-context-back]').click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar [data-context-choice=placement]'));
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  // A real organization node click uses the same camera tween as a project click.
  await page.click('#fit');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
@@ -503,6 +510,28 @@ try{
  await page.keyboard.press('Escape');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
 
+ // More provides one task-specific editor, never the full inspector.
+ const openAdvanced=async action=>{
+   await toolbar.getByRole('button',{name:'More selected entity actions'}).click();
+   await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+   await toolbar.locator('[data-context-choice="'+action+'"]').click();
+ };
+ await openAdvanced('move');
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar [name=entity-parent]'));
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ assert.equal(await toolbar.locator('[name=entity-parent]').inputValue(),'company');
+ await toolbar.locator('[name=entity-parent]').selectOption('d-1');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await toolbar.locator('[data-context-back]').click();
+ assert.equal(await toolbar.locator('[name=entity-parent]').inputValue(),'d-1');
+ await toolbar.locator('[name=entity-parent]').selectOption('company');
+ await toolbar.locator('[data-context-back]').click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar [data-context-choice=move]'));
+ await toolbar.locator('[data-context-choice=children]').click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar [data-context-section=children]'));
+ assert.ok(await toolbar.locator('[data-context-section=children] button').count()>0);
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  // Example maps are available only in explicitly selected read-only demos.
  await setDataset('small');
  await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Read-only synthetic demo'));
