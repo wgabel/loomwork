@@ -48,3 +48,21 @@ body.exploration-lab{height:100dvh;overflow:auto}
 .lab-branch-row strong{font-variant-numeric:tabular-nums}
 .lab-branch-swatch{flex:0 0 7px;height:7px;border-radius:2px}
 .lab-related button{min-height:44px}
+
+
+/* Changing mode/selection labels must not resize the camera viewport.
+ * Reserve the same footer tracks for every mode, even at 320px. */
+.lab-footer{
+  display:grid;grid-template-columns:minmax(0,1fr) 120px 112px 72px;
+  grid-template-areas:"context actions focus level";align-items:center;
+  flex:0 0 auto;
+}
+.lab-footer #context{grid-area:context;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lab-footer #action-toggle{grid-area:actions}
+.lab-footer #focus-toggle{grid-area:focus}
+.lab-footer #level{grid-area:level;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lab-footer button{width:100%;min-width:0;white-space:nowrap}
+@media(max-width:600px){
+  .lab-footer{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"context level" "actions focus";grid-template-rows:20px 44px}
+  .lab-footer #level{text-align:right}
+}
