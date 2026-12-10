@@ -85,3 +85,13 @@ export function creationContextPosition(anchor,size,viewport){
   const left=Math.max(viewport.left+gap,Math.min(anchor.left,viewport.right-gap-size.width));
   return {left,top,right:left+size.width,bottom:top+size.height,side:'bottom'};
 }
+
+
+/** One animated width policy, independent of graph neighbors. The same
+ * endpoint is used by camera accommodation before the reveal starts. */
+export function explorationShellWidth(viewport,progress){
+  const w=Math.max(1,viewport.right-viewport.left),available=Math.max(1,w-16);
+  const quick=Math.min(192,available);
+  const expanded=Math.max(quick,Math.min(360,available,viewport.side==='right'?Math.floor(w*.46):available));
+  return quick+(expanded-quick)*Math.max(0,Math.min(1,progress));
+}
