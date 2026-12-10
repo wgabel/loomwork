@@ -386,3 +386,5 @@ canvas.dragging { cursor:grabbing; }
 .context-editor-fields .inspector-status[data-state=success]{color:var(--status-success)}
 .context-editor-fields button{min-height:44px}
 @media(max-width:600px){.context-editor-fields input{font-size:16px}}
+
+.context-toolbar[data-fixed=true] .context-toolbar-actions,.context-inline-editor{grid-auto-rows:max-content;align-content:start}
