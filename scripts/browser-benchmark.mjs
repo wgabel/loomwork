@@ -1,5 +1,6 @@
 import {chromium} from 'playwright';
 import {verifyStructureExploration} from './structure-exploration-browser-check.mjs';
+import {verifyInlineScreenshotNotes} from './note-editor-browser-check.mjs';
 import {verifyExplorationLab} from './exploration-browser-check.mjs';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -1649,6 +1650,7 @@ try{
  await imageClient.execute({type:'history-remove',id:'http-image-note'},snapshot.revision);
  assert.equal(await imageClient.getImage('http-image-note','shot'),null);
  }
+ await verifyInlineScreenshotNotes(browser,url);
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{
