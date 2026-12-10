@@ -285,7 +285,7 @@ canvas.dragging { cursor:grabbing; }
   .folder-disclosure::before {content:"";position:absolute;inset:0 -6px;}
 }
 
-.inspector-field textarea {min-width:0;width:100%;font:inherit;color:var(--text-primary);background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:6px;padding:8px;resize:vertical;}
+.inspector-field textarea,.note-block-row textarea {min-width:0;width:100%;font:inherit;color:var(--text-primary);background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:6px;padding:8px;resize:vertical;}
 .history-references {display:grid;gap:6px;min-width:0;}
 .history-reference {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
 .history-reference span {overflow-wrap:anywhere;}
@@ -449,3 +449,23 @@ canvas.dragging { cursor:grabbing; }
 .context-reference-groups{display:flex;justify-content:space-around;flex-wrap:wrap;gap:8px;min-height:44px}
 .context-reference-group{display:grid;gap:2px;min-width:0;text-align:center;font-size:11px}
 .context-reference-group strong{font-size:18px;font-variant-numeric:tabular-nums}
+
+
+/* Note blocks stay in the contextual surface; the textarea is native, and
+ * the preview reserves its bounded layout before any image bytes arrive. */
+.note-block-editor,.note-block-list,.note-block-row{min-width:0}
+.note-block-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12px}
+.note-block-heading input[hidden]{display:none}
+.note-paste-hint{font-size:11px;margin:0 0 6px}
+.note-block-list{display:block}
+.note-block-row{display:grid;align-content:start;gap:3px;box-sizing:border-box}
+.note-block-row textarea{display:block;box-sizing:border-box;min-height:64px}
+.note-block-row input{min-width:0;box-sizing:border-box}
+.note-image-frame{display:grid;position:relative;place-items:center;width:100%;max-height:200px;min-height:64px;overflow:hidden;border-radius:4px;background:var(--surface-panel);margin:0;box-sizing:border-box}
+.note-image-frame img{display:block;width:100%;height:100%;min-height:0;max-height:200px;object-fit:contain;opacity:0;transition:opacity 180ms ease-out}
+.note-image-frame[data-state=ready] img{opacity:1}
+.note-image-status{position:absolute;inset:auto 4px 4px;max-width:calc(100% - 8px);white-space:normal}
+.note-image-frame[data-state=ready] .note-image-status{visibility:hidden;pointer-events:none}
+@media(prefers-reduced-motion:reduce){.note-image-frame img{transition:none}}
+
+@media(max-width:600px){.note-block-row textarea{font-size:16px}}

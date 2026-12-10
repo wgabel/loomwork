@@ -1,0 +1,156 @@
+import assert from 'node:assert/strict';
+import {OrganizationClient} from '../src/application/organization-client.js';
+
+const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC';
+const fixture=Buffer.from(png,'base64');
+
+/** Isolated final browser scenario: native paste, actual database persistence,
+ * discard, retry and media lifetime. No real screenshot or user information. */
+export async function verifyInlineScreenshotNotes(browser,url){
+  const client=new OrganizationClient(url);
+  for(const local of [false,true]){
+    const page=await browser.newPage({viewport:local?{width:390,height:844}:{width:1440,height:900},hasTouch:local,isMobile:local,reducedMotion:local?'reduce':'no-preference'});
+    const errors=[];page.on('pageerror',error=>errors.push(error.message));
+    const title='Inline screenshot fixture '+(local?'local':'HTTP');
+    let reads=0;
+    page.on('request',request=>{if(request.url().includes('/api/organization/image?'))reads++;});
+    if(local)await page.route(url+'/',async route=>{
+      const response=await route.fetch();
+      await route.fulfill({response,body:(await response.text()).replace('<html lang="en">','<html lang="en" data-hosting="static">')});
+    });
+    try{
+      await page.addInitScript(()=>{
+        const create=URL.createObjectURL,revoke=URL.revokeObjectURL;
+        window.notePreviewUrls=new Set();
+        URL.createObjectURL=function(...args){const value=create.apply(this,args);window.notePreviewUrls.add(value);return value;};
+        URL.revokeObjectURL=function(value){window.notePreviewUrls.delete(value);return revoke.call(this,value);};
+      });
+      await page.goto(url+'/');
+      await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
+      if(local){
+        await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Browser-local demo'));
+        await page.evaluate(async()=>{
+          const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
+          const get=BrowserWorkspace.prototype.getImage;
+          window.noteImageReads=0;
+          BrowserWorkspace.prototype.getImage=function(...args){window.noteImageReads++;return get.apply(this,args);};
+        });
+      }
+      const shell=page.locator('#context-toolbar'),text=shell.locator('[name=history-content]');
+      const waitOpen=()=>page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&!document.querySelector('#context-toolbar').inert);
+      const waitClosed=()=>page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+      const readSnapshot=()=>local?page.evaluate(async()=>{
+        const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
+        const workspace=new BrowserWorkspace();try{return await workspace.snapshot();}finally{await workspace.close();}
+      }):client.snapshot();
+      const readImage=(noteId,imageId)=>local?page.evaluate(async({noteId,imageId})=>{
+        const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
+        const workspace=new BrowserWorkspace();try{
+          const payload=await workspace.getImage(noteId,imageId);
+          return payload?btoa(String.fromCharCode(...payload.bytes)):null;
+        }finally{await workspace.close();}
+      },{noteId,imageId}):client.getImage(noteId,imageId).then(payload=>payload?Buffer.from(payload.bytes).toString('base64'):null);
+      await page.locator('[data-layer-target=notes]').click();
+      await page.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes'&&document.querySelector('[data-surface=notes]').getAnimations().length===0);
+      await page.locator('#history-new').click();await waitOpen();
+      await shell.locator('[name=history-title]').fill(title);
+      await text.fill('Before replace After');
+      await text.evaluate(el=>{el.focus();el.setSelectionRange(7,14);});
+      if(!local){
+        // A mixed invalid batch must not partially insert or replace text.
+        await text.evaluate((el,png)=>{
+          const transfer=new DataTransfer();
+          transfer.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],'valid.png',{type:'image/png'}));
+          transfer.items.add(new File(['not a PNG'],'bad.png',{type:'image/png'}));
+          el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true}));
+        },png);
+        await shell.locator('[role=status]').filter({hasText:'Invalid PNG'}).waitFor();
+        assert.equal(await shell.locator('[data-image-id]').count(),0);
+        assert.equal(await text.inputValue(),'Before replace After');
+        const frames=await text.evaluate(async(el,png)=>{
+          el.focus();el.setSelectionRange(7,14);
+          const transfer=new DataTransfer();
+          for(const name of ['first.png','second.png'])transfer.items.add(new File([Uint8Array.from(atob(png),c=>c.charCodeAt(0))],name,{type:'image/png'}));
+          el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true}));
+          return new Promise((resolve,reject)=>{
+            const frames=[],start=performance.now();let appeared=null;
+            function sample(now){
+              const row=document.querySelector('#context-toolbar [data-image-id]');
+              if(row){
+                appeared??=now;frames.push({height:row.getBoundingClientRect().height,opacity:Number(getComputedStyle(row).opacity)});
+                if(now-appeared>350){resolve(frames);return;}
+              }
+              if(now-start>8000){reject(new Error('Screenshot row never appeared'));return;}
+              requestAnimationFrame(sample);
+            }requestAnimationFrame(sample);
+          });
+        },png);
+        const end=frames.at(-1);
+        assert.ok(frames.some(frame=>frame.height>0&&frame.height<end.height-1&&frame.opacity>0&&frame.opacity<1),'actual intermediate screenshot row geometry');
+      }else{
+        await shell.locator('input[type=file]').setInputFiles([{name:'first.png',mimeType:'image/png',buffer:fixture},{name:'second.png',mimeType:'image/png',buffer:fixture}]);
+      }
+      await page.waitForFunction(()=>document.querySelectorAll('#context-toolbar [data-image-id]').length===2&&!document.querySelector('#context-toolbar button[type=submit]').disabled);
+      assert.equal(await text.count(),3);
+      assert.equal(await text.nth(0).inputValue(),'Before ');
+      assert.equal(await text.nth(2).inputValue(),' After');
+      const ids=await shell.locator('[data-image-id]').evaluateAll(nodes=>nodes.map(node=>node.dataset.imageId));
+      assert.notEqual(ids[0],ids[1]);
+      // Closing while dirty must be guarded, including a draft with images.
+      page.once('dialog',dialog=>dialog.dismiss());
+      await shell.locator('[data-context-back]').click();
+      assert.equal(await shell.locator('[data-image-id]').count(),2);
+      if(!local){
+        const route='**/api/organization/commands';
+        await page.route(route,r=>r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'Injected screenshot save failure'})}));
+        await shell.getByRole('button',{name:'Save entry',exact:true}).click();
+        await shell.locator('[role=status]').filter({hasText:'Injected screenshot save failure'}).waitFor();
+        assert.equal(await shell.locator('[data-image-id]').count(),2);
+        await page.unroute(route);
+      }
+      await shell.getByRole('button',{name:'Save entry',exact:true}).click();await waitClosed();
+      await page.waitForFunction(title=>document.querySelector('#atlas-details h2')?.textContent===title,title);
+      await page.waitForFunction(()=>window.notePreviewUrls.size===0);
+      assert.equal(local?await page.evaluate(()=>window.noteImageReads):reads,0,'hidden backing editor must not fetch screenshots');
+      let saved=(await readSnapshot()).history.find(entry=>entry.title===title);
+      assert.equal(saved.content,'Before  After');
+      assert.deepEqual(saved.document.blocks.map(block=>block.type),['text','image','image','text']);
+      assert.deepEqual(saved.document.blocks.filter(block=>block.type==='image').map(block=>block.id),ids);
+      assert.ok(!JSON.stringify(saved).includes(png));
+      for(const id of ids)assert.equal(await readImage(saved.id,id),png);
+      await shell.getByRole('button',{name:'More selected entity actions'}).click();await waitOpen();
+      const frames=shell.locator('.atlas-reading-body .note-image-frame');
+      assert.equal(await frames.count(),2);
+      for(let i=0;i<2;i++){
+        const frame=frames.nth(i);await frame.scrollIntoViewIfNeeded();
+        await page.waitForFunction(i=>document.querySelectorAll('#context-toolbar .atlas-reading-body .note-image-frame')[i]?.dataset.state==='ready',i);
+        assert.equal(await frame.locator('img').evaluate(img=>img.naturalWidth),1);
+      }
+      await shell.locator('[data-context-back]').click();await waitClosed();
+      await page.waitForFunction(()=>window.notePreviewUrls.size===0);
+      await shell.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
+      assert.equal(await text.nth(0).inputValue(),'Before ');
+      assert.equal(await text.nth(2).inputValue(),' After');
+      await text.nth(0).fill('Edited before ');
+      await text.nth(2).fill(' Edited after');
+      await shell.locator('[data-image-id]').first().getByRole('button',{name:'Remove image',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelectorAll('#context-toolbar [data-image-id]').length===1);
+      await shell.getByRole('button',{name:'Save changes',exact:true}).click();await waitClosed();
+      saved=(await readSnapshot()).history.find(entry=>entry.title===title);
+      assert.equal(saved.content,'Edited before  Edited after');
+      assert.deepEqual(saved.document.blocks.filter(block=>block.type==='image').map(block=>block.id),[ids[1]]);
+      assert.equal(await readImage(saved.id,ids[0]),null);
+      assert.equal(await readImage(saved.id,ids[1]),png);
+      // Discard another removal; committed bytes and note stay intact.
+      await shell.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
+      await shell.getByRole('button',{name:'Remove image',exact:true}).click();
+      page.once('dialog',dialog=>dialog.accept());
+      await shell.locator('[data-context-back]').click();await waitClosed();
+      assert.deepEqual((await readSnapshot()).history.find(entry=>entry.id===saved.id),saved);
+      assert.equal(await readImage(saved.id,ids[1]),png);
+      await page.waitForFunction(()=>window.notePreviewUrls.size===0);
+      assert.deepEqual(errors,[]);
+      if(!local){const snapshot=await client.snapshot();await client.execute({type:'history-remove',id:saved.id},snapshot.revision);}
+    }finally{await page.close();}
+  }
+}

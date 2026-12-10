@@ -1,6 +1,7 @@
 import {button,element,field} from './dom.js';
 import {contextReferenceLabel,searchContextReferences} from '../application/atlas-query.js';
-import {noteDocument,noteText,editNoteDocument} from '../domain/note-document.js';
+import {noteDocument} from '../domain/note-document.js';
+import {noteBlockEditor} from './note-block-editor.js';
 import {historyKinds} from '../domain/history.js';
 
 const pad=n=>String(n).padStart(2,'0');
@@ -11,7 +12,7 @@ export function localHistoryTime(timestamp){
 
 /** One form for capture and editing; reference identity never depends on display
  * name. Only a bounded search result and selected references are mounted. */
-export function historyEditor({organization,entry,initialReferences=[],view,session,onSaved,onCancel}){
+export function historyEditor({organization,entry,initialReferences=[],view,session,onSaved,onCancel,loadImage=async()=>null}){
   const original=entry??{title:'',content:'',kind:'note',timestamp:new Date().toISOString(),references:initialReferences};
   const form=element('form',undefined,'inspector-form');
   const title=element('input');title.name='history-title';title.required=true;title.maxLength=200;title.value=original.title;
@@ -19,15 +20,8 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
   const initialTime=time.value;
   const kind=element('select');kind.name='history-kind';
   for(const value of historyKinds){const option=element('option',value);option.value=value;kind.append(option);}kind.value=original.kind;
-  const content=element('textarea');content.name='history-content';content.rows=6;content.value=noteText(noteDocument(original));
-  // Native textareas normalize CRLF to LF. Preserve the exact original
-  // document when only metadata changes, rather than silently rewriting text.
-  const initialContent=content.value;
-  // Inline block editing arrives with clipboard capture. Until then keep
-  // image-bearing documents intact when metadata is edited.
-  const hasImages=noteDocument(original).blocks.some(block=>block.type==='image');
-  content.readOnly=hasImages;
-  if(hasImages)content.title='Image note text is read-only until inline block editing is available';
+  const save=element('button',entry?'Save changes':'Save entry');save.type='submit';
+  const note=noteBlockEditor({document:noteDocument(original),noteId:entry?.id,loadImage,view,save});
   const search=element('input');search.type='search';search.placeholder='Search nodes, projects or tickets';search.setAttribute('aria-label','Find reference');
   const type=element('select');type.setAttribute('aria-label','Reference type');
   for(const value of ['node','project','ticket']){const option=element('option',value==='node'?'Structure':value==='project'?'Project':'Ticket');option.value=value;type.append(option);}
@@ -60,21 +54,22 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
     references.push(match.reference);renderReferences();renderChoices();view.updateDirty();
   },'quiet');
   search.addEventListener('input',renderChoices);type.addEventListener('change',renderChoices);
-  const save=element('button',entry?'Save changes':'Save entry');save.type='submit';
-  const dirty=()=>title.value!==original.title||time.value!==initialTime||kind.value!==original.kind||content.value!==initialContent||JSON.stringify(references)!==JSON.stringify(original.references);
-  view.draftChecks.push(dirty);view.controls.push(title,time,kind,content,search,type,options,add,save);
+  const dirty=()=>title.value!==original.title||time.value!==initialTime||kind.value!==original.kind||note.dirty()||JSON.stringify(references)!==JSON.stringify(original.references);
+  view.draftChecks.push(dirty);view.controls.push(title,time,kind,search,type,options,add,save);
   form.addEventListener('input',view.updateDirty);form.addEventListener('change',view.updateDirty);
   form.addEventListener('submit',async e=>{
     e.preventDefault();
+    if(note.pending()||save.disabled)return;
     const id=entry?.id??crypto.randomUUID();
     let timestamp;
     try{timestamp=time.value===initialTime?original.timestamp:new Date(time.value).toISOString();}catch{view.announce('Enter a valid date and time');return;}
-    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,...(hasImages?{}:{document:content.value===initialContent?noteDocument(original):editNoteDocument(original,content.value)}),references};
+    const attachments=note.attachments();
+    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,document:note.document(),...(attachments.length?{attachments}:{}),references};
     if(await session.run(view,command,dirty))onSaved?.(id);
   });
   const actions=element('div',undefined,'editor-actions');actions.append(save);
   if(onCancel){const cancel=button('Cancel',onCancel,'quiet');view.controls.push(cancel);actions.append(cancel);}
-  form.append(field('Title',title),field('Date and time',time),field('Type',kind),field('Notes',content),element('h3','References'),list,field('Reference type',type),search,options,add,actions);
+  form.append(field('Title',title),field('Date and time',time),field('Type',kind),note.root,element('h3','References'),list,field('Reference type',type),search,options,add,actions);
   renderReferences();renderChoices();
   return form;
 }
