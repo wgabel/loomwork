@@ -579,7 +579,7 @@ document.addEventListener('keydown',event=>{
 byId('toggle-inspector').addEventListener('click',event=>{
   if(contextToolbar.editing&&!closeContextEditor({restoreFocus:false})){event.preventDefault();event.stopImmediatePropagation();}
 },true);
-byId('reset-layout').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for the current spatial layout?'))layoutAction('reset-all');});
+byId('reset-layout').addEventListener('click',()=>{if(!closeContextEditor({restoreFocus:false}))return;byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for the current spatial layout?'))layoutAction('reset-all');});
 byId('dataset').addEventListener('change',()=>{
   if(!closeContextEditor({restoreFocus:false})||!inspector.canLeave()||!atlas.canLeave()){byId('dataset').value=session.activeDataset;return;}
   byId('workspace-menu').open=false;loadDemo();
@@ -592,8 +592,8 @@ byId('view').addEventListener('change',()=>{
 });
 byId('show-work').addEventListener('change',()=>{if(folder.visible)showFolder();else invalidate();});
 byId('search').addEventListener('input',updateSearch);
-byId('expand-all').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace){session.workspace.expandAll();animateProjection('expand-all');}});
-byId('collapse-all').addEventListener('click',()=>{byId('workspace-menu').open=false;if(session.workspace){session.workspace.collapseDeepBranches();animateProjection('collapse-all');}});
+byId('expand-all').addEventListener('click',()=>{if(!closeContextEditor({restoreFocus:false}))return;byId('workspace-menu').open=false;if(session.workspace){session.workspace.expandAll();animateProjection('expand-all');}});
+byId('collapse-all').addEventListener('click',()=>{if(!closeContextEditor({restoreFocus:false}))return;byId('workspace-menu').open=false;if(session.workspace){session.workspace.collapseDeepBranches();animateProjection('collapse-all');}});
 bindViewportControls(byId('organization-canvas-controls'),{fit,zoom:factor=>{
   if(view()==='folder')return;
   if(!closeContextEditor({restoreFocus:false}))return;
