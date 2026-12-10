@@ -366,3 +366,23 @@ canvas.dragging { cursor:grabbing; }
 
 .context-toolbar[data-fixed=true][data-side=bottom]{grid-template-columns:repeat(3,minmax(0,1fr))}
 .context-toolbar[data-fixed=true]{overflow:auto;overscroll-behavior:contain}
+
+
+/* Same-shell contextual editor. The owner advances both content heights and
+ * opacity from the shared bounded reveal clock, not a second CSS timeline. */
+.context-toolbar-actions{display:contents}
+.context-toolbar[data-fixed=true] .context-toolbar-actions{
+  display:grid;grid-column:1/-1;grid-template-columns:inherit;gap:2px;min-width:0;min-height:0;
+}
+.context-inline-editor{grid-column:1/-1;display:grid;gap:8px;min-width:0;min-height:0}
+.context-editor-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:4px}
+.context-editor-heading strong{font-size:13px}
+.context-editor-heading button{min-height:44px}
+.context-editor-fields{display:grid;gap:8px;padding:0 4px 4px;min-width:0}
+.context-editor-fields .inspector-form,.context-editor-fields .identity-color-form{min-width:0}
+.context-editor-fields input{min-width:0;max-width:100%}
+.context-editor-fields .inspector-status{font-size:12px;overflow-wrap:anywhere}
+.context-editor-fields .inspector-status[data-state=error]{color:var(--status-error)}
+.context-editor-fields .inspector-status[data-state=success]{color:var(--status-success)}
+.context-editor-fields button{min-height:44px}
+@media(max-width:600px){.context-editor-fields input{font-size:16px}}
