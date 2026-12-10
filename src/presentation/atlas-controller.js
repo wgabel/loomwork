@@ -16,6 +16,7 @@ import {organizationColor,projectColor,ticketColor,layerColors} from './entity-c
 import {colorEditor} from './color-editor.js';
 import {EditorSession} from './editor-session.js';
 import {workStatusNames as statusNames,workStatusText} from './work-status.js';
+import {openWorkSummary,historyReferenceSummary} from './exploration-summaries.js';
 import {atlasContextActions,atlasAdvancedActions} from './context-toolbar.js';
 const byId=id=>document.getElementById(id);
 
@@ -132,11 +133,24 @@ export class AtlasController {
     this.maps[this.deck.active].accommodateEditor();
   }
   focusSummary(node,layer){
-    if(layer==='notes')return [node.record.day+' · '+node.record.time+' · '+node.kind,
-      (node.record.references??[]).length+' linked references'];
-    if(node.kind==='project')return [node.done+' of '+node.total+' tasks done','Owner: '+entityPathLabel(this.projectOrg,node.record.ownerId)];
+    if(layer==='notes'){
+      const body=(node.record.body??node.record.content??'').trim();
+      const references=historyReferenceSummary(node.record.references??[]);
+      return [
+        ...(body?[{kind:'note-preview',text:body.length>280?body.slice(0,280).trimEnd()+'…':body}]:[]),
+        ...(references?[references]:[]),
+        ...(this.sampleHistory?['Example note · not saved']:[])
+      ];
+    }
+    if(node.kind==='project'){
+      const work=this.projectOrg.work;
+      const outstanding=openWorkSummary(work.inProject(node.id).map(item=>({status:item.status,blocked:work.isBlocked(item.id)})));
+      return [...(outstanding?[outstanding]:[]),'Owner: '+entityPathLabel(this.projectOrg,node.record.ownerId)];
+    }
     const detail=describeWorkItem(this.projectOrg,node.record);
-    return [workStatusText(detail.status,detail.blocked),'Assigned to: '+detail.assigneeName,'Project: '+detail.projectTitle];
+    return ['Assigned to: '+detail.assigneeName,
+      ...detail.dependencies.slice(0,3).map(dependency=>'Depends on: '+dependency.title),
+      ...(detail.dependencies.length>3?['And '+(detail.dependencies.length-3)+' more dependencies']:[])];
   }
   toggleFocus(node,map){
     if(!this.canLeave())return;
