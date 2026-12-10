@@ -346,7 +346,7 @@ canvas.dragging { cursor:grabbing; }
   display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:192px;
   max-width:calc(100% - 16px);align-items:stretch;gap:2px;padding:4px;
   opacity:0;clip-path:inset(0 100% 0 0);visibility:hidden;
-  transition:opacity 180ms ease,clip-path 220ms ease,visibility 220ms;
+  /* Reveal clip/opacity are driven by shared bounded RevealMotion. */
 }
 .context-toolbar[data-fixed=true][data-side=bottom]{clip-path:inset(0 0 100% 0)}
 .context-toolbar[data-fixed=true][data-visible=true]{opacity:1;clip-path:inset(0);visibility:visible}
