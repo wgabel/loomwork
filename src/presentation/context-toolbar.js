@@ -42,6 +42,7 @@ export function advancedContextActions(model,{writable,spatial,collapsed=false})
   if(model.children.length){add('children','Children');add('toggle-children',collapsed?'Expand children':'Collapse children');}
   if(model.work&&(model.work.projects.length||model.work.items.length||(writable&&(model.work.canCreateProject||model.work.canCreateItem))))add('work','Work');
   add('entity-details','Entity details');
+  if(writable)add('refresh','Refresh workspace');
   return actions;
 }
 
