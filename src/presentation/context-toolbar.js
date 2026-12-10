@@ -160,8 +160,10 @@ export class ContextToolbar {
     if(v===0&&!this.#editorOpen){this.#finishEditor();return;}
     Object.assign(this.#actionsRoot.style,{maxHeight:(1-v)*this.#actionsRoot.scrollHeight+'px',opacity:String(1-v),overflow:'hidden',visibility:v===1?'hidden':'visible'});
     Object.assign(host.style,{maxHeight:v===1?'none':v*host.scrollHeight+'px',opacity:String(v),overflow:v===1?'visible':'hidden',visibility:v===0?'hidden':'visible'});
-    if(v===1&&this.#editorOpen&&!this.#editor.focused){
-      this.#editor.focused=true;borrowed.input.focus({preventScroll:true});if(borrowed.input.type==='text')borrowed.input.select();
+    if(v===1&&this.#editorOpen&&!this.#editor.focused&&!this.#root.inert){
+      borrowed.input.focus({preventScroll:true});
+      this.#editor.focused=document.activeElement===borrowed.input;
+      if(this.#editor.focused&&borrowed.input.type==='text')borrowed.input.select();
     }
     this.#measure();
   }
@@ -262,6 +264,8 @@ export class ContextToolbar {
     this.#lastPosition=position;
     this.#root.style.transform='translate('+position.left+'px,'+position.top+'px)';
     this.#root.dataset.visible='true';this.#root.inert=false;
-    if(this.#fixed){this.#revealTo(true);this.#paintReveal();}
+    if(this.#fixed){this.#revealTo(true);this.#paintReveal();
+      if(this.#editorOpen&&!this.#editor?.focused&&this.#editMotion.value===1)this.#paintEditor();
+    }
   }
 }
