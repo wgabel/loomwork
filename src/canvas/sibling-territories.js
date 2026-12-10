@@ -1,3 +1,4 @@
+import {enclosingDisk} from './island-reservation.js';
 import {collision,pointBounds} from './disclosure-geometry.js';
 
 /** Invisible, local reservation for a parent and its immediate visible
@@ -16,9 +17,8 @@ export function siblingTerritories(nodes,parents){
  }
  const result=[];
  for(const [id,members] of families){
-  const parent=members[0],mean=members.reduce((p,n)=>({x:p.x+n.x/members.length,y:p.y+n.y/members.length}),{x:0,y:0});
-  const disk=center=>({id,x:center.x,y:center.y,radius:members.reduce((r,n)=>Math.max(r,Math.hypot(n.x-center.x,n.y-center.y)+n.radius),0),territory:true});
-  const a=disk(parent),b=disk(mean);result.push(a.radius<=b.radius?a:b);
+  const [parent,...children]=members;
+  result.push({id,...enclosingDisk(parent,children),territory:true});
  }
  return result;
 }
