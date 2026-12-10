@@ -1365,7 +1365,8 @@ try{
        };
      });
      const removed=await b.execute({type:'history-remove',id:'image-note'},saved.revision);
-     return {upgraded:JSON.stringify(before)===JSON.stringify(baseline),rejected,unchanged,same,raster,ownerScoped,reopened,rawBlob,
+     const canonical=value=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(key=>[key,v[key]])):v);
+     return {upgraded:canonical(before)===canonical(baseline),rejected,unchanged,same,raster,ownerScoped,reopened,rawBlob,
        snapshotOnly:!JSON.stringify(saved).includes(data)&&saved.history[0].content==='BeforeAfter',
        removed:removed.history.length===0&&await a.getImage('image-note','shot')===null};
    }finally{
@@ -1621,6 +1622,7 @@ try{
   assert.equal(await touchClear.locator('.layer-portal:visible').count(),0);
  }finally{await touchClear.close();}
  // Exercise HTTP and CLI after visual scenarios, keeping their fixtures unchanged.
+ {
  const imageClient=new OrganizationClient(url);
  const attachmentData='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC';
  const screenshot={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:72,alt:'Synthetic'};
@@ -1646,6 +1648,7 @@ try{
  assert.equal(downloaded.byteLength,72);assert.deepEqual(await readFile(output),Buffer.from(attachmentData,'base64'));
  await imageClient.execute({type:'history-remove',id:'http-image-note'},snapshot.revision);
  assert.equal(await imageClient.getImage('http-image-note','shot'),null);
+ }
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{
