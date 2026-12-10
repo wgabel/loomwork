@@ -135,11 +135,12 @@ function closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
   contextToolbar.closeEditor({restoreFocus,onClosed:next});
   return true;
 }
-const advancedEditorIds=new Set(['move','add-root','relationships','placement','children','entity-details','work']);
+const advancedEditorIds=new Set(['edit-color','move','add-root','relationships','placement','children','entity-details','work']);
 function continueContextEditor(action,id){
-  return closeContextEditor({restoreFocus:action==='toggle-children'||action==='refresh',next:()=>{
+  return closeContextEditor({restoreFocus:['toggle-children','refresh','focus','projects','history'].includes(action),next:()=>{
     if(byId('atlas-stage').dataset.layer!=='companies'||session.workspace?.selectedId!==id)return;
-    if(action==='toggle-children')toggle(id);
+    if(['focus','projects','history'].includes(action))contextAction(action,id);
+    else if(action==='toggle-children')toggle(id);
     else if(action==='refresh'){inspector.reset();updatePanels();refreshShared();}
     else openContextEditor(action,id);
   }});
