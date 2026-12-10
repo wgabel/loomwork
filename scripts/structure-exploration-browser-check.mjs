@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 export async function verifyStructureExploration(page){
   const toolbar=page.locator('#context-toolbar');
   await toolbar.waitFor({state:'visible'});
-  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar')).opacity)===1);
+  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar')).opacity)===1&&document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
   const frames=await page.evaluate(async()=>{
     const canvas=document.querySelector('#canvas'),shell=document.querySelector('#context-toolbar'),ctx=canvas.getContext('2d');
     const original=ctx.arc,selection=getComputedStyle(document.documentElement).getPropertyValue('--accent-selection').trim().toLowerCase();
