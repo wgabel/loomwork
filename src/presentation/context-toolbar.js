@@ -283,6 +283,33 @@ export class ContextToolbar {
           legend.append(row);
         });
         sections.push(metrics,legend);
+      }else if(fact.kind==='open-work'){
+        const labels={'todo':'To do','in-progress':'In progress',blocked:'Blocked'};
+        const section=element('div',undefined,'context-summary-content');
+        section.append(element('p','Open work'));
+        const strip=element('div',undefined,'context-work-strip');strip.setAttribute('aria-hidden','true');
+        for(const group of fact.groups){
+          const part=element('span');part.dataset.workStatus=group.id;part.style.flex=String(group.count);strip.append(part);
+        }
+        section.append(strip);
+        for(const group of fact.groups){
+          const row=element('div',undefined,'context-fact-row');
+          const mark=element('span',undefined,'context-work-mark');mark.dataset.workStatus=group.id;mark.setAttribute('aria-hidden','true');
+          row.append(mark,element('span',labels[group.id]),element('strong',String(group.count)));section.append(row);
+        }
+        sections.push(section);
+      }else if(fact.kind==='note-preview'){
+        const preview=button(fact.text,()=>this.#activate('read-context',this.#root.dataset.entityId),'context-note-preview quiet');
+        preview.setAttribute('aria-label','Read full note: '+fact.text);sections.push(preview);
+      }else if(fact.kind==='history-references'){
+        const labels={node:'Nodes',project:'Projects',ticket:'Tasks'};
+        const row=button(undefined,()=>this.#activate('read-context',this.#root.dataset.entityId),'context-reference-groups quiet');
+        for(const group of fact.groups){
+          const part=element('span',undefined,'context-reference-group');
+          part.append(element('strong',String(group.count)),element('span',labels[group.id]));row.append(part);
+        }
+        row.setAttribute('aria-label','Linked references: '+fact.groups.map(g=>g.count+' '+labels[g.id]).join(', ')+'. View details');
+        sections.push(row);
       }else if(['relationships','projects','history'].includes(fact.kind)){
         const labels={relationships:'Relationships',projects:'Projects',history:'History'};
         const action=fact.kind==='relationships'?'relationships':fact.kind;
