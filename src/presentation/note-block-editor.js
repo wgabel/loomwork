@@ -72,7 +72,7 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
         });
       }
       lastText=tail;view.announce('Screenshot added — save to keep it.');endCapture();
-      const next=rows.get(tail).input;next.focus({preventScroll:true});next.setSelectionRange(0,0);
+      const next=rows.get(tail).input;next.focus({preventScroll:!reduced()});next.setSelectionRange(0,0);
     }catch(error){
       if(active&&token===epoch)view.announce(error.message||'Unable to read screenshot','error');
     }finally{if(token===epoch)endCapture();}
