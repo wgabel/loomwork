@@ -312,6 +312,9 @@ function draw(now){
   if(n&&reveal.value>0){
     content(n);
     $('shell-focus').textContent=focused?'Exit exploration':'Explore';
+    // The ring variant uses the canvas partition, not a duplicate bar.
+    const strip=detail.querySelector('.lab-branch-strip');
+    if(strip){strip.style.maxHeight=8*(1-ringProgress)+'px';strip.style.opacity=String(1-ringProgress);}
     revealContent($('focus-extra'),focus,focused);
     const box=anchoredRect(g.anchor,l),v=reveal.value;
     Object.assign(shell.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px',visibility:'visible',
