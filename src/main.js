@@ -14,6 +14,7 @@ import {LayerPortals} from './presentation/layer-portals.js';
 import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {Inspector} from './presentation/inspector.js';
+import {explorationSummaries,hierarchyGroups} from './presentation/exploration-summaries.js';
 import {ContextToolbar,advancedContextActions} from './presentation/context-toolbar.js';
 import {accommodateContextCamera,contextCameraCorrection,contextViewportBounds} from './presentation/context-toolbar-position.js';
 import {RevealMotion} from './canvas/reveal-motion.js';
@@ -35,7 +36,7 @@ const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(can
 let width=1,height=1;
 let dragBinding=null,activeDrag=null,contextSelected=false,hoveredId=null;
 const explorationMotion=new RevealMotion();
-let explorationId=null,explorationReturn=null,explorationModel=null,contextCorrectionPending=false;
+let explorationId=null,explorationReturn=null,explorationModel=null,explorationFacts=[],contextCorrectionPending=false;
 function cancelLayoutDrag(){dragBinding?.cancelDrag();}
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
@@ -173,9 +174,14 @@ function openContextEditor(action,id){
 function contextAction(action,id){
   announceWorkspace();
   if(byId('atlas-stage').dataset.layer!=='companies'){atlas.contextAction(action,id);return;}
+  if(action==='explore-child'){
+    const selected=session.workspace?.selectedId;
+    if(explorationId===selected&&session.workspace.organization.childrenOf(selected).includes(id))focus(id);
+    return;
+  }
   if(id==null||session.workspace?.selectedId!==id)return;
   if(contextToolbar.editing&&!closeContextEditor({restoreFocus:false}))return;
-  if(['edit','add','edit-color','more'].includes(action)){openContextEditor(action,id);return;}
+  if(['edit','add','edit-color','more','relationships'].includes(action)){openContextEditor(action,id);return;}
   if(action==='explore'){toggleEntityFocus(id);return;}
   if(action==='focus'){focus(id);return;}
   if(action==='projects'||action==='history'){atlas.openNodeContext(id,action==='projects'?'projects':'notes');return;}
@@ -201,13 +207,10 @@ function accommodateSelection(target,node,{focus=false}={}){
   return accommodateContextCamera(target,node,bounds,size,extent,{focus});
 }
 function focusSummary(model){
-  const count=model.children.length,total=model.descendantCount;
-  const counts=model.contextCounts??{};
-  return [model.node.name,model.parent?'Parent: '+model.parent.name:'Root node',
-    count+' direct '+(count===1?'child':'children')+' · '+total+' descendants',
-    ...(total>0?[count+' / '+total+' direct children / all descendants (ring)']:[]),
-    ...(counts.projects?[counts.projects+' related projects']:[]),
-    ...(counts.history?[counts.history+' related history entries']:[])];
+  const org=session.workspace.organization,counts=model.contextCounts??{};
+  return explorationSummaries({children:model.children.map(id=>({id,name:org.get(id).name,size:1+org.descendantCount(id)})),
+    descendantCount:model.descendantCount,links:model.links.length,projects:counts.projects,history:counts.history})
+    .map(fact=>fact.kind==='hierarchy'?{...fact,groups:hierarchyGroups(fact)}:fact);
 }
 function toggleEntityFocus(id){
   if(!spatial()||!contextSelected)return;
@@ -217,7 +220,7 @@ function toggleEntityFocus(id){
   if(!node)return;
   if(!explorationReturn)explorationReturn=pose();
   explorationId=id;explorationModel=describeEntity(session.workspace.organization,id);
-  contextToolbar.setFocus(true,focusSummary(explorationModel));
+  explorationFacts=focusSummary(explorationModel);contextToolbar.setFocus(true,explorationFacts);
   contextFocus=false;cancelLayoutDrag();transition.releaseCamera();
   const target=organizationFocusCamera(node,width,height,camera);
   target.scale=Math.max(target.scale,3.2);
@@ -290,7 +293,7 @@ function drawNow(now=performance.now()){
   if(!portalsEnabled)layerPortals.hide();
   const anchor=renderer.draw(viewport.scene,viewport.index,camera,session.workspace.selectedId,{
     showWork:byId('show-work').checked,contextActive:contextSelected,hoveredId,reserved:reserved??[],now,reducedMotion:reducedMotion.matches,
-    entityFocus:explorationModel?.node.id===session.workspace.selectedId?{progress:explorationMotion.value,direct:explorationModel.children.length,total:explorationModel.descendantCount}:null,
+    entityFocus:explorationModel?.node.id===session.workspace.selectedId?{progress:explorationMotion.value,hierarchy:explorationFacts.find(fact=>fact.kind==='hierarchy')}:null,
     resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved),
     resolvePortals:portalsEnabled?(placements,node)=>layerPortals.present(placements,node):null
   });
@@ -514,7 +517,7 @@ function updatePanels(targetScene=viewport.scene) {
     const model=describeEntity(org,node.id),writable=isWritable();
     if(byId('atlas-stage').dataset.layer==='companies'){
       contextToolbar.setEntity(model,writable,{explore:spatial()});
-      if(explorationId===node.id){explorationModel=model;contextToolbar.setFocus(true,focusSummary(model));}
+      if(explorationId===node.id){explorationModel=model;explorationFacts=focusSummary(model);contextToolbar.setFocus(true,explorationFacts);}
     }
     inspector.render(model,{writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(layoutPrefs().get(node.id,node.parentId)),spatial:spatial()}});
   }else if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.hide();
