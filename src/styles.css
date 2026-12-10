@@ -415,13 +415,12 @@ canvas.dragging { cursor:grabbing; }
  * scrollable and the selected row is retained as the editor grows. */
 .context-toolbar[data-docked=true]{
   display:grid;grid-template-columns:minmax(0,1fr);align-content:start;
-  width:max-content;max-width:100%;max-height:min(45dvh,360px);overflow:auto;
+  width:min(100%,360px);max-width:100%;max-height:min(45dvh,360px);overflow:auto;padding:4px;
   overscroll-behavior:contain;
 }
 .context-toolbar[data-docked=true] .context-toolbar-actions{
   display:flex;flex-wrap:wrap;justify-content:flex-end;align-content:start;gap:2px;min-width:0;
 }
-.context-toolbar[data-docked=true][data-editor-active=true]{width:min(100%,360px);padding:4px}
 .context-toolbar[data-docked=true] .context-inline-editor{grid-column:1;min-width:0}
 .context-toolbar[data-docked=true] .context-editor-fields{min-width:0}
 @media (max-width:600px){
