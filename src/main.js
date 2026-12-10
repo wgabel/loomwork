@@ -249,7 +249,7 @@ function resolveContextToolbar(anchor,labels,reserved){
   contextToolbar.configureViewport(bounds);
   return contextToolbar.position(anchor,bounds,reserved,labels);
 }
-const atlas=new AtlasController({root:byId('atlas-stage'),getWorkspace:()=>session.workspace,structureAnchorPoint,onSelection:()=>navigation.revealSelection(),canChangeLayer,onReturn:()=>{
+const atlas=new AtlasController({root:byId('atlas-stage'),loadImage:(noteId,imageId)=>client.getImage(noteId,imageId),getWorkspace:()=>session.workspace,structureAnchorPoint,onSelection:()=>navigation.revealSelection(),canChangeLayer,onReturn:()=>{
   contextToolbar.mount(companySurface);
   if(session.workspace?.selectedId!=null){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model,isWritable(),{explore:spatial()});}else contextToolbar.hide();
   if(folder.visible&&folder.scene)showFolder();else invalidate();
