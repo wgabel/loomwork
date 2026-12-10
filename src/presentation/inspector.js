@@ -12,17 +12,31 @@ export class Inspector {
   canLeave(){return this.#session.canLeave({onPending:()=>this.announce('Wait for the current save to finish.','error'),confirmDiscard:()=>window.confirm('Discard unsaved changes to this entity?')});}
   reset(){this.#status=null;this.#toggleButton=null;this.#layoutControls=null;this.#key=null;this.#session.reset();this.#root.replaceChildren();}
   clearSelection(){this.reset();this.#root.append(element('h2','Structure'),element('p','Select a node to inspect or edit it.','muted'));}
-  /** Borrow the existing form and status with their live EditorSession bindings.
-   * The original placeholders remain until the view is rebuilt. No new mutation path. */
+  /** Borrow existing controls and status with live EditorSession bindings.
+   * Each loan owns its original slot, including temporarily opened sections. */
   borrowContextForm(action){
-    const selector=action==='edit'?'[name="entity-name"]':action==='add'?'[name="child-name"]':action==='edit-color'?'[name="entity-color"]':null;
-    const input=selector?this.#root.querySelector(selector):null,form=input?.closest('form');
-    if(!form||input.disabled)return null;
-    const nodes=[form,...(this.#status?[this.#status]:[])],slots=nodes.map(node=>{
+    const selectors={edit:'[name="entity-name"]',add:'[name="child-name"]','edit-color':'[name="entity-color"]',move:'[name="entity-parent"]','add-root':'[name="external-name"]'};
+    const sections={relationships:'[data-context-section="relationships"]',placement:'.layout-settings',children:'[data-context-section="children"]','entity-details':'.entity-advanced'};
+    const selector=selectors[action];
+    let input=selector?this.#root.querySelector(selector):null;
+    let section=input?.closest('form');
+    if(selector&&(!section||input.disabled))return null;
+    if(!selector&&sections[action]){
+      section=this.#root.querySelector(sections[action]);
+      if(!section||section.hidden)return null;
+      input=section.querySelector('input:not(:disabled),select:not(:disabled),button:not(:disabled)');
+    }
+    if(!section)return null;
+    const wasOpen=section.tagName==='DETAILS'?section.open:null;
+    if(wasOpen!==null)section.open=true;
+    const nodes=[section,...(this.#status?[this.#status]:[])],slots=nodes.map(node=>{
       const slot=document.createComment('context form');node.before(slot);return {node,slot};
     });
     const content=element('div',undefined,'context-editor-fields');content.append(...nodes);
-    return {content,input,release:()=>{for(const {node,slot} of slots)if(slot.parentNode)slot.replaceWith(node);}};
+    return {content,input,release:()=>{
+      if(wasOpen!==null)section.open=wasOpen;
+      for(const {node,slot} of slots)if(slot.parentNode)slot.replaceWith(node);
+    }};
   }
   syncLayout(layout){
     if(!this.#layoutControls)return;
@@ -90,7 +104,7 @@ export class Inspector {
       externalForm.addEventListener('submit',e=>{e.preventDefault();if(externalName.value.trim())run({type:'add',id:crypto.randomUUID(),parentId:null,name:externalName.value.trim()},dirty);});
       actionBlock.append(externalForm);
     }
-    const collaboration=element('div',undefined,'children');
+    const collaboration=element('div',undefined,'children');collaboration.dataset.contextSection='relationships';
     if(links.length||linkCandidates.length){
       collaboration.append(element('h3','Collaboration'));
       for(const link of links){
@@ -101,10 +115,11 @@ export class Inspector {
       }
       if(linkCandidates.length){
         const form=element('form',undefined,'inspector-form');
-        const {search,select:target}=searchableNodeSelect({name:'collaboration-target',choices:linkCandidates,find:findLinkTargets,writable});
+        const {search,select:target}=searchableNodeSelect({name:'collaboration-target',choices:linkCandidates,find:findLinkTargets,writable,onSearch:updateDirty});
+        const initial=target.value,dirty=()=>target.value!==initial;draftChecks.push(dirty);target.addEventListener('change',updateDirty);
         const add=button('Link to node');add.type='submit';add.disabled=!writable;controls.push(search,target,add);
         form.append(field('Find link target',search),field('Node in primary structure',target),add);
-        form.addEventListener('submit',e=>{e.preventDefault();if(target.value)run({type:'link',id:crypto.randomUUID(),externalId:node.id,internalId:target.value});});
+        form.addEventListener('submit',e=>{e.preventDefault();if(target.value)run({type:'link',id:crypto.randomUUID(),externalId:node.id,internalId:target.value},dirty);});
         collaboration.append(form);
       }
     }
@@ -129,7 +144,7 @@ export class Inspector {
     direction.append(...arrows);layoutSection.append(pinActions,modeLabel,direction);
     this.#layoutControls={section:layoutSection,pin,reset:resetLayout,mode,arrows};this.syncLayout(layout);
     actionBlock.append(layoutSection);
-    const childList=element('div',undefined,'children');
+    const childList=element('div',undefined,'children');childList.dataset.contextSection='children';
     if(children.length)childList.append(element('h3','Children'));
     for(const childId of children.slice(0,100))childList.append(button(this.#callbacks.name(childId),()=>this.#callbacks.select(childId),'nav-item'));
     if(children.length>100)childList.append(element('p','Use search for remaining children.'));
