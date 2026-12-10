@@ -54,7 +54,8 @@ test('generated trees preserve ownership, containment, offsets, pin positions an
  const rand=()=>{seed=(Math.imul(seed,1664525)+1013904223)>>>0;return seed/4294967296;};
  for(let trial=0;trial<128;trial++){
   const nodes=[node('0',null,0,0)];
-  for(let i=1;i<1+Math.floor(rand()*100);i++)nodes.push(node(String(i),String(Math.floor(rand()*i)),rand()*600,rand()*600,{pinned:rand()<.15,footprintRadius:12}));
+  const count=1+Math.floor(rand()*100);
+  for(let i=1;i<count;i++)nodes.push(node(String(i),String(Math.floor(rand()*i)),rand()*600,rand()*600,{pinned:rand()<.15,footprintRadius:12}));
   const s=scene(nodes),before=JSON.stringify(nodes),detachedIds=nodes.filter(n=>n.pinned&&rand()<.5).map(n=>n.id),reg=buildIslandRegistry(s,{padding:6,detachedIds});
   const all=reg.bodies.flatMap(b=>b.memberIds);
   assert.equal(all.length,nodes.length);assert.equal(new Set(all).size,nodes.length);
@@ -70,4 +71,20 @@ test('generated trees preserve ownership, containment, offsets, pin positions an
   }
   assert.equal(JSON.stringify(nodes),before);
  }
+});
+
+test('collapse and re-expansion change ownership without changing surviving coordinates',()=>{
+ const full=nested(),collapsed=scene(full.nodes.filter(n=>n.id!=='e'));
+ const a=buildIslandRegistry(full),b=buildIslandRegistry(collapsed);
+ assert.equal(a.ownerByNode.get('c'),'c');
+ assert.equal(b.ownerByNode.get('c'),'a');
+ assert.equal(b.bodies.some(x=>x.id==='c'),false);
+ assert.deepEqual(buildIslandRegistry(full),a);
+ for(const n of collapsed.nodes)assert.deepEqual(n,full.byId.get(n.id));
+});
+test('external visible roots and empty scenes have deterministic independent ownership',()=>{
+ const s=scene([node('a','hidden-parent',0,0),node('b','a',60,0),node('c',null,300,0)]);
+ const r=buildIslandRegistry(s);
+ assert.deepEqual(r.bodies.map(b=>[b.id,b.memberIds,b.parentBodyId]),[['a',['a','b'],null],['c',['c'],null]]);
+ assert.deepEqual(buildIslandRegistry(scene([])).bodies,[]);
 });
