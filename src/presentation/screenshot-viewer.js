@@ -18,7 +18,7 @@ export function openScreenshotViewer({url,block,trigger,onClosed}){
   heading.append(label,toggle,close);dialog.append(heading,stage);document.body.append(dialog);
   function resize(animate=false){
     if(closed)return;
-    const displayed=img.getBoundingClientRect();
+    const style=getComputedStyle(img),displayed={width:parseFloat(style.width),height:parseFloat(style.height)};
     sizeMotion?.cancel();sizeMotion=null;
     const scale=actual?1:Math.min(1,Math.max(1,stage.clientWidth-16)/block.width,Math.max(1,stage.clientHeight-16)/block.height);
     const width=block.width*scale,height=block.height*scale;
@@ -31,7 +31,13 @@ export function openScreenshotViewer({url,block,trigger,onClosed}){
     }
     if(!actual){stage.scrollLeft=0;stage.scrollTop=0;}
   }
-  const observer=new ResizeObserver(()=>resize(false));
+  let lastWidth=0,lastHeight=0;
+  const observer=new ResizeObserver(()=>{
+    const width=stage.clientWidth,height=stage.clientHeight;
+    if(width===lastWidth&&height===lastHeight)return;
+    lastWidth=width;lastHeight=height;
+    if(!actual)resize(false);
+  });
   function cleanup(){
     if(closed)return;closed=true;observer.disconnect();sizeMotion?.cancel();dialogMotion?.cancel();dialog.close();dialog.remove();
     onClosed?.();
@@ -46,7 +52,7 @@ export function openScreenshotViewer({url,block,trigger,onClosed}){
     dialogMotion.finished.then(cleanup,()=>{});
   }
   dialog.addEventListener('cancel',event=>{event.preventDefault();finish(false);});
-  dialog.showModal();resize();observer.observe(stage);close.focus({preventScroll:true});
+  dialog.showModal();resize();lastWidth=stage.clientWidth;lastHeight=stage.clientHeight;observer.observe(stage);close.focus({preventScroll:true});
   if(!reduced()){
     dialogMotion=dialog.animate([{opacity:0,transform:'scale(.96)'},{opacity:1,transform:'scale(1)'}],{duration:200,easing:'ease-out'});
     dialogMotion.finished.catch(()=>{});
