@@ -1,5 +1,5 @@
 import {element,button} from './dom.js';
-import {placeContextToolbar,fixedContextToolbar} from './context-toolbar-position.js';
+import {placeContextToolbar,fixedContextToolbar,creationContextPosition} from './context-toolbar-position.js';
 import {RevealMotion} from '../canvas/reveal-motion.js';
 
 /** Action availability comes from the same entity query consumed by Inspector.
@@ -40,6 +40,7 @@ export function advancedContextActions(model,{writable,spatial}){
   if(model.links.length||(writable&&model.linkCandidates.length))add('relationships','Relationships');
   if(spatial)add('placement','Canvas placement');
   if(model.children.length)add('children','Children');
+  if(model.work&&(model.work.projects.length||model.work.items.length||(writable&&(model.work.canCreateProject||model.work.canCreateItem))))add('work','Work');
   add('entity-details','Entity details');
   add('full-properties','Work and full properties');
   return actions;
@@ -49,7 +50,7 @@ const editorTitles={
   edit:'Rename',add:'Add child','edit-color':'Change color',more:'More actions',
   move:'Change parent','add-root':'Add root node',relationships:'Relationships',
   placement:'Canvas placement',children:'Children','entity-details':'Entity details',
-  'edit-work':'Edit work','edit-history':'Edit history entry','read-context':'Details'
+  'edit-work':'Edit work','edit-history':'Edit history entry','read-context':'Details',work:'Work','new-project':'New project','new-task':'New task','new-history':'New history entry'
 };
 
 const definitions={
@@ -215,6 +216,16 @@ export class ContextToolbar {
     const maxHeight=Math.max(1,side==='bottom'?Math.min(available-16,Math.floor(available*.55)):available-16);
     this.#root.style.maxWidth=maxWidth+'px';this.#root.style.maxHeight=maxHeight+'px';
     this.#measure();
+  }
+  /** No selected entity exists: use the initiating control instead of
+   * inventing a graph node or moving the map. */
+  prepareCreation(title){
+    this.setActions({id:'',name:title},[]);
+  }
+  creationPosition(anchor,viewport){
+    this.configureViewport({...viewport,top:anchor.bottom,side:'bottom'});
+    if(!this.#size)return null;
+    return creationContextPosition(anchor,this.#size,viewport);
   }
   targetSize(focused=this.#focused){
     if(!this.#size)return null;
