@@ -3,7 +3,7 @@ import {AtlasMap} from '../canvas/atlas-map.js';
 import {buildProjectMap,buildHistoryMap} from '../canvas/atlas-layout.js';
 import {projectsInContext,historyInContext,defaultContextScope,historyAnchorForLayer,contextReferenceLabel,contextEntity} from '../application/atlas-query.js';
 import {activateNoteMedia} from './note-media.js';
-import {renderNoteDocument} from './note-document-view.js';
+import {renderNoteDocument,noteExportControls} from './note-document-view.js';
 import {historyEditor} from './history-editor.js';
 import {projectEditor,taskEditor} from './work-editor.js';
 import {workStatuses} from '../domain/work.js';
@@ -468,7 +468,11 @@ export class AtlasController {
     if(layer==='notes'){
       children.push(element('p',node.record.day+' · '+node.record.time+' · '+node.kind,'muted'),renderNoteDocument(node.record,this.loadImage));
       if(this.sampleHistory)children.push(element('p','Example note · not saved','muted'));
-      else for(const ref of node.record.references??[])children.push(element('p',contextReferenceLabel(this.getWorkspace().organization,ref),'muted'));
+      else{
+        for(const ref of node.record.references??[])children.push(element('p',contextReferenceLabel(this.getWorkspace().organization,ref),'muted'));
+        const entry=this.getWorkspace().organization.history.get(node.id);
+        if(entry)children.push(noteExportControls(entry,this.loadImage));
+      }
     }else if(node.kind==='project'){
       children.push(element('p',node.done+' of '+node.total+' tickets done','muted'),element('p','Owner: '+entityPathLabel(this.projectOrg,node.record.ownerId)));
       const items=this.projectOrg.work.inProject(node.id),assignees=[...new Set(items.map(i=>i.assigneeId))];
