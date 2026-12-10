@@ -184,7 +184,7 @@ export class ContextToolbar {
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
     header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
-    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
+    this.#editor={host,wide:this.#surface.dataset.surface==='notes'&&['edit-history','new-history','read-context'].includes(action),borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
     this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:'more';
     this.#root.dataset.editorActive='true';this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
@@ -205,7 +205,7 @@ export class ContextToolbar {
     borrowed.release();host.remove();this.#actionsRoot.inert=false;
     for(const prop of ['max-height','opacity','overflow','visibility'])this.#actionsRoot.style.removeProperty(prop);
     this.#root.dataset.editorProgress='0';this.#root.dataset.editorActive='false';
-    this.#editMotion.start(0,performance.now(),0);
+    this.#editMotion.start(0,performance.now(),0);this.#paintWidth();
     if(this.#returnAction&&this.#root.dataset.visible==='true')this.#actionsRoot.querySelector('[data-action="'+this.#returnAction+'"]')?.focus({preventScroll:true});
     this.#returnAction=null;this.#measure();
     const next=this.#editorNext;this.#editorNext=null;next?.();
@@ -213,7 +213,7 @@ export class ContextToolbar {
   #paintEditor(){
     if(!this.#editor)return;
     const v=this.#editMotion.value,{host,borrowed}=this.#editor;
-    this.#root.dataset.editorProgress=String(v);
+    this.#root.dataset.editorProgress=String(v);this.#paintWidth();
     if(v===0&&!this.#editorOpen){this.#finishEditor();return;}
     Object.assign(this.#actionsRoot.style,{maxHeight:(1-v)*this.#actionsRoot.scrollHeight+'px',opacity:String(1-v),overflow:'hidden',visibility:v===1?'hidden':'visible'});
     Object.assign(host.style,{maxHeight:v===1?'none':v*host.scrollHeight+'px',opacity:String(v),overflow:v===1?'visible':'hidden',visibility:v===0?'hidden':'visible'});
@@ -224,6 +224,12 @@ export class ContextToolbar {
     }
     this.#measure();
   }
+  #paintWidth(){
+    if(this.#fixed&&this.#viewport){
+      const progress=Math.max(0,this.#focusProgress,this.#editor?.wide?this.#editMotion.value:0);
+      this.#root.style.width=explorationShellWidth(this.#viewport,progress)+'px';
+    }
+  }
   configureViewport(viewport){
     if(!this.#fixed||this.#pending&&this.#lastPosition)return;
     const side=viewport.side??(viewport.right-viewport.left>=600?'right':'bottom');
@@ -233,7 +239,7 @@ export class ContextToolbar {
     const available=viewport.bottom-viewport.top;
     const maxHeight=Math.max(1,side==='bottom'?Math.min(available-16,Math.floor(available*.55)):available-16);
     this.#root.style.maxWidth=maxWidth+'px';this.#root.style.maxHeight=maxHeight+'px';
-    this.#root.style.width=explorationShellWidth(this.#viewport,Math.max(0,this.#focusProgress))+'px';
+    this.#paintWidth();
     this.#measure();
   }
   /** No selected entity exists: use the initiating control instead of
@@ -251,7 +257,7 @@ export class ContextToolbar {
   }
   targetSize(focused=this.#focused){
     if(!this.#size)return null;
-    if(this.#editorOpen&&this.#editor){const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;return {width:this.#size.width,height:Math.min(maximum,this.#editor.host.scrollHeight+12)};}
+    if(this.#editorOpen&&this.#editor){const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;return {width:this.#editor.wide&&this.#viewport?explorationShellWidth(this.#viewport,1):this.#size.width,height:Math.min(maximum,this.#editor.host.scrollHeight+12)};}
     const current=this.#summary?.offsetHeight??0;
     const expanded=this.#summaryContent?this.#summaryContent.scrollHeight+12:0;
     const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;
@@ -332,7 +338,7 @@ export class ContextToolbar {
     const value=Math.max(0,Math.min(1,progress));
     if(this.#focusProgress===value&&this.#summary.style.maxHeight)return;
     this.#focusProgress=value;
-    if(this.#viewport)this.#root.style.width=explorationShellWidth(this.#viewport,value)+'px';
+    this.#paintWidth();
     const contentHeight=this.#summaryContent?.scrollHeight??0;
     Object.assign(this.#summary.style,{maxHeight:value===1?'none':contentHeight*value+'px',opacity:String(value),padding:(6*value)+'px 6px',
       borderBottomWidth:value+'px',visibility:value===0?'hidden':'visible',overflow:value===1?'visible':'hidden'});
