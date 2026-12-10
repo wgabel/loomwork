@@ -56,19 +56,24 @@ function actionButton(action,activate){
 export class ContextToolbar {
   #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#summaryLines=[];#focused=false;#fixed=false;
   #reveal=new RevealMotion();#wanted=false;#pending=null;#lastPosition=null;#clipLimit=1;#viewportKey=null;#focusProgress=0;
+  #actionsRoot;#editor=null;#editMotion=new RevealMotion();#editorOpen=false;#invalidate;#returnAction=null;
   constructor(surface,{activate,fallback,invalidate}){
-    this.#surface=surface;this.#activate=activate;this.#fallback=fallback;
+    this.#surface=surface;this.#activate=activate;this.#fallback=fallback;this.#invalidate=invalidate;
     this.#root=element('div',undefined,'context-toolbar');
     this.#root.id='context-toolbar';this.#root.setAttribute('role','group');
     this.#root.dataset.visible='false';this.#root.inert=true;
-    this.dock();
+    this.#actionsRoot=element('div',undefined,'context-toolbar-actions');this.#root.append(this.#actionsRoot);
+    this.#root.dataset.editorProgress='0';this.dock();
     this.#observer=new ResizeObserver(()=>{this.#measure();invalidate();});
     this.#observer.observe(this.#root);
   }
   #measure(){this.#size={width:this.#root.offsetWidth,height:this.#root.offsetHeight};}
   setEntity(model,writable,{explore=true}={}){
     const actions=contextActions(model,writable);
-    if(explore&&this.#surface.dataset.surface==='companies')actions.splice(actions.length-1,0,'explore');
+    if(explore&&this.#surface.dataset.surface==='companies'){
+      actions.splice(actions.length-1,0,'explore');
+      if(writable)actions.splice(2,0,'edit-color');
+    }
     this.setActions(model.node,actions);
   }
   setActions(node,actions){
@@ -84,12 +89,12 @@ export class ContextToolbar {
   }
   #applyActions(node,actions,key){
     const {id,name}=node;
-    if(this.#root.contains(document.activeElement))this.#fallback();
+    if(this.#actionsRoot.contains(document.activeElement))this.#fallback();
     this.#key=key;this.#root.dataset.entityId=id;this.#root.dataset.extended=String(actions.length>4);
     this.#root.setAttribute('aria-label','Actions for '+name);
-    this.#root.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
+    this.#actionsRoot.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
     this.#summary=element('div',undefined,'context-focus-summary');
-    this.#summary.hidden=!this.#fixed;this.#summary.inert=!this.#focused;this.#root.append(this.#summary);
+    this.#summary.hidden=!this.#fixed;this.#summary.inert=!this.#focused;this.#actionsRoot.append(this.#summary);
     this.#renderSummary();
     this.setFocusProgress(this.#focusProgress);
     this.#syncExplore();
@@ -103,6 +108,7 @@ export class ContextToolbar {
     const wasFixed=this.#fixed;
     this.#fixed=!container&&this.#surface.dataset.surface==='companies';
     if(wasFixed!==this.#fixed){
+      this.#finishEditor();
       this.#reveal.start(0,performance.now(),0);this.#focusProgress=0;this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
       if(this.#pending){const p=this.#pending;this.#pending=null;this.#applyActions(p.node,p.actions,p.key);}
       for(const name of ['opacity','clip-path','visibility'])this.#root.style.removeProperty(name);
@@ -115,6 +121,52 @@ export class ContextToolbar {
     this.#measure();
   }
   get size(){return this.#size;}
+  get editing(){return this.#editorOpen;}
+  get editorTransitioning(){return this.#editMotion.active;}
+  showEditor(action,borrowed,onBack){
+    if(!this.#fixed||this.#editorOpen||this.#editor)return false;
+    const host=element('div',undefined,'context-inline-editor');
+    const header=element('div',undefined,'context-editor-heading');
+    const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
+    header.append(element('strong',action==='edit'?'Rename':action==='add'?'Add child':'Change color'),back);
+    host.append(header,borrowed.content);this.#root.append(host);
+    this.#editor={host,borrowed};this.#editorOpen=true;this.#returnAction=action;
+    this.#actionsRoot.inert=true;host.inert=false;
+    this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
+    this.#paintEditor();this.#invalidate();return true;
+  }
+  closeEditor({restoreFocus=true}={}){
+    if(!this.#editorOpen)return;
+    this.#editorOpen=false;
+    this.#editor.host.inert=true;this.#actionsRoot.inert=false;
+    if(!restoreFocus)this.#returnAction=null;
+    this.#editMotion.start(0,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
+    this.#paintEditor();this.#invalidate();
+  }
+  #finishEditor(){
+    if(!this.#editor)return;
+    const {host,borrowed}=this.#editor;this.#editor=null;this.#editorOpen=false;
+    borrowed.release();host.remove();this.#actionsRoot.inert=false;
+    for(const prop of ['max-height','opacity','overflow','visibility'])this.#actionsRoot.style.removeProperty(prop);
+    this.#root.dataset.editorProgress='0';
+    this.#editMotion.start(0,performance.now(),0);
+    if(this.#returnAction&&this.#root.dataset.visible==='true')this.#actionsRoot.querySelector('[data-action="'+this.#returnAction+'"]')?.focus({preventScroll:true});
+    this.#returnAction=null;this.#measure();
+  }
+  #paintEditor(){
+    if(!this.#editor)return;
+    const v=this.#editMotion.value,{host,borrowed}=this.#editor;
+    this.#root.dataset.editorProgress=String(v);
+    if(v===0&&!this.#editorOpen){this.#finishEditor();return;}
+    Object.assign(this.#actionsRoot.style,{maxHeight:(1-v)*this.#actionsRoot.scrollHeight+'px',opacity:String(1-v),overflow:'hidden',visibility:v===1?'hidden':'visible'});
+    Object.assign(host.style,{maxHeight:v===1?'none':v*host.scrollHeight+'px',opacity:String(v),overflow:v===1?'visible':'hidden',visibility:v===0?'hidden':'visible'});
+    if(v===1&&this.#editorOpen&&!this.#editor.focused&&!this.#root.inert){
+      borrowed.input.focus({preventScroll:true});
+      this.#editor.focused=document.activeElement===borrowed.input;
+      if(this.#editor.focused&&borrowed.input.type==='text')borrowed.input.select();
+    }
+    this.#measure();
+  }
   configureViewport(viewport){
     if(!this.#fixed)return;
     const side=viewport.side??(viewport.right-viewport.left>=600?'right':'bottom');
@@ -128,6 +180,7 @@ export class ContextToolbar {
   }
   targetSize(focused=this.#focused){
     if(!this.#size)return null;
+    if(this.#editorOpen&&this.#editor){const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;return {width:this.#size.width,height:Math.min(maximum,this.#editor.host.scrollHeight+12)};}
     const current=this.#summary?.offsetHeight??0;
     const expanded=this.#summary?Math.min(144,this.#summary.scrollHeight+16):0;
     const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;
@@ -153,12 +206,13 @@ export class ContextToolbar {
     this.#measure();
   }
   presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
-  get animating(){return this.#fixed&&this.#reveal.active;}
-  resetMotionClock(){this.#reveal.resetClock();}
+  get animating(){return this.#fixed&&(this.#reveal.active||this.#editMotion.active);}
+  resetMotionClock(){this.#reveal.resetClock();this.#editMotion.resetClock();}
   advance(now){
     if(!this.#fixed)return;
-    if(matchMedia('(prefers-reduced-motion: reduce)').matches)this.#reveal.finishImmediately();
-    else this.#reveal.advance(now);
+    if(matchMedia('(prefers-reduced-motion: reduce)').matches){this.#reveal.finishImmediately();this.#editMotion.finishImmediately();}
+    else {this.#reveal.advance(now);this.#editMotion.advance(now);}
+    this.#paintEditor();
     if(this.#pending&&this.#reveal.value===0&&!this.#reveal.active){
       const p=this.#pending;this.#pending=null;this.#lastPosition=null;
       this.#applyActions(p.node,p.actions,p.key);
@@ -210,6 +264,8 @@ export class ContextToolbar {
     this.#lastPosition=position;
     this.#root.style.transform='translate('+position.left+'px,'+position.top+'px)';
     this.#root.dataset.visible='true';this.#root.inert=false;
-    if(this.#fixed){this.#revealTo(true);this.#paintReveal();}
+    if(this.#fixed){this.#revealTo(true);this.#paintReveal();
+      if(this.#editorOpen&&!this.#editor?.focused&&this.#editMotion.value===1)this.#paintEditor();
+    }
   }
 }

@@ -442,7 +442,7 @@ try{
  const toolbar=page.locator('#context-toolbar');
  await toolbar.waitFor({state:'visible'});
  assert.equal(await toolbar.getAttribute('data-entity-id'),'d-0');
- assert.equal(await toolbar.locator('button').count(),5);
+ assert.equal(await toolbar.locator('.context-action').count(),6);
  await verifyStructureExploration(page);
  const toolbarSize=await toolbar.boundingBox();
  const beforeToolbarZoom=parseFloat(await page.locator('#zoom').textContent());
@@ -456,12 +456,52 @@ try{
  assert.ok(!deepLabels.some(r=>r.text==='Loomwork Company'&&r.font.includes('12px')&&r.argCount===3));
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'semantic-zoom-detail.png')});
  await toolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
- assert.equal(await page.locator('#inspector-panel').isVisible(),true);
- assert.equal(await page.locator('#details input[name="entity-name"]').evaluate(el=>el===document.activeElement),true);
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+ await toolbar.locator('[name=entity-name]').waitFor({state:'visible'});
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.equal(await toolbar.locator('[name=entity-name]').evaluate(el=>el===document.activeElement),true);
+ // Real draft guard: a rejected discard leaves the same live form in place.
+ await toolbar.locator('[name=entity-name]').fill('Uncommitted contextual draft');
+ page.once('dialog',dialog=>dialog.dismiss());
+ await page.keyboard.press('Escape');
+ assert.equal(await toolbar.locator('[name=entity-name]').inputValue(),'Uncommitted contextual draft');
+ assert.equal(await toolbar.getAttribute('data-editor-progress'),'1');
+ await toolbar.locator('[name=entity-name]').fill('Engineering');
+ const intermediate=await page.evaluate(async()=>{
+   const shell=document.querySelector('#context-toolbar'),samples=[];
+   shell.querySelector('[data-context-back]').click();
+   for(let i=0;i<120;i++){
+     await new Promise(resolve=>requestAnimationFrame(resolve));
+     const form=shell.querySelector('.context-inline-editor'),actions=shell.querySelector('.context-toolbar-actions');
+     const progress=Number(shell.dataset.editorProgress);
+     samples.push({progress,opacity:form?Number(getComputedStyle(form).opacity):0,height:form?.getBoundingClientRect().height??0,actionsOpacity:Number(getComputedStyle(actions).opacity)});
+     if(progress===0)break;
+   }
+   return samples;
+ });
+ assert.ok(intermediate.some(x=>x.progress>0&&x.progress<1&&x.opacity>0&&x.opacity<1&&x.height>0&&x.actionsOpacity>0&&x.actionsOpacity<1),'actual intermediate editor crossfade');
+ // Save through the borrowed original form; then restore the fixture name.
+ for(const name of ['Engineering contextual','Engineering']){
+   await toolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
+   await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+   await toolbar.locator('[name=entity-name]').fill(name);
+   await toolbar.getByRole('button',{name:'Save name',exact:true}).click();
+   await page.waitForFunction(expected=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#details h2')?.textContent===expected&&document.querySelector('#canvas').dataset.transition==='idle',name);
+   assert.equal(await page.locator('#inspector-panel').isVisible(),false);
+   assert.equal(await page.locator('#details [name=entity-name]').inputValue(),name);
+ }
  await toolbar.getByRole('button',{name:'Add to selected entity',exact:true}).click();
- assert.equal(await page.locator('#details input[name="child-name"]').first().evaluate(el=>el===document.activeElement),true);
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.equal(await toolbar.locator('[name=child-name]').evaluate(el=>el===document.activeElement),true);
+ assert.equal(await page.locator('#inspector-panel').isVisible(),false);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'context-toolbar.png')});
- await page.click('#close-inspector');
+ await toolbar.locator('[data-context-back]').click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ await toolbar.getByRole('button',{name:'Edit selected color',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ assert.equal(await toolbar.locator('[name=entity-color]').count(),1);
+ await page.keyboard.press('Escape');
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
 
  // Example maps are available only in explicitly selected read-only demos.
  await setDataset('small');
@@ -1133,17 +1173,13 @@ try{
   if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-context-toolbar-'+width+'.png')});
   const zoomBeforeEdit=await mobile.locator('#zoom').textContent();
   await mobileToolbar.getByRole('button',{name:'Edit selected entity',exact:true}).click();
-  assert.equal(await mobile.locator('#inspector-panel').isVisible(),true);
-  await mobile.waitForFunction(()=>{
-    const canvas=document.querySelector('#canvas'),editor=document.querySelector('#inspector-panel');
-    const map=canvas.getBoundingClientRect(),sheet=editor.getBoundingClientRect();
-    return map.height>0&&map.bottom<=sheet.top+1&&canvas.height===Math.round(canvas.clientHeight* Math.min(2,devicePixelRatio));
-  });
+  assert.equal(await mobile.locator('#inspector-panel').isVisible(),false);
+  await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
   assert.equal(await mobile.locator('#zoom').textContent(),zoomBeforeEdit);
-  assert.equal(await mobile.locator('#details input[name="entity-name"]').evaluate(el=>el===document.activeElement),true);
-  if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-explicit-editor-'+width+'.png')});
-  await mobile.click('#close-inspector');
-  await mobileToolbar.waitFor({state:'visible'});
+  assert.equal(await mobileToolbar.locator('[name=entity-name]').evaluate(el=>el===document.activeElement),true);
+  if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-context-editor-'+width+'.png')});
+  await mobileToolbar.locator('[data-context-back]').click();
+  await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
   assert.equal(await mobile.locator('#zoom').textContent(),zoomBeforeEdit);
   await mobile.reload();
   await mobile.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
