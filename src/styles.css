@@ -404,3 +404,8 @@ canvas.dragging { cursor:grabbing; }
 .context-atlas-reading{overflow-wrap:anywhere;line-height:1.45}
 .atlas-reading-body{white-space:pre-wrap;overflow-wrap:anywhere}
 .context-editor-fields textarea{width:100%;min-width:0;max-width:100%;resize:vertical}
+
+/* Borrowed work disclosure is already identified by the contextual header. */
+.context-editor-fields>.work-section{border-top:0;padding-top:0;min-width:0}
+.context-editor-fields>.work-section>summary{display:none}
+.context-editor-fields>.work-section>.work-body{padding-top:0}
