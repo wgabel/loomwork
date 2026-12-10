@@ -480,9 +480,8 @@ canvas.dragging { cursor:grabbing; }
 .screenshot-viewer-heading{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .screenshot-viewer-heading span{flex:1;min-width:80px;font-size:12px}
 .screenshot-viewer-heading button{min-height:44px}
-.screenshot-viewer-stage{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;background:var(--surface-canvas);padding:8px;box-sizing:border-box}
+.screenshot-viewer-stage{flex:1;min-width:0;min-height:0;overflow:scroll;overscroll-behavior:contain;background:var(--surface-canvas);padding:8px;box-sizing:border-box}
 .screenshot-viewer-stage img{display:block;max-width:none;max-height:none;object-fit:contain;flex:none;margin:auto}
-.screenshot-viewer[data-image-mode=actual] .screenshot-viewer-stage img{margin:0}
 .note-export-controls{min-width:0;border-top:1px solid var(--border-subtle);padding-top:6px}
 .note-export-actions{display:flex;gap:4px;flex-wrap:wrap}
 .note-export-actions select,.note-export-actions button{flex:1;min-width:0;min-height:44px}
