@@ -384,3 +384,8 @@ User approved orbital indicators and cross-layer portals (options 1 and 6). Repl
 
 ### Exclusive sibling territories (PR #64)
 User reported two expanded neighboring families visually intermingling despite no marker overlap. New Structure disclosure invariant: an expanded parent and its immediate visible children have an exclusive, invisible local island. Unrelated families/markers may not invade a newly disclosed island, even in empty space between siblings. Nested ancestor-related context is allowed; do not reserve entire recursive subtrees as one giant solid island. Prefer moving directly obstructing branches rigidly, preserving pins, unrelated landmarks and symmetry. If fixed obstacles require it, move the expanding unpinned branch along its incoming axis as a fallback; if no bounded feasible placement is found, keep ordinary toggle/focus disclosure closed and explain how to recover. All accepted displacement uses existing endpoint PD. See [sibling territories](design/SIBLING_TERRITORIES.md) for precise implementation scope and limitations.
+
+
+## 2026-12-10 — Approved visual memory extension
+
+The user approved the information-economy exploration redesign and future rich notes/todos direction. The durable requirements, decisions and implementation sequence are in [Visual memory roadmap](design/VISUAL_MEMORY_ROADMAP.md). In particular: do not repeat entity names/types or generic headings; communicate meaningful aspects visually; paste multiple screenshots inline and persist their bytes in the database; link one todo across multiple chronological notes; expose notes and todos as contextual Structure markers and real visual summaries. Read that document before implementing these features.
