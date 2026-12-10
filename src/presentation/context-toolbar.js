@@ -18,11 +18,16 @@ export function contextActions(model,writable){
   return actions;
 }
 
-/** Work and example history expose only actions already supported by their adapters. */
+/** The controller supplies source writability, not just workspace writability.
+ * Never infer a mutation from a mismatched layer or entity kind. */
 export function atlasContextActions(node,writable,layer='projects'){
   if(!node)return [];
-  if(layer==='notes')return [...(writable?['edit-history']:[]),'explore','more'];
-  return [...(writable?['edit-work',...(node.kind==='project'?['add-task']:[]),'edit-color','history']:[]),'explore','more'];
+  const read=['explore','more'];
+  if(!writable)return read;
+  if(layer==='notes')return ['note','meeting','decision'].includes(node.kind)?['edit-history',...read]:read;
+  if(layer==='projects'&&(node.kind==='project'||node.kind==='ticket'))
+    return ['edit-work',...(node.kind==='project'?['add-task']:[]),'edit-color','history',...read];
+  return read;
 }
 
 /** Secondary actions are discovered from the existing entity description.
