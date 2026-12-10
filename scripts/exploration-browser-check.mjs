@@ -4,8 +4,9 @@ import {join} from 'node:path';
 
 /** Exercise the actual painted DOM, not merely transition flags or endpoints. */
 export async function verifyExplorationLab(browser,url){
-  for(const mobile of [false,true]){
-    const page=await browser.newPage({viewport:mobile?{width:390,height:844}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  for(const width of [1100,390,320]){
+    const mobile=width<600;
+    const page=await browser.newPage({viewport:{width,height:mobile?844:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     try{
       await page.goto(url+'/src/labs/exploration.html');
@@ -51,13 +52,14 @@ export async function verifyExplorationLab(browser,url){
       if(!mobile)assert.ok(entering.some(f=>f.width>quick.width+1&&f.width<end.width-1),'actual width growth');
       assert.deepEqual(await page.locator('#focus-extra .lab-metric strong').allTextContents(),['19','21']);
       assert.equal(await page.locator('#focus-extra .lab-branch-row').count(),3,'bounded legend');
+      assert.equal(await page.locator('.lab-branch-strip').evaluate(el=>getComputedStyle(el).opacity),'0','do not duplicate ring partition');
       assert.equal(await page.locator('#detail').evaluate(el=>el.textContent.includes('Root node')||el.textContent.includes('Entity overview')||el.textContent.includes('Outer ring:')),false);
       assert.equal(await page.locator('#detail').evaluate(el=>el.firstElementChild.id),'focus-extra','information first');
       if(!mobile)assert.ok(await page.locator('#detail').evaluate(el=>el.scrollHeight<=el.clientHeight+2),'desktop focus needs no scrolling');
       assert.equal(await page.locator('[data-id=eng] .lab-ring').evaluate(n=>getComputedStyle(n).opacity),'1');
       if(process.env.LOOMWORK_SCREENSHOTS){
         await mkdir(process.env.LOOMWORK_SCREENSHOTS,{recursive:true});
-        await page.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'exploration-focus-'+(mobile?'mobile':'desktop')+'.png')});
+        await page.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'exploration-v2-focus-'+width+'.png')});
       }
       const exiting=await sample('#focus-toggle');protectedNode(exiting);
       const back=exiting.at(-1);
