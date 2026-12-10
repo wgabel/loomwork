@@ -28,3 +28,8 @@ SQLite for laptop/server + IndexedDB for Pages, shared record/command boundary, 
 
 ## Maintainability and architectural refactoring
 See [Architecture and maintainability audit (2026-12-09)](ARCHITECTURE_MAINTAINABILITY_AUDIT_2026-12-09.md) for prioritized evidence, alternatives, regression risks, acceptance criteria and verification gates. Keep refactoring separate from product features; establish R0 baseline before invasive changes. The generic Structure hierarchy and dual database decisions remain authoritative.
+
+
+## Approved next direction: visual memory
+
+See [Visual memory roadmap](design/VISUAL_MEMORY_ROADMAP.md) for the approved exploration redesign, database-backed rich screenshot notes, self-contained export, standalone/shared todos, contextual markers and visual summaries. Deliver in the ordered testable slices there; do not treat later features as implemented.
