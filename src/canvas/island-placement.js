@@ -120,3 +120,38 @@ export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedId
  const violations=auditIslandLayout(scene,[...settled.values()],gap,maxChecks);
  return {status:violations.length?'blocked':'settled',scene:violations.length?null:scene,conflicts:violations,checks};
 }
+
+
+/** Measure the complete known hierarchy once, before visibility changes.
+ * A reservation covers its owner and true leaves, never a descendant
+ * branch island. Hidden branches keep separate, disjoint reserved slots.
+ * The plan is read-only layout data, not a second model or visible scene.
+ * Callers must rebuild it on hierarchy, footprint, pin or layout changes.
+ */
+export function createStructuralIslandPlan(fullScene,options={}){
+ const packed=packIslandScene(fullScene,{...options,branchSlots:true});
+ if(!packed.scene)return {...packed,plan:null};
+ const {gap=16,padding=0,detachedIds=[]}=options;
+ const registry=buildIslandRegistry(packed.scene,{padding,detachedIds});
+ return {...packed,plan:{scene:packed.scene,bodies:registry.bodies,gap,padding}};
+}
+
+/** Visibility is a projection of the complete plan. Hidden nodes and edges
+ * never reach rendering, picking or visible counts. All structural disks
+ * remain available for clearance/reveal checks without inflating markers.
+ */
+export function projectStructuralIslandPlan(plan,target){
+ if(!plan?.scene||!Array.isArray(plan.bodies))throw new Error('Invalid structural island plan');
+ const full=plan.scene,parents=new Map(full.edges.map(e=>[e.to.id,e.from.id]));
+ const targetParents=new Map(target.edges.map(e=>[e.to.id,e.from.id]));
+ const nodes=target.nodes.map(n=>{
+  const slot=full.byId.get(n.id);
+  if(!slot||parents.get(n.id)!==targetParents.get(n.id)||slot.radius!==n.radius||
+     (slot.footprintRadius??slot.radius)!==(n.footprintRadius??n.radius)||Boolean(slot.pinned)!==Boolean(n.pinned))
+   throw new Error('Structural island plan no longer matches '+n.id);
+  const copy={...n,x:slot.x,y:slot.y};
+  for(const key of ['anchorX','anchorY'])if(slot[key]!==undefined)copy[key]=slot[key];
+  return copy;
+ });
+ return withGeometry({...target,structuralPlan:plan},nodes);
+}
