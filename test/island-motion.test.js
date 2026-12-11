@@ -2,15 +2,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ProjectionTransition} from '../src/canvas/morph.js';
 import {sweepClear} from '../src/canvas/island-motion.js';
-import {packIslandScene,auditIslandLayout} from '../src/canvas/island-placement.js';
+import {packIslandScene,auditIslandLayout,createStructuralIslandPlan,projectStructuralIslandPlan} from '../src/canvas/island-placement.js';
 import {buildIslandRegistry} from '../src/canvas/island-registry.js';
 import {fixture,sceneFor} from '../src/layout-lab/fixtures.js';
 
 const pose=n=>[n.x,n.y,n.radius,n.opacity??1];
 const capture=s=>new Map(s.nodes.map(n=>[n.id,pose(n)]));
 const visible=s=>s.nodes.filter(n=>(n.opacity??1)>0);
-function setup(name='collision',mode='radial',scale=1){
- const f=fixture(name,{island:true}),closed=packIslandScene(sceneFor(f,false),{mode}).scene,open=sceneFor(f,true);
+function setup(name='collision',mode='radial',scale=1,reserved=false){
+ const f=fixture(name,{island:true}),raw=sceneFor(f,true);
+ const plan=reserved?createStructuralIslandPlan(raw,{mode}).plan:null;
+ const closed=plan?projectStructuralIslandPlan(plan,sceneFor(f,false)):packIslandScene(sceneFor(f,false),{mode}).scene;
+ const open=plan?projectStructuralIslandPlan(plan,raw):raw;
  let now=0,report,paints=0;
  const viewport={camera:{x:0,y:0,scale},scene:closed,setScene(scene){this.scene=scene;}};
  const transition=new ProjectionTransition(viewport,{now:()=>now,draw(){paints++;},onComplete:r=>report=r});
@@ -148,4 +151,37 @@ test('dense root leaf island never splits while the project island expands',()=>
    assert.ok(Math.hypot(disks[i].x-disks[j].x,disks[i].y-disks[j].y)+1e-5>=disks[i].radius+disks[j].radius);
  }
  assert.equal(h.report.relaxation.status,'settled');assert.ok(moved);
+});
+
+test('reserved nested disclosure leaves all existing markers stationary through stalls and reversals',()=>{
+ const h=setup('nested','radial',6,true);
+ const fixed=capture(h.closed);h.start(h.open);h.advance(0);
+ let partial=false,prior=capture(h.viewport.scene);
+ for(const dt of [8.333,8.334,16.667,500,2000,30000,...Array(1500).fill(1000/120)]){
+  if(!h.transition.active)break;
+  h.advance(dt);const s=h.viewport.scene;
+  for(const [id,p] of fixed)assert.deepEqual(pose(s.byId.get(id)),p);
+  for(const n of s.nodes){
+   const old=prior.get(n.id);
+   if(old)assert.ok(Math.hypot(n.x-old[0],n.y-old[1])*6<=12.25001);
+   if(!fixed.has(n.id)&&(n.opacity??1)>0&&(n.opacity??1)<1)partial=true;
+  }
+  prior=capture(s);
+ }
+ assert.equal(h.transition.active,false);assert.equal(h.report.relaxation.status,'settled');
+ assert.ok(partial);assert.ok(h.report.discardedMs>30000);assert.ok(h.report.maxSteps<=2);
+ assert.equal(h.report.relaxation.ticks,0);
+ for(let i=0;i<5;i++){h.start(i%2===0?h.closed:h.open);h.advance();h.advance();}
+ drain(h);assert.equal(h.report.relaxation.status,'settled');
+ assert.deepEqual(capture(h.viewport.scene),fixed);
+});
+test('structural plan uses identical slots after repeated complete expansions and collapse',()=>{
+ const h=setup('dense','radial',1,true);
+ const fixed=capture(h.closed),open=capture(h.open);
+ for(let i=0;i<3;i++){
+  h.start(h.open);drain(h);assert.equal(h.report.relaxation.status,'settled');
+  assert.deepEqual(capture(h.viewport.scene),open);
+  h.start(h.closed);drain(h);assert.equal(h.report.relaxation.status,'settled');
+  assert.deepEqual(capture(h.viewport.scene),fixed);
+ }
 });
