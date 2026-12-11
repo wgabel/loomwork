@@ -4,7 +4,7 @@ import {ProjectionTransition} from '../canvas/morph.js';
 import {ViewportRuntime} from '../canvas/viewport-runtime.js';
 import {bindCanvas} from '../canvas/interaction.js';
 import {incrementalDisclosure} from '../canvas/incremental-disclosure.js';
-import {packIslandScene} from '../canvas/island-placement.js';
+import {createStructuralIslandPlan,projectStructuralIslandPlan} from '../canvas/island-placement.js';
 import {displayedBaseline} from '../canvas/live-disclosure-motion.js';
 import {readCanvasTheme} from '../presentation/theme.js';
 import {fixture,sceneFor} from './fixtures.js';
@@ -12,7 +12,7 @@ import {fixture,sceneFor} from './fixtures.js';
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
 const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false;
+let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false,structuralPlan=null;
 const viewport=new ViewportRuntime(camera,{draw:now=>{
  if(document.hidden)return false;
  const active=transition.active?transition.advance(now):(draw(now),false);
@@ -92,20 +92,23 @@ function reset(){
  strictFixture=byId('motion-strategy').value==='island-force';
  f=fixture(byId('scenario').value,{island:strictFixture});
  const raw=sceneFor(f,false);
+ structuralPlan=null;
  if(strictFixture){
-  const packed=packIslandScene(raw,{mode:byId('layout-policy').value});
-  if(!packed.scene){
+  const packed=createStructuralIslandPlan(sceneFor(f,true),{mode:byId('layout-policy').value});
+  if(!packed.plan){
    byId('solver-state').textContent='blocked';byId('solver-detail').textContent=packed.conflicts.map(c=>c.kind).join(', ');
    byId('conflicts').textContent=String(packed.conflicts.length);return;
   }
-  scene=packed.scene;
+  structuralPlan=packed.plan;
+  scene=projectStructuralIslandPlan(structuralPlan,raw);
  }else scene=raw;
  metrics();present(scene,localView());
 }
 function disclose(){
  const before=scene,t=performance.now(),mode=byId('layout-policy').value;
  const wasLive=Boolean(liveBefore);expanded=!expanded;
- const target=sceneFor(f,expanded);
+ const raw=sceneFor(f,expanded);
+ const target=structuralPlan?projectStructuralIslandPlan(structuralPlan,raw):raw;
  islandIntent=byId('motion-strategy').value==='island-force';
  if(islandIntent){
   liveBefore=displayedBaseline(viewport.scene,viewport.scene);lastMetrics=-Infinity;
