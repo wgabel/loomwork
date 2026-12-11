@@ -140,6 +140,7 @@ try{
    await lab.selectOption('#scenario','collision');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.selectOption('#motion-strategy',strategy);
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.evaluate(()=>{
     const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc;
     window.pdSamples=[];window.pdStalled=false;window.firstIslandEntry=null;
@@ -190,6 +191,61 @@ try{
     assert.equal(await lab.locator('#visible').textContent(),'5');
    }
    if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-'+strategy+'-'+(mobile?'mobile':'desktop')+'.png')});
+   assert.deepEqual(labErrors,[]);
+  }finally{await lab.close();}
+ }
+ // Strict dense island layout: sample actual world-space canvas markers
+ // after reset and after expansion. Parent/child envelopes must be
+ // disjoint even though the graph still connects their anchors.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   await lab.selectOption('#motion-strategy','island-force');
+   await lab.selectOption('#scenario','dense');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   await lab.evaluate(()=>{
+    const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc,fill=ctx.fillRect;
+    window.strictMarkers=[];
+    ctx.fillRect=function(x,y,w,h){
+     if(x===0&&y===0&&w===canvas.clientWidth&&h===canvas.clientHeight)window.strictMarkers=[];
+     return fill.call(this,x,y,w,h);
+    };
+    ctx.arc=function(x,y,r,...rest){
+     const m=this.getTransform();
+     if((m.e!==0||m.f!==0)&&[10,12,18,20].some(n=>Math.abs(r-n)<1e-5))window.strictMarkers.push({x,y,r});
+     return arc.call(this,x,y,r,...rest);
+    };
+   });
+   await lab.locator('#reset').click();
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle'&&window.strictMarkers.length>=8);
+   const get=()=>lab.evaluate(()=>window.strictMarkers);
+   const closed=await get();
+   const assertIslands=(markers,count)=>{
+    const r=markers.find(n=>Math.abs(n.r-20)<1e-5),p=markers.find(n=>Math.abs(n.r-18)<1e-5);
+    assert.ok(r&&p);
+    const leaves=markers.filter(n=>Math.abs(n.r-12)<1e-5),kids=markers.filter(n=>Math.abs(n.r-10)<1e-5);
+    assert.equal(leaves.length,6);assert.equal(kids.length,count);
+    // Dense fixture's six root leaves are compact and symmetric.
+    const disk=(anchor,children)=>{
+     const all=[anchor,...children],mean={x:all.reduce((s,n)=>s+n.x,0)/all.length,y:all.reduce((s,n)=>s+n.y,0)/all.length};
+     const at=center=>({...center,r:Math.max(...all.map(n=>Math.hypot(n.x-center.x,n.y-center.y)+n.r))});
+     const a=at(anchor),b=at(mean);return a.r<=b.r?a:b;
+    };
+    const a=disk(r,leaves),b=disk(p,kids);
+    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)+1e-4>=a.r+b.r+16,'parent and branch reservation overlap');
+    const offsets=leaves.map(n=>[n.x-r.x,n.y-r.y]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]);
+    return {r,offsets};
+   };
+   const before=assertIslands(closed,0);
+   const control=lab.locator('#disclose');if(mobile)await control.tap();else await control.click();
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   assert.equal(await lab.locator('#solver-state').textContent(),'settled');
+   const after=assertIslands(await get(),3);
+   for(const a of before.offsets)assert.ok(after.offsets.some(b=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-5),'root leaf island split during expansion');
+   assert.ok(Math.hypot(after.r.x-before.r.x,after.r.y-before.r.y)>1,'root island should translate as one body');
    assert.deepEqual(labErrors,[]);
   }finally{await lab.close();}
  }
