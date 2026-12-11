@@ -32,6 +32,72 @@ try{
  });
  browser=await chromium.launch({headless:true});
  await verifyExplorationLab(browser,url);
+ // The public preview exercises direct manipulation, not comparison controls.
+ // Use the actual shared renderer input to locate nodes for real pointer gestures.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
+  const errors=[];lab.on('pageerror',e=>errors.push(e.message));
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   assert.equal(await lab.locator('select').count(),0);
+   await lab.evaluate(async()=>{
+    const {CanvasRenderer}=await import('/src/canvas/renderer.js');
+    const original=CanvasRenderer.prototype.draw;
+    CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
+     window.previewFrame={nodes:scene.nodes.filter(n=>(n.opacity??1)>0).map(n=>({id:n.id,x:n.x,y:n.y,pinned:Boolean(n.pinned),detached:Boolean(n.detached)})),
+      camera:{x:camera.x,y:camera.y,scale:camera.scale}};
+     return original.call(this,scene,index,camera,...args);
+    };
+   });
+   const idle=()=>lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   const frame=()=>lab.evaluate(()=>window.previewFrame);
+   const fitPreview=async()=>{await lab.locator('#fit').click();await lab.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
+   await fitPreview();await idle();
+   await lab.waitForFunction(()=>window.previewFrame?.nodes.length===9);
+   const before=await frame(),box=await lab.locator('#lab-canvas').boundingBox();
+   const screen=(p,c)=>({x:box.x+c.x+p.x*c.scale,y:box.y+c.y+p.y*c.scale});
+   const start=screen(before.nodes.find(n=>n.id==='root-leaf-0'),before.camera);
+   const end=screen({x:-30,y:-240},before.camera);
+   if(mobile){
+    const cdp=await lab.context().newCDPSession(lab);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:0}]});
+    await lab.waitForTimeout(430);
+    for(let i=1;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+(end.x-start.x)*i/8,y:start.y+(end.y-start.y)*i/8,id:0}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await cdp.detach();
+   }else{
+    await lab.mouse.move(start.x,start.y);await lab.mouse.down();
+    await lab.mouse.move(end.x,end.y,{steps:10});await lab.mouse.up();
+   }
+   await idle();
+   await lab.waitForFunction(()=>window.previewFrame?.nodes.some(n=>n.id==='root-leaf-0'&&n.pinned&&n.detached));
+   const dragged=await frame(),pin=dragged.nodes.find(n=>n.id==='root-leaf-0');
+   assert.ok(Math.hypot(pin.x+30,pin.y+240)<2,'drag must reach the requested world position');
+   for(const n of before.nodes.filter(n=>n.id!==pin.id)){
+    const after=dragged.nodes.find(a=>a.id===n.id);
+    assert.ok(Math.hypot(after.x-n.x,after.y-n.y)<1e-6,'unrelated node moved during drag');
+   }
+   async function toggle(id,count){
+    await fitPreview();
+    const f=await frame(),p=screen(f.nodes.find(n=>n.id===id),f.camera);
+    if(mobile){await lab.touchscreen.tap(p.x,p.y);await lab.locator('#disclose').tap();}
+    else await lab.mouse.dblclick(p.x,p.y);
+    await idle();await lab.waitForFunction(count=>window.previewFrame?.nodes.length===count,count);
+    assert.equal(await lab.locator('#lab-status').textContent(),'');
+   }
+   await toggle('parent',12);
+   await toggle('child-1',14);
+   await toggle('root',2);
+   await toggle('root',14);
+   const reopened=(await frame()).nodes.find(n=>n.id===pin.id);
+   assert.ok(reopened.pinned&&reopened.detached);
+   assert.ok(Math.hypot(reopened.x-pin.x,reopened.y-pin.y)<1e-6,'reopened pin drifted');
+   await lab.locator('#reset').click();await idle();
+   await lab.waitForFunction(()=>window.previewFrame?.nodes.length===9);
+   assert.equal((await frame()).nodes.find(n=>n.id===pin.id).pinned,false);
+   assert.deepEqual(errors,[]);
+  }finally{await lab.close();}
+ }
  // The historical comparison controls exist only in CI. The actual
  // laboratory is now the one direct-manipulation preview.
  const solverFixturePage=async options=>{
