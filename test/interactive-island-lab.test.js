@@ -70,3 +70,29 @@ test('playground exposes several independently expandable branches',()=>{
  assert.equal(h.toggle('parent'),true);
  assert.ok(h.v.scene.byId.has('child-1'));
 });
+
+test('playground nested growth never reveals entering grandchildren after a blocked sweep',()=>{
+ const f=fixture('playground',{island:true}),open=initialExpanded(f);
+ let s=packIslandScene(sceneFor(f,open)).scene,now=0,report;
+ const v={camera:{x:0,y:0,scale:1},scene:s,setScene(next){this.scene=next;}};
+ const transition=new ProjectionTransition(v,{now:()=>now,draw(){},onComplete:r=>report=r});
+ function expand(id){
+  open.add(id);transition.start(sceneFor(f,open),{...v.camera},{strategy:'island-force'});
+  for(let i=0;i<1500&&transition.active;i++)transition.advance(now+=1000/60);
+  assert.equal(transition.active,false);
+ }
+ expand('parent');assert.equal(report.relaxation.status,'settled');
+ expand('child-1');
+ // This crowded contact sequence currently exposes a conservative sweep
+ // rejection. It may settle after future solver improvements; in either
+ // case the gate must not commit an uncertified entering child.
+ if(report.relaxation.status==='blocked'){
+  assert.ok(report.relaxation.conflicts.length>0);
+  assert.equal(v.scene.byId.has('grandchild-0'),false);
+  assert.equal(v.scene.byId.has('grandchild-1'),false);
+ }else{
+  assert.equal(report.relaxation.status,'settled');
+  assert.deepEqual(auditIslandLayout(v.scene,buildIslandRegistry(v.scene).bodies),[]);
+  assert.ok(v.scene.byId.has('grandchild-0'));
+ }
+});
