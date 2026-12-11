@@ -3,6 +3,7 @@ import {ease} from './projections.js';
 import {EndpointPD} from './endpoint-pd.js';
 import {BoundedMotionClock} from './bounded-motion-clock.js';
 import {LiveDisclosureMotion} from './live-disclosure-motion.js';
+import {IslandMotion} from './island-motion.js';
 
 /** Prepared transition. Matches stable IDs, including entering and exiting branches.
  * Endpoints are never mutated. Intermediate geometry is borrowed until the next sample.
@@ -21,7 +22,7 @@ function pose(node,visible=true){return [node.x,node.y,visible?node.radius:0,vis
 function edgeKey(e){return JSON.stringify([e.from.id,e.to.id]);}
 
 export class SceneMorph {
-  constructor(from,to){
+  constructor(from,to,{entryOrigins=new Map(),inPlaceExits=false}={}){
     this.to=to;this.fromTable=from.table??0;this.toTable=to.table??0;
     const fromParents=parents(from),toParents=parents(to);
     const union=[...to.nodes,...from.nodes.filter(n=>!to.byId.has(n.id))];
@@ -29,11 +30,11 @@ export class SceneMorph {
     this.byId=new Map(this.nodes.map(n=>[n.id,n]));
     this.starts=union.map(n=>{
       const a=from.byId.get(n.id);
-      return a?pose(a):pose(anchor(n.id,toParents,from,n),false);
+      return a?pose(a):pose(entryOrigins.get(n.id)??anchor(n.id,toParents,from,n),false);
     });
     this.ends=union.map(n=>{
       const b=to.byId.get(n.id);
-      return b?pose(b):pose(anchor(n.id,fromParents,to,n),false);
+      return b?pose(b):pose(inPlaceExits?n:anchor(n.id,fromParents,to,n),false);
     });
     // One shared progress value preserves rigid translations, including
     // entering and exiting markers, without per-frame distance scans.
@@ -59,7 +60,7 @@ export class SceneMorph {
    * A coherent last-painted-to-desired cap preserves rigid translations.
    * Logical settling and presentation settling are deliberately separate.
    */
-  sampleLive(frame,scale,survivors){
+  sampleLive(frame,scale,survivors,validate=null){
     if(!this.liveDesired){
       this.sample(0);
       this.liveDesired=this.starts.map(a=>[...a]);
@@ -81,7 +82,12 @@ export class SceneMorph {
       opacityDistance=Math.max(opacityDistance,Math.abs(opacity(n)-p[3]));
     }
     const fraction=frame.capPx===0?0:distance===0?1:Math.min(1,frame.capPx/(distance*scale));
-    if(frame.ready&&distance*scale<=.25&&opacityDistance<=.001&&fraction===1)return true;
+    const complete=frame.ready&&distance*scale<=.25&&opacityDistance<=.001&&fraction===1;
+    if(validate&&distance>0){
+      const proposed=this.nodes.map((n,i)=>({...n,x:blend(n.x,this.liveDesired[i][0],fraction),y:blend(n.y,this.liveDesired[i][1],fraction),radius:blend(n.radius,this.liveDesired[i][2],fraction)}));
+      if(!validate(this.nodes,proposed)){this.liveConflict=true;return false;}
+    }
+    if(complete)return true;
     if(fraction>0){
       const bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
       for(let i=0;i<this.nodes.length;i++){
@@ -140,19 +146,21 @@ export class ProjectionTransition {
   }
   get active(){return this.#session!==null;}
   get target(){return this.#session?.to??null;}
-  start(to,target,{duration=450,onComplete=this.onComplete,strategy='smoothstep',previous,mode='radial'}={}){
+  start(to,target,{duration=450,onComplete=this.onComplete,strategy='smoothstep',previous,mode='radial',detachedIds=[]}={}){
     const from=this.viewport.scene;
     const {x,y,scale}=this.viewport.camera;
-    if(!['smoothstep','bounded-smoothstep','endpoint-pd','live-pd'].includes(strategy))throw new Error('Unknown transition strategy: '+strategy);
+    if(!['smoothstep','bounded-smoothstep','endpoint-pd','live-pd','island-force'].includes(strategy))throw new Error('Unknown transition strategy: '+strategy);
     const live=strategy==='live-pd'?new LiveDisclosureMotion(previous??from,to,from,{mode,now:this.now}):null;
+    const island=strategy==='island-force'?new IslandMotion(from,to,{Morph:SceneMorph,mode,now:this.now,detachedIds}):null;
     if(live)to=live.current;
-    const morph=new SceneMorph(from,to);
+    if(island)to=island.current;
+    const morph=island?null:new SceneMorph(from,to);
     const pd=strategy==='endpoint-pd'&&duration!==0?new EndpointPD({distance:morph.maxTravel}):null;
     const clock=strategy==='bounded-smoothstep'&&duration!==0?new BoundedMotionClock():null;
-    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,pd,live,clock,elapsed:0,
+    this.#session={to,target:{...target},fromPose:{x,y,scale},morph,duration,onComplete,pd,live,island,clock,elapsed:0,
       started:this.now(),manualCamera:false,previous:null,intervals:[],cpu:[],discardedMs:0,maxSteps:0};
   }
-  resetMotionClock(){this.#session?.pd?.resetClock();this.#session?.live?.resetClock();this.#session?.clock?.reset();}
+  resetMotionClock(){this.#session?.pd?.resetClock();this.#session?.live?.resetClock();this.#session?.island?.resetClock();this.#session?.clock?.reset();}
   finishImmediately(){if(this.#session){this.#session.duration=0;this.#session.pd=null;this.#session.clock=null;}}
   cancel(){this.#session=null;}
   releaseCamera(){if(this.#session)this.#session.manualCamera=true;}
@@ -178,11 +186,28 @@ export class ProjectionTransition {
       discardedMs:session.discardedMs,maxSteps:session.maxSteps,relaxation:session.to.relaxation});
     return false;
   }
+  advanceIsland(session,now,tick){
+    const scale=session.manualCamera?this.viewport.camera.scale:Math.max(this.viewport.camera.scale,session.target.scale);
+    const frame=session.duration===0?session.island.finish():session.island.advance(now,scale);
+    session.to=frame.scene;
+    session.discardedMs+=frame.discardedMs??0;session.maxSteps=Math.max(session.maxSteps,frame.steps??0);
+    if(session.previous!==null)session.intervals.push(now-session.previous);
+    session.previous=now;
+    this.viewport.setScene(frame.scene,frame.done?undefined:frame.index);
+    if(!session.manualCamera&&frame.done)interpolateCameraPose(this.viewport.camera,session.fromPose,session.target,1);
+    this.draw(now);session.cpu.push(this.now()-tick);
+    if(!frame.done)return true;
+    this.#session=null;
+    session.onComplete({frames:session.cpu.length,p95FrameMs:p95(session.intervals),p95CpuMs:p95(session.cpu),started:session.started,
+      discardedMs:session.discardedMs,maxSteps:session.maxSteps,relaxation:frame.scene.relaxation});
+    return false;
+  }
   advance(now){
     const session=this.#session;if(!session)return false;
     const {to,target,fromPose,morph,duration,started,intervals,cpu}=session;
     const tick=this.now();
     if(session.live)return this.advanceLive(session,now,tick);
+    if(session.island)return this.advanceIsland(session,now,tick);
     const scale=session.manualCamera?this.viewport.camera.scale:Math.max(this.viewport.camera.scale,target.scale);
     const frame=session.pd?.advance(now,scale),bounded=session.clock?.advance(now,()=>{});
     if(bounded)session.elapsed+=bounded.admittedMs;
