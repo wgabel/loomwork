@@ -118,7 +118,9 @@ export function createIslandDisclosure(previous,target,{mode='radial',gap=16,pad
   const parentBody=registry.ownerByNode.get(planned.parents.get(id));
   seeds.add(parentBody);preferred.add(parentBody);
  }
- const solver=createIslandDynamics(registry.bodies,{seedIds:[...seeds],preferredIds:[...preferred],gap,config,
+ // Context anchors stay fixed for this operation, independently of
+ // persistent pins. Their separated branches remain movable.
+ const solver=createIslandDynamics(registry.bodies.map(b=>contextParents.has(b.id)?{...b,fixed:true}:b),{seedIds:[...seeds],preferredIds:[...preferred],gap,config,
   constrained:(a,b)=>bodies.get(a).detached||bodies.get(b).detached||
    (contextParents.has(a)||contextParents.has(b)||growing.has(a)&&growing.has(b))||
    constrained({id:a,territory:true},{id:b,territory:true})});
