@@ -133,6 +133,8 @@ export function createStructuralIslandPlan(fullScene,options={}){
  if(!packed.scene)return {...packed,plan:null};
  const {gap=16,padding=0,detachedIds=[]}=options;
  const registry=buildIslandRegistry(packed.scene,{padding,detachedIds});
+ const conflicts=auditIslandLayout(packed.scene,registry.bodies,gap,options.maxChecks??2000000);
+ if(conflicts.length)return {...packed,status:'blocked',scene:null,plan:null,conflicts};
  return {...packed,plan:{scene:packed.scene,bodies:registry.bodies,gap,padding}};
 }
 
@@ -146,7 +148,7 @@ export function projectStructuralIslandPlan(plan,target){
  const targetParents=new Map(target.edges.map(e=>[e.to.id,e.from.id]));
  const nodes=target.nodes.map(n=>{
   const slot=full.byId.get(n.id);
-  if(!slot||parents.get(n.id)!==targetParents.get(n.id)||slot.radius!==n.radius||
+  if(!slot||parents.get(n.id)!==targetParents.get(n.id)||slot.radius!==n.radius||slot.childCount!==n.childCount||
      (slot.footprintRadius??slot.radius)!==(n.footprintRadius??n.radius)||Boolean(slot.pinned)!==Boolean(n.pinned))
    throw new Error('Structural island plan no longer matches '+n.id);
   const copy={...n,x:slot.x,y:slot.y};
