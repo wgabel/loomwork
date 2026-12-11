@@ -129,6 +129,10 @@ export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedId
  * Callers must rebuild it on hierarchy, footprint, pin or layout changes.
  */
 export function createStructuralIslandPlan(fullScene,options={}){
+ const counts=new Map();
+ for(const e of fullScene.edges)counts.set(e.from.id,(counts.get(e.from.id)??0)+1);
+ const missing=fullScene.nodes.filter(n=>n.childCount!==undefined&&n.childCount!==(counts.get(n.id)??0));
+ if(missing.length)return {status:'blocked',scene:null,plan:null,conflicts:missing.map(n=>({ids:[n.id],kind:'incomplete-structure'})),checks:0};
  const packed=packIslandScene(fullScene,{...options,branchSlots:true});
  if(!packed.scene)return {...packed,plan:null};
  const {gap=16,padding=0,detachedIds=[]}=options;
