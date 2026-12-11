@@ -14,11 +14,11 @@ const VIEW='radial',OPTIONS={islands:true};
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
 const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 const motion=matchMedia('(prefers-reduced-motion: reduce)'),scenes=new StructureScenes();
-let workspace,target,dragBinding,resetting=false;
+let workspace,target,dragBinding,activeDrag=null,resetting=false;
 const invalidate=()=>viewport.invalidate();
 const viewport=new ViewportRuntime(camera,{draw:now=>{
  if(document.hidden)return false;
- const active=transition.active?transition.advance(now):(draw(now),false);
+ const active=activeDrag?advanceDrag(now):transition.active?transition.advance(now):(draw(now),false);
  return active||viewport.motion.active||renderer.labelsAnimating;
 }});
 const transition=new ProjectionTransition(viewport,{draw,onComplete:report=>{
@@ -46,6 +46,11 @@ function sync(){
 function draw(now){
  viewport.motion.advance(now);
  if(viewport.scene)renderer.draw(viewport.scene,viewport.index,camera,workspace?.selectedId,{now,reducedMotion:motion.matches});
+}
+function advanceDrag(now){
+ const active=activeDrag.advance(now);
+ if(viewport.scene!==activeDrag.scene)viewport.setScene(activeDrag.scene);
+ draw(now);return active;
 }
 function fitPose(scene){
  const result=new Camera();
@@ -98,15 +103,20 @@ function beginDrag(candidate){
  if(resetting||transition.active||!target?.byId.has(candidate.id))return null;
  select(candidate.id);status();
  const drag=new IslandDrag(viewport.scene,workspace.organization,candidate.id,candidate.single);
- viewport.setScene(drag.scene,drag.index);
+ activeDrag=drag;
+ viewport.setScene(drag.scene);
  const restore=()=>{
-  drag.cancel();viewport.setScene(drag.original);target=drag.original;sync();invalidate();
+  activeDrag=null;drag.cancel();
+  // Neighboring islands may already have moved; cancellation explains
+  // their return with the same transition as an audited drop.
+  present(drag.original,structureMotionStrategy(VIEW,'layout',OPTIONS));
  };
  return {
   move:(dx,dy)=>drag.preview(dx,dy),
   cancel:restore,
   finish:()=>{
    if(Math.hypot(drag.dx,drag.dy)*camera.scale<4){restore();return;}
+   activeDrag=null;
    const result=drag.finish();
    for(const pin of result.placements)workspace.layoutFor(VIEW).set(pin);
    if(!result.accepted)status('No clear drop position. Try moving the node farther away.');
@@ -136,7 +146,7 @@ function resize(){
 new ResizeObserver(resize).observe(canvas);
 motion.addEventListener('change',()=>{if(motion.matches)transition.finishImmediately();invalidate();});
 document.addEventListener('visibilitychange',()=>{
- transition.resetMotionClock();
+ transition.resetMotionClock();activeDrag?.resetClock();
  if(document.hidden)viewport.cancelFrame();else invalidate();
 });
 resize();reset();
