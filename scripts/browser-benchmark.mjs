@@ -16,8 +16,6 @@ import {focusCamera} from '../src/canvas/atlas-focus.js';
 import {Camera} from '../src/canvas/camera.js';
 import {verifyNodePhysicsLab} from './node-physics-browser-check.mjs';
 import {Workspace} from '../src/application/workspace.js';
-import {project} from '../src/canvas/projections.js';
-import {LayoutPreferences} from '../src/application/layout-preferences.js';
 import {layoutStorageKey} from '../src/infrastructure/layout-storage.js';
 
 async function installStructureProbe(page){

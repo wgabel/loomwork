@@ -13,7 +13,7 @@ export async function verifyNodePhysicsLab(browser,url){
   try{
    // Old bookmarks lead to the only maintained laboratory.
    await lab.goto(url+'/src/layout-lab/index.html');
-   await lab.waitForURL('**/src/node-physics-lab/');
+   await lab.waitForURL('**/src/node-physics-lab/index.html');
    assert.equal(await lab.locator('select').count(),0);
    await lab.evaluate(async()=>{
     const {CanvasRenderer}=await import('/src/canvas/renderer.js'),original=CanvasRenderer.prototype.draw;
