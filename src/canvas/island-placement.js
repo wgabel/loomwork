@@ -29,7 +29,7 @@ export function auditIslandLayout(scene,bodies,gap=16,maxChecks=2000000){
  * enormous ring. Only used for a cold radial layout with no pinned leaves.
  * The actual family is still one rigid reservation. */
 function compactLeaves(parent,children,gap){
- const spacing=2*Math.max(parent.radius,...children.map(n=>n.radius))+gap;
+ const spacing=2*children.reduce((max,n)=>Math.max(max,n.radius),parent.radius)+gap;
  let i=0;
  const result=[];
  for(let ring=1;i<children.length;ring++){
