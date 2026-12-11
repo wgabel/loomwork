@@ -2,35 +2,50 @@ import {NodePhysics} from './node-physics.js';
 import {project} from './projections.js';
 import {withGeometry} from './disclosure-geometry.js';
 
-/** Adapter from shared Structure projection to the independent physics engine.
- * Workspace owns membership and selection; physics owns visible world positions.
- * Only explicit pin actions change mobility. Rendering cannot modify either.
+/** Shared production/lab adapter. Workspace owns membership and explicit
+ * world pins; physics owns coordinates. Cold projections seed new bodies,
+ * never enforce old manual placement or island constraints.
  */
 export class ForceStructure {
  #physics=new NodePhysics(); #target=null;
- constructor(workspace){this.workspace=workspace;this.refresh();}
- refresh(){
-  this.#target=project(this.workspace,'radial');
-  this.#physics.replace(this.#target.nodes.map(n=>({...n,radius:n.root?32:n.childCount?26:19})));
-  if(!this.#target.byId.has(this.workspace.selectedId))this.workspace.deselect();
+ constructor(workspace,view='radial'){this.workspace=workspace;this.view=view;this.refresh();}
+ get preferences(){return this.workspace.layoutFor(this.view);}
+ get size(){return this.#target.nodes.length;}
+ refresh({bulk=false,resetIds=new Set()}={}){
+  this.#target=project(this.workspace,this.view,{manualLayout:false});
+  this.#physics.setPins(this.preferences.snapshot().filter(p=>p.world));
+  this.#physics.replace(this.#target.nodes.map(n=>({...n,radius:n.root?32:n.childCount?26:19})),
+   {spawnNear:!bulk&&this.#target.nodes.length<=256,resetIds});
  }
+ adoptDisplayed(scene){if(scene)this.#physics.adoptDisplayed(scene.nodes);}
  toggle(id){
   if(!this.workspace.toggle(id))return false;
-  this.refresh();return true;
+  this.refresh();
+  if(!this.#target.byId.has(this.workspace.selectedId))this.workspace.deselect();
+  return true;
  }
- pin(id){return this.#physics.pin(id);}
- unpin(id){return this.#physics.unpin(id);}
+ pin(id){
+  if(!this.#physics.pin(id))return false;
+  const n=this.workspace.organization.get(id);
+  this.preferences.set({id,parentId:n.parentId,world:this.#physics.position(id)});
+  return true;
+ }
+ unpin(id){this.preferences.remove(id);return this.#physics.unpin(id);}
  isPinned(id){return this.#physics.isPinned(id);}
- beginDrag(id){return this.#physics.beginDrag(id);}
+ beginDrag(id,single=false){return this.#physics.beginDrag(id,single);}
  dragBy(dx,dy){this.#physics.dragBy(dx,dy);}
  endDrag(){this.#physics.endDrag();}
  resetClock(){this.#physics.resetClock();}
  advance(now){return this.#physics.advance(now);}
  settle(steps=60){for(let i=0;i<steps;i++)this.#physics.step();}
+ /** Precompute a bounded physics endpoint for existing projection morphs.
+  * Bulk views keep their cold seeds rather than spawning thousands at one point.
+  * Drag previews use live ticks, not this endpoint calculation.
+  */
+ prepare(){this.settle(this.size>1000?1:this.size>256?8:60);this.#physics.revealAll();this.resetClock();return this.scene();}
  scene(){
   return withGeometry(this.#target,this.#physics.snapshot().map(n=>({
-   ...n,anchorX:n.x,anchorY:n.y,worldPinned:n.pinned,
-   color:n.pinned?'#e7bd60':n.color
+   ...n,anchorX:n.x,anchorY:n.y,worldPinned:n.pinned
   })));
  }
 }
