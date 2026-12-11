@@ -62,12 +62,12 @@ try{
     const cdp=await lab.context().newCDPSession(lab);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:0}]});
     await lab.waitForTimeout(430);
-    for(let i=1;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+(end.x-start.x)*i/8,y:start.y+(end.y-start.y)*i/8,id:0}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...end,id:0}]});
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await cdp.detach();
    }else{
     await lab.mouse.move(start.x,start.y);await lab.mouse.down();
-    await lab.mouse.move(end.x,end.y,{steps:10});await lab.mouse.up();
+    await lab.mouse.move(end.x,end.y);await lab.mouse.up();
    }
    await idle();
    await lab.waitForFunction(()=>window.previewFrame?.nodes.some(n=>n.id==='root-leaf-0'&&n.pinned&&n.detached));
@@ -95,6 +95,34 @@ try{
    await lab.locator('#reset').click();await idle();
    await lab.waitForFunction(()=>window.previewFrame?.nodes.length===9);
    assert.equal((await frame()).nodes.find(n=>n.id===pin.id).pinned,false);
+   // Normal motion: move a branch into another reservation and keep the
+   // pointer down. Inspect renderer input BEFORE release, not just endpoint.
+   await lab.emulateMedia({reducedMotion:'no-preference'});
+   const contactStart=await frame();
+   const a=contactStart.nodes.find(n=>n.id==='parent'),b=contactStart.nodes.find(n=>n.id==='neighbor');
+   const distance=Math.hypot(a.x-b.x,a.y-b.y);
+   const wanted={x:b.x+(a.x-b.x)/distance*16,y:b.y+(a.y-b.y)/distance*16};
+   const from=screen(a,contactStart.camera),to=screen(wanted,contactStart.camera);
+   let cdp;
+   if(mobile){
+    cdp=await lab.context().newCDPSession(lab);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...from,id:0}]});
+    await lab.waitForTimeout(430);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...to,id:0}]});
+   }else{
+    await lab.mouse.move(from.x,from.y);await lab.mouse.down();await lab.mouse.move(to.x,to.y);
+   }
+   await lab.waitForFunction(({x,y})=>{
+    const n=window.previewFrame?.nodes.find(n=>n.id==='neighbor');
+    return n&&Math.hypot(n.x-x,n.y-y)>1;
+   },{x:b.x,y:b.y});
+   const held=await frame(),heldParent=held.nodes.find(n=>n.id==='parent');
+   assert.ok(Math.hypot(heldParent.x-wanted.x,heldParent.y-wanted.y)<2,'dragged anchor follows pointer while neighbor moves');
+   const remote=contactStart.nodes.find(n=>n.id==='distant'),heldRemote=held.nodes.find(n=>n.id==='distant');
+   assert.ok(Math.hypot(heldRemote.x-remote.x,heldRemote.y-remote.y)<1e-6,'unaffected remote island moved');
+   if(mobile){await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await cdp.detach();}
+   else await lab.mouse.up();
+   await idle();
    assert.deepEqual(errors,[]);
   }finally{await lab.close();}
  }
