@@ -1,6 +1,6 @@
 import {BoundedMotionClock,FIXED_STEP_MS} from './bounded-motion-clock.js';
 import {EndpointPD} from './endpoint-pd.js';
-import {createIslandDisclosure} from './island-disclosure.js';
+import {createIslandDisclosure,createRoomDisclosure} from './island-disclosure.js';
 import {withGeometry} from './disclosure-geometry.js';
 import {enclosingDisk} from './island-reservation.js';
 import {SpatialIndex} from './spatial.js';
@@ -103,11 +103,25 @@ export class IslandMotion {
   }
   const ids=new Set(this.target.nodes.map(n=>n.id));
   this.adapter=createIslandDisclosure(baseline,this.target,{mode:this.mode,detachedIds:this.detachedIds.filter(id=>ids.has(id))});
+  this.installAdapter();
+ }
+ installAdapter(){
   this.logical=this.adapter.snapshot();this.last=this.logical;
   this.bodyOwners=new Map();
   for(const b of this.logical.bodies)for(const id of b.memberIds)this.bodyOwners.set(id,b.id);
   this.stage='move';this.clock.reset();this.survivorIds=new Set(this.survivors.nodes.map(n=>n.id));
   this.morph=new this.Morph(this.survivors,this.paint(this.logical.visible));
+ }
+ // Retry from the last actually painted survivor pose, not the failed
+ // logical endpoint. The fallback keeps the expansion intent and makes
+ // room by translating the other rigid islands along a common axis.
+ beginRoom(){
+  if(!this.target.islandPush||this.roomAttempted)return false;
+  this.roomAttempted=true;
+  const nodes=this.current.nodes.filter(n=>opacity(n)===1&&this.target.byId.has(n.id)&&n.radius===this.target.byId.get(n.id).radius).map(n=>({...n}));
+  this.survivors=subset(this.current,nodes);
+  this.adapter=createRoomDisclosure(this.survivors,this.target,{mode:this.mode,detachedIds:this.detachedIds.filter(id=>this.target.byId.has(id))});
+  this.installAdapter();return this.adapter.status==='settled';
  }
  paint(scene){
   return withGeometry(scene,scene.nodes.map(n=>{
@@ -147,7 +161,10 @@ export class IslandMotion {
    this.last=this.logical;this.adapter.step(dt);this.logical=this.adapter.snapshot();count++;
   },()=>this.adapter.status!=='running'||count===0||this.now()-start<4);
   const s=this.logical;this.updateStats(s);
-  if(s.status!=='running'&&s.status!=='settled')return this.fail('reservation-blocked');
+  if(s.status!=='running'&&s.status!=='settled'){
+   if(this.beginRoom())return {scene:this.report(this.current,'running'),index:undefined,done:false,steps:count,discardedMs:f.discardedMs};
+   return this.fail('reservation-blocked');
+  }
   const terminal=s.status==='settled',logical=this.paint(s.visible),previous=this.paint(terminal?s.visible:this.last.visible);
   const validate=(a,b)=>{
    if(!movingClear(a.map(footprint),b.map(footprint),(x,y)=>this.bodyOwners.get(x.id)===this.bodyOwners.get(y.id)))return false;
@@ -155,7 +172,10 @@ export class IslandMotion {
   };
   const ready=this.morph.sampleLive({logical,previous,alpha:terminal?1:f.alpha,reveal:1,ready:terminal,
    capPx:12*Math.min(1,f.admittedMs/FIXED_STEP_MS)},scale,this.survivorIds,validate);
-  if(this.morph.liveConflict)return this.fail('unsafe-painted-sweep');
+  if(this.morph.liveConflict){
+   if(this.beginRoom())return {scene:this.report(this.current,'running'),index:undefined,done:false,steps:count,discardedMs:f.discardedMs};
+   return this.fail('unsafe-painted-sweep');
+  }
   if(ready&&s.endpoint){
    this.endpoint=s.endpoint;this.survivors=freeze(logical);
    this.beginMorph('reveal',this.survivors,this.endpoint,{entryOrigins:entryOrigins(this.endpoint,s.bodies,this.survivors)});
@@ -168,7 +188,8 @@ export class IslandMotion {
   if(this.stage==='exit'){this.survivors=freeze(this.goal);this.current=this.survivors;this.beginSolve();}
   if(this.stage==='move'){
    while(this.adapter.status==='running')this.adapter.step(1/60);
-   const s=this.adapter.snapshot();this.updateStats(s);
+   let s=this.adapter.snapshot();this.updateStats(s);
+   if(!s.endpoint&&this.beginRoom()){s=this.adapter.snapshot();this.updateStats(s);}
    if(!s.endpoint)return this.fail('reservation-blocked');
    this.endpoint=s.endpoint;
   }
