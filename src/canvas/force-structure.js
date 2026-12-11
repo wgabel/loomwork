@@ -14,7 +14,7 @@ export class ForceStructure {
  refresh({bulk=false,resetIds=new Set()}={}){
   this.#target=project(this.workspace,this.view,{manualLayout:false});
   this.#physics.setPins(this.preferences.snapshot().filter(p=>p.world));
-  this.#physics.replace(this.#target.nodes.map(n=>({...n,radius:n.root?32:n.childCount?26:19})),
+  this.#physics.replace(this.#target.nodes.map(n=>({...n,focusRadius:n.radius,radius:n.root?32:n.childCount?26:19})),
    {spawnNear:!bulk&&this.#target.nodes.length<=256,resetIds});
  }
  adoptDisplayed(scene){if(scene)this.#physics.adoptDisplayed(scene.nodes);}
