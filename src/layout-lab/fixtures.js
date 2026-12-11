@@ -7,7 +7,7 @@ export function fixture(name,{count=3,angle=0,island=false}={}){
  // The strict island scenarios use a genuinely unrelated distant island.
  // Legacy solvers retain their original controlled marker fixtures.
  const far=name==='10000'?6000:name==='1000'?2500:500;
- const records=[root,parent,node('distant',island?null:'root',island?far:350,far,12)];
+ const records=[root,parent,node('distant',island?null:'root',island?far:350,island?far:500,12)];
  if(['collision','pinned','nested'].includes(name)){
   records.push(node('neighbor','root',64,0,12,name==='pinned'),node('neighbor-child','neighbor',110,0,8));
  }
