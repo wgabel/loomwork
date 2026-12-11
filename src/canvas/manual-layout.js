@@ -60,9 +60,9 @@ export function avoidOverlap(moving,fixed,dx,dy){
  * and a linear moving subset avoid rebuilding a full spatial grid per pointer event.
  */
 export class BranchDrag {
-  constructor(scene,org,id,single=false){
+  constructor(scene,org,id,single=false,members=null){
     this.scene=scene;this.org=org;this.node=scene.byId.get(id);this.single=single;
-    this.moving=movableBranch(scene,org,id,single);this.ids=new Set(this.moving.map(n=>n.id));
+    this.moving=members??movableBranch(scene,org,id,single);this.ids=new Set(this.moving.map(n=>n.id));
     this.starts=this.moving.map(n=>({x:n.x,y:n.y,pinned:n.pinned}));
     this.fixed=new SpatialIndex(scene.nodes.filter(n=>!this.ids.has(n.id)));
     this.edges=scene.edges.filter(e=>this.ids.has(e.from.id)||this.ids.has(e.to.id));
