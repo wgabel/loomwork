@@ -306,6 +306,52 @@ try{
    assert.deepEqual(labErrors,[]);
   }finally{await lab.close();}
  }
+ // On-demand mode exercises a different path from structural preallocation:
+ // select a nested branch independently and observe real neighbor motion.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   await lab.selectOption('#motion-strategy','island-dynamic');
+   await lab.selectOption('#scenario','nested');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   assert.equal(await lab.locator('#visible').textContent(),'5');
+   await lab.evaluate(()=>{
+    const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc;
+    window.dynamicNeighbor=[];
+    ctx.arc=function(x,y,r,...rest){
+     const m=this.getTransform();
+     if(Math.abs(r-12)<1e-5&&(m.e!==0||m.f!==0)&&Math.abs(y)<200&&x>=0&&x<400)
+      window.dynamicNeighbor.push([x,y]);
+     return arc.call(this,x,y,r,...rest);
+    };
+   });
+   const idle=()=>lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   const control=lab.locator('#disclose');
+   async function toggle(id){
+    await lab.selectOption('#branch-target',id);
+    if(mobile)await control.tap();else await control.click();
+    await idle();
+    assert.equal(await lab.locator('#solver-state').textContent(),'settled',id);
+    assert.equal(await lab.locator('#conflicts').textContent(),'0',id);
+   }
+   await toggle('parent');
+   assert.equal(await lab.locator('#visible').textContent(),'8');
+   assert.ok(Number(await lab.locator('#moved').textContent())>0);
+   const points=await lab.evaluate(()=>window.dynamicNeighbor);
+   assert.ok(points.length>4);
+   assert.ok(Math.hypot(points.at(-1)[0]-points[0][0],points.at(-1)[1]-points[0][1])>1,'neighbor must actually move');
+   await toggle('child-1');assert.equal(await lab.locator('#visible').textContent(),'10');
+   assert.ok(Number(await lab.locator('#moved').textContent())>0);
+   await lab.locator('#island-outlines').check();
+   await toggle('parent');assert.equal(await lab.locator('#visible').textContent(),'5');
+   await toggle('parent');assert.equal(await lab.locator('#visible').textContent(),'10');
+   await toggle('child-1');assert.equal(await lab.locator('#visible').textContent(),'8');
+   assert.deepEqual(labErrors,[]);
+  }finally{await lab.close();}
+ }
  // All four strategies consume identical directional child-placement rules
  // in the unobstructed fixture; reduced motion still completes logical work.
  for(const mobile of [false,true]){
