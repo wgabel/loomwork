@@ -58,25 +58,32 @@ try{
    const screen=(p,c)=>({x:box.x+c.x+p.x*c.scale,y:box.y+c.y+p.y*c.scale});
    const start=screen(before.nodes.find(n=>n.id==='root-leaf-0'),before.camera);
    const end=screen({x:-30,y:-240},before.camera);
+   const waitForPush=()=>lab.waitForFunction(before=>{
+    const frame=window.previewFrame;
+    if(!frame)return false;
+    const root=frame.nodes.find(n=>n.id==='root'),old=before.nodes.find(n=>n.id==='root');
+    return Math.hypot(root.x-old.x,root.y-old.y)>1;
+   },before);
    if(mobile){
     const cdp=await lab.context().newCDPSession(lab);
     await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:0}]});
     await lab.waitForTimeout(430);
     for(let i=1;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+(end.x-start.x)*i/8,y:start.y+(end.y-start.y)*i/8,id:0}]});
+    await waitForPush(); // Neighbors must move while the finger is still down.
     await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
     await cdp.detach();
    }else{
     await lab.mouse.move(start.x,start.y);await lab.mouse.down();
-    await lab.mouse.move(end.x,end.y,{steps:10});await lab.mouse.up();
+    await lab.mouse.move(end.x,end.y,{steps:10});
+    await waitForPush(); // Not an after-release drop correction.
+    await lab.mouse.up();
    }
    await idle();
    await lab.waitForFunction(()=>window.previewFrame?.nodes.some(n=>n.id==='root-leaf-0'&&n.pinned&&n.detached));
    const dragged=await frame(),pin=dragged.nodes.find(n=>n.id==='root-leaf-0');
    assert.ok(Math.hypot(pin.x+30,pin.y+240)<2,'drag must reach the requested world position');
-   for(const n of before.nodes.filter(n=>n.id!==pin.id)){
-    const after=dragged.nodes.find(a=>a.id===n.id);
-    assert.ok(Math.hypot(after.x-n.x,after.y-n.y)<1e-6,'unrelated node moved during drag');
-   }
+   const remote=before.nodes.find(n=>n.id==='distant'),remoteAfter=dragged.nodes.find(n=>n.id==='distant');
+   assert.ok(Math.hypot(remoteAfter.x-remote.x,remoteAfter.y-remote.y)<1e-6,'unrelated distant island moved during drag');
    async function toggle(id,count){
     await fitPreview();
     const f=await frame(),p=screen(f.nodes.find(n=>n.id===id),f.camera);
