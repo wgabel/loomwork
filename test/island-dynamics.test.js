@@ -113,3 +113,23 @@ test('sparse 10k-island scene settles locally without repeatedly auditing distan
   assert.equal(end.bodies[i].x,bodies[i].x);assert.equal(end.bodies[i].y,bodies[i].y);
  }
 });
+
+test('occupied territory is protected throughout contact propagation, not only at the endpoint',()=>{
+ const bodies=[disk('grow',0,0,90,{fixed:true}),disk('a',70,0),disk('b',111,0),disk('c',152,0),disk('far',600,0)];
+ for(const b of bodies)b.occupied={x:b.x,y:b.y,radius:b.id==='grow'?10:b.radius};
+ const s=createIslandDynamics(bodies,{seedIds:['grow'],gap:16});
+ while(s.status==='running'){
+  const before=s.snapshot();s.step(dt);const after=s.snapshot();
+  for(let i=0;i<bodies.length;i++)for(let j=i+1;j<bodies.length;j++){
+   const a=before.bodies[i],b=before.bodies[j],c=after.bodies[i],d=after.bodies[j];
+   const x=a.x-b.x,y=a.y-b.y,dx=c.x-d.x-x,dy=c.y-d.y-y,v=dx*dx+dy*dy;
+   const t=v?Math.max(0,Math.min(1,-(x*dx+y*dy)/v)):0;
+   assert.ok(Math.hypot(x+t*dx,y+t*dy)+1e-6>=bodies[i].occupied.radius+bodies[j].occupied.radius,a.id+' / '+b.id+' occupied sweep');
+  }
+  for(const b of after.bodies)assert.ok(Math.hypot(b.vx,b.vy)<=240+1e-7);
+ }
+ assert.equal(s.status,'settled');clear(s.snapshot(),16);
+ assert.equal(byId(s.snapshot(),'grow').x,0);
+ assert.equal(byId(s.snapshot(),'far').x,600);
+ assert.ok(byId(s.snapshot(),'c').x>152);
+});
