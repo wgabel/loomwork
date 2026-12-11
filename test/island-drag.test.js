@@ -88,3 +88,38 @@ test('initial branch connections do not cross root leaf markers in the multi-bra
   }
  }
 });
+
+
+test('held branch drag pushes a chain of neighboring islands before release',()=>{
+ const {org,scene}=fixture([marker('r',null,-500,0,{childCount:4}),
+  marker('a','r',0,0,{childCount:1}),marker('b','r',100,0,{childCount:1}),
+  marker('c','r',140,0,{childCount:1}),marker('remote','r',600,0,{childCount:1})]);
+ clear(scene);
+ const d=new IslandDrag(scene,org,'a');d.preview(90,0);
+ assert.deepEqual(xy(d.scene.byId.get('a')),[90,0]);
+ let previous=100;
+ for(let i=0;i<60;i++){
+  d.advance(i*1000/60);
+  const x=d.scene.byId.get('b').x;
+  assert.ok(Math.abs(x-previous)<=8.00001,'neighbor motion must be bounded per frame');
+  previous=x;
+ }
+ assert.ok(d.scene.byId.get('b').x>101,'neighbor must move before release');
+ assert.ok(d.scene.byId.get('c').x>141,'contact must propagate');
+ assert.deepEqual(xy(d.scene.byId.get('remote')),[600,0]);
+ assert.deepEqual(xy(d.scene.byId.get('a')),[90,0]);
+ const result=d.finish();assert.equal(result.accepted,true);clear(result.scene);
+ assert.deepEqual(xy(result.scene.byId.get('a')),[90,0]);
+ assert.deepEqual(xy(scene.byId.get('b')),[100,0]);
+});
+test('live drag frame stall is bounded and cancellation restores displaced neighbors',()=>{
+ const {org,scene}=fixture([marker('r',null,-500,0,{childCount:2}),
+  marker('a','r',0,0,{childCount:1}),marker('b','r',100,0,{childCount:1})]);
+ const d=new IslandDrag(scene,org,'a');d.preview(90,0);d.advance(0);d.advance(1000/60);
+ const before=d.scene.byId.get('b').x;
+ d.advance(30000);
+ assert.ok(d.scene.byId.get('b').x-before<=8.00001);
+ for(let i=1;i<=30;i++)d.advance(30000+i*1000/60);
+ assert.ok(d.scene.byId.get('b').x>101);
+ d.cancel();assert.deepEqual(d.scene.nodes.map(xy),scene.nodes.map(xy));
+});
