@@ -4,7 +4,7 @@ import {ProjectionTransition} from '../canvas/morph.js';
 import {ViewportRuntime} from '../canvas/viewport-runtime.js';
 import {bindCanvas} from '../canvas/interaction.js';
 import {incrementalDisclosure} from '../canvas/incremental-disclosure.js';
-import {packIslandScene} from '../canvas/island-placement.js';
+import {createStructuralIslandPlan,projectStructuralIslandPlan} from '../canvas/island-placement.js';
 import {displayedBaseline} from '../canvas/live-disclosure-motion.js';
 import {readCanvasTheme} from '../presentation/theme.js';
 import {fixture,sceneFor} from './fixtures.js';
@@ -12,7 +12,7 @@ import {fixture,sceneFor} from './fixtures.js';
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
 const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false;
+let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false,structuralPlan=null;
 const viewport=new ViewportRuntime(camera,{draw:now=>{
  if(document.hidden)return false;
  const active=transition.active?transition.advance(now):(draw(now),false);
@@ -47,6 +47,23 @@ function fit(){
 }
 function localView(){
  const target=new Camera();
+ if(structuralPlan){
+  // Fit the connected local family, including hidden slots, without the
+  // unrelated remote stress island shrinking the area under examination.
+  const local=new Set(['root']),bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
+  for(const b of structuralPlan.bodies){
+   if(b.parentBodyId!==null&&local.has(b.parentBodyId))local.add(b.id);
+   if(!local.has(b.id))continue;
+   bounds.minX=Math.min(bounds.minX,b.x-b.radius);bounds.minY=Math.min(bounds.minY,b.y-b.radius);
+   bounds.maxX=Math.max(bounds.maxX,b.x+b.radius);bounds.maxY=Math.max(bounds.maxY,b.y+b.radius);
+  }
+  if(Number.isFinite(bounds.minX)){
+   target.fit(bounds,viewport.width,viewport.height,Math.min(36,viewport.width*.08,viewport.height*.08));
+   target.scale=Math.min(1.3,target.scale);
+   target.center((bounds.minX+bounds.maxX)/2,(bounds.minY+bounds.maxY)/2,viewport.width,viewport.height);
+   return target;
+  }
+ }
  target.scale=Math.min(1.3,viewport.width/430,viewport.height/350);
  const parent=scene?.byId.get('parent');
  target.center(parent?.x??0,parent?.y??0,viewport.width,viewport.height);return target;
@@ -88,24 +105,29 @@ function metrics(elapsed=0){
  byId('disclose').setAttribute('aria-expanded',String(expanded));
 }
 function reset(){
+ const started=performance.now();
  expanded=false;liveBefore=null;islandIntent=false;
  strictFixture=byId('motion-strategy').value==='island-force';
  f=fixture(byId('scenario').value,{island:strictFixture});
  const raw=sceneFor(f,false);
+ structuralPlan=null;
  if(strictFixture){
-  const packed=packIslandScene(raw,{mode:byId('layout-policy').value});
-  if(!packed.scene){
+  const packed=createStructuralIslandPlan(sceneFor(f,true),{mode:byId('layout-policy').value});
+  if(!packed.plan){
    byId('solver-state').textContent='blocked';byId('solver-detail').textContent=packed.conflicts.map(c=>c.kind).join(', ');
-   byId('conflicts').textContent=String(packed.conflicts.length);return;
+   byId('conflicts').textContent=String(packed.conflicts.length);byId('disclose').disabled=true;return;
   }
-  scene=packed.scene;
+  structuralPlan=packed.plan;
+  scene=projectStructuralIslandPlan(structuralPlan,raw);
  }else scene=raw;
- metrics();present(scene,localView());
+ byId('disclose').disabled=false;
+ metrics(strictFixture?performance.now()-started:0);present(scene,localView());
 }
 function disclose(){
  const before=scene,t=performance.now(),mode=byId('layout-policy').value;
  const wasLive=Boolean(liveBefore);expanded=!expanded;
- const target=sceneFor(f,expanded);
+ const raw=sceneFor(f,expanded);
+ const target=structuralPlan?projectStructuralIslandPlan(structuralPlan,raw):raw;
  islandIntent=byId('motion-strategy').value==='island-force';
  if(islandIntent){
   liveBefore=displayedBaseline(viewport.scene,viewport.scene);lastMetrics=-Infinity;

@@ -1,6 +1,7 @@
 import {buildIslandRegistry,translateIslandScene} from './island-registry.js';
 import {placeChildren,withGeometry,translate,blocked,firstFree,collision,pointBounds} from './disclosure-geometry.js';
 import {SpatialIndex} from './spatial.js';
+import {preferredChildSlots} from './child-slots.js';
 
 const footprint=n=>({...n,radius:n.footprintRadius??n.radius});
 const TAU=2*Math.PI;
@@ -52,7 +53,7 @@ function compactLeaves(parent,children,gap){
  * deterministic nearest free translation on sampled rays otherwise.
  * Pins are placed first and cannot be displaced.
  */
-export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedIds=[],maxChecks=2000000}={}){
+export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedIds=[],maxChecks=2000000,branchSlots=false}={}){
  if(!['radial','horizontal','vertical'].includes(mode)||!Number.isFinite(gap)||gap<0||!Number.isSafeInteger(maxChecks)||maxChecks<1)throw new Error('Invalid island placement options');
  const initial=buildIslandRegistry(input,{padding,detachedIds}),nodes=new Map(input.nodes.map(n=>[n.id,{...n}]));
  for(const body of initial.bodies){
@@ -69,7 +70,23 @@ export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedId
  const spend=()=>++checks<=maxChecks;
  const fail=kind=>({status:'blocked',scene:null,conflicts:[...conflicts,{ids:[],kind}],checks});
  const ordered=[...registry.bodies.filter(b=>b.fixed),...registry.bodies.filter(b=>!b.fixed)];
- for(const body of ordered){
+ const children=new Map(),slots=new Map();
+ if(branchSlots)for(const b of registry.bodies){
+  if(b.parentBodyId===null)continue;
+  if(!children.has(b.parentBodyId))children.set(b.parentBodyId,[]);
+  children.get(b.parentBodyId).push(b);
+ }
+ for(const original of ordered){
+  let body=original;
+  const context=settled.get(body.parentBodyId);
+  if(branchSlots&&!body.fixed&&context){
+   if(!slots.has(context.id)){
+    const ancestor=settled.get(context.parentBodyId);
+    slots.set(context.id,new Map(preferredChildSlots({parent:context,ancestor,children:children.get(context.id),gap,mode}).map(n=>[n.id,n])));
+   }
+   const slot=slots.get(context.id).get(body.id);
+   body={...body,x:slot.x,y:slot.y};
+  }
   let overlaps=false;
   for(const other of placed.query(pointBounds(body),body.radius+placed.maxRadius+gap)){
    if(!spend())return fail('placement-budget');
@@ -97,9 +114,50 @@ export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedId
    if(!Number.isFinite(best))return fail('placement-blocked');
   }
   const pose={...body,x:body.x+dx,y:body.y+dy};
-  placed.add(pose);settled.set(body.id,pose);deltas.set(body.id,{x:dx,y:dy});
+  placed.add(pose);settled.set(body.id,pose);deltas.set(body.id,{x:pose.x-original.x,y:pose.y-original.y});
  }
  const scene=translateIslandScene(packed,registry,deltas);
  const violations=auditIslandLayout(scene,[...settled.values()],gap,maxChecks);
  return {status:violations.length?'blocked':'settled',scene:violations.length?null:scene,conflicts:violations,checks};
+}
+
+
+/** Measure the complete known hierarchy once, before visibility changes.
+ * A reservation covers its owner and true leaves, never a descendant
+ * branch island. Hidden branches keep separate, disjoint reserved slots.
+ * The plan is read-only layout data, not a second model or visible scene.
+ * Callers must rebuild it on hierarchy, footprint, pin or layout changes.
+ */
+export function createStructuralIslandPlan(fullScene,options={}){
+ const counts=new Map();
+ for(const e of fullScene.edges)counts.set(e.from.id,(counts.get(e.from.id)??0)+1);
+ const missing=fullScene.nodes.filter(n=>n.childCount!==undefined&&n.childCount!==(counts.get(n.id)??0));
+ if(missing.length)return {status:'blocked',scene:null,plan:null,conflicts:missing.map(n=>({ids:[n.id],kind:'incomplete-structure'})),checks:0};
+ const packed=packIslandScene(fullScene,{...options,branchSlots:true});
+ if(!packed.scene)return {...packed,plan:null};
+ const {gap=16,padding=0,detachedIds=[]}=options;
+ const registry=buildIslandRegistry(packed.scene,{padding,detachedIds});
+ const conflicts=auditIslandLayout(packed.scene,registry.bodies,gap,options.maxChecks??2000000);
+ if(conflicts.length)return {...packed,status:'blocked',scene:null,plan:null,conflicts};
+ return {...packed,plan:{scene:packed.scene,bodies:registry.bodies,gap,padding}};
+}
+
+/** Visibility is a projection of the complete plan. Hidden nodes and edges
+ * never reach rendering, picking or visible counts. All structural disks
+ * remain available for clearance/reveal checks without inflating markers.
+ */
+export function projectStructuralIslandPlan(plan,target){
+ if(!plan?.scene||!Array.isArray(plan.bodies))throw new Error('Invalid structural island plan');
+ const full=plan.scene,parents=new Map(full.edges.map(e=>[e.to.id,e.from.id]));
+ const targetParents=new Map(target.edges.map(e=>[e.to.id,e.from.id]));
+ const nodes=target.nodes.map(n=>{
+  const slot=full.byId.get(n.id);
+  if(!slot||parents.get(n.id)!==targetParents.get(n.id)||slot.radius!==n.radius||slot.childCount!==n.childCount||
+     (slot.footprintRadius??slot.radius)!==(n.footprintRadius??n.radius)||Boolean(slot.pinned)!==Boolean(n.pinned))
+   throw new Error('Structural island plan no longer matches '+n.id);
+  const copy={...n,x:slot.x,y:slot.y};
+  for(const key of ['anchorX','anchorY'])if(slot[key]!==undefined)copy[key]=slot[key];
+  return copy;
+ });
+ return withGeometry({...target,structuralPlan:plan},nodes);
 }

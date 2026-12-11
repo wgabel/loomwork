@@ -1,7 +1,7 @@
 import {buildIslandRegistry,translateIslandScene} from './island-registry.js';
 import {createIslandDynamics} from './island-dynamics.js';
 import {placeChildren,withGeometry} from './disclosure-geometry.js';
-import {auditIslandLayout} from './island-placement.js';
+import {auditIslandLayout,projectStructuralIslandPlan} from './island-placement.js';
 
 const footprint=n=>({...n,radius:n.footprintRadius??n.radius});
 const parentsOf=s=>new Map(s.edges.map(e=>[e.to.id,e.from.id]));
@@ -63,6 +63,34 @@ function visibleOnly(scene,entering){
  return withGeometry({...scene,edges:links(scene.edges),relationships:links(scene.relationships??[])},nodes);
 }
 
+/** A complete structural plan already reserves all hidden islands.
+ * A visibility-only operation does not wake the physics solver. The
+ * shared motion driver still catches up from actual painted geometry
+ * before revealing new markers, including interrupted resets.
+ */
+function reservedDisclosure(previous,target){
+ const plan=target.structuralPlan;
+ const endpoint=projectStructuralIslandPlan(plan,target);
+ const entering=new Set(endpoint.nodes.filter(n=>!previous.byId.has(n.id)).map(n=>n.id));
+ const oldParents=parentsOf(previous),parents=parentsOf(endpoint),conflicts=[];
+ for(const n of endpoint.nodes){
+  const old=previous.byId.get(n.id);
+  if(!old)continue;
+  if(oldParents.get(n.id)!==parents.get(n.id))throw new Error('Island disclosure cannot reparent a survivor');
+  if(old.pinned&&Math.hypot(n.x-old.x,n.y-old.y)>1e-6)conflicts.push({ids:[n.id],kind:'structural-pin-mismatch'});
+ }
+ // All hidden branch disks were certified together at plan creation.
+ // A stale or invalid plan must be rebuilt by its layout owner.
+ const status=conflicts.length?'blocked':'settled';
+ return {status,step:()=>status,snapshot:()=>({
+  status,visible:visibleOnly(endpoint,entering),
+  endpoint:conflicts.length?null:withGeometry(endpoint,endpoint.nodes.map(n=>({...n}))),
+  bodies:plan.bodies.map(b=>({...b,vx:0,vy:0,memberIds:[...b.memberIds]})),
+  enteringIds:[...entering],conflicts:conflicts.map(c=>({...c,ids:[...c.ids]})),
+  ticks:0,contactChecks:0,maxResidual:0
+ })};
+}
+
 /** Headless bridge from disclosure intent to island reservations. Running
  * snapshots expose survivor motion and full target disks separately;
  * entering geometry is withheld until a settled, audited endpoint.
@@ -73,6 +101,7 @@ function visibleOnly(scene,entering){
 export function createIslandDisclosure(previous,target,{mode='radial',gap=16,padding=0,detachedIds=[],config={}}={}){
  if(!['radial','horizontal','vertical'].includes(mode))throw new Error('Unknown island disclosure mode');
  if(!Number.isFinite(gap)||gap<0)throw new Error('Invalid island disclosure gap');
+ if(target.structuralPlan)return reservedDisclosure(previous,target);
  const detached=new Set(detachedIds);
  const planned=prepare(previous,target,mode,gap,detached);
  const registry=buildIslandRegistry(planned.scene,{padding,detachedIds:detached});
