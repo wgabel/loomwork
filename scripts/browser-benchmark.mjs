@@ -102,10 +102,10 @@ try{
  // laboratory is now the one direct-manipulation preview.
  const solverFixturePage=async options=>{
   const page=await browser.newPage(options);
-  await page.route('**/test/browser-fixtures/layout-lab.*',route=>{
+  await page.route('**/scripts/browser-fixtures/layout-lab.*',route=>{
    const name=new URL(route.request().url()).pathname.split('/').at(-1);
    const mime={'layout-lab.html':'text/html','layout-lab.js':'text/javascript','layout-lab.css':'text/css'}[name];
-   return mime?route.fulfill({path:'test/browser-fixtures/'+name,contentType:mime}):route.abort();
+   return mime?route.fulfill({path:'scripts/browser-fixtures/'+name,contentType:mime}):route.abort();
   });
   return page;
  };
@@ -114,7 +114,7 @@ try{
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:mobile?2.625:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -142,7 +142,7 @@ try{
  for(const mobile of [false,true]){
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -192,7 +192,7 @@ try{
  for(const mobile of [false,true]){
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -223,7 +223,7 @@ try{
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -280,7 +280,7 @@ try{
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -338,7 +338,7 @@ try{
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -407,7 +407,7 @@ try{
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -457,7 +457,7 @@ try{
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    assert.equal(await lab.locator('#motion-strategy').inputValue(),'structure-islands');
    await lab.evaluate(async()=>{
@@ -499,7 +499,7 @@ try{
  for(const mobile of [false,true]){
   const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
   try{
-   await lab.goto(url+'/test/browser-fixtures/layout-lab.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
