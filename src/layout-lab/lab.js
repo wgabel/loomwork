@@ -14,7 +14,7 @@ const VIEW='radial',OPTIONS={islands:true};
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
 const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 const motion=matchMedia('(prefers-reduced-motion: reduce)'),scenes=new StructureScenes();
-let workspace,target,dragBinding,activeDrag=null,resetting=false;
+let workspace,target,dragBinding,activeDrag=null,pendingDrag=null,resetting=false;
 const invalidate=()=>viewport.invalidate();
 const viewport=new ViewportRuntime(camera,{draw:now=>{
  if(document.hidden)return false;
@@ -47,7 +47,13 @@ function draw(now){
  viewport.motion.advance(now);
  if(viewport.scene)renderer.draw(viewport.scene,viewport.index,camera,workspace?.selectedId,{now,reducedMotion:motion.matches});
 }
+function flushDrag(){
+ if(!pendingDrag||!activeDrag)return;
+ const {dx,dy}=pendingDrag;pendingDrag=null;
+ activeDrag.preview(dx,dy);
+}
 function advanceDrag(now){
+ flushDrag();
  const active=activeDrag.advance(now);
  if(viewport.scene!==activeDrag.scene)viewport.setScene(activeDrag.scene);
  draw(now);return active;
@@ -106,15 +112,16 @@ function beginDrag(candidate){
  activeDrag=drag;
  viewport.setScene(drag.scene);
  const restore=()=>{
-  activeDrag=null;drag.cancel();
+  activeDrag=null;pendingDrag=null;drag.cancel();
   // Neighboring islands may already have moved; cancellation explains
   // their return with the same transition as an audited drop.
   present(drag.original,structureMotionStrategy(VIEW,'layout',OPTIONS));
  };
  return {
-  move:(dx,dy)=>drag.preview(dx,dy),
+  move:(dx,dy)=>{pendingDrag={dx,dy};},
   cancel:restore,
   finish:()=>{
+   flushDrag();
    if(Math.hypot(drag.dx,drag.dy)*camera.scale<4){restore();return;}
    activeDrag=null;
    const result=drag.finish();
