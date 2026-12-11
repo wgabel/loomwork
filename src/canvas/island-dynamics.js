@@ -1,3 +1,4 @@
+import {SpatialIndex} from './spatial.js';
 import {FIXED_STEP_MS} from './bounded-motion-clock.js';
 
 const H=FIXED_STEP_MS/1000,EPS=1e-7;
@@ -43,24 +44,36 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
  for(const b of bodies)if(b.vx||b.vy)active.add(b.id);
  let status='running',ticks=0,checks=0,stable=0,contacts=[],conflicts=[],maxSpeed=0;
 
- // Sweep-and-prune broadphase. Each candidate is counted even when its
- // y bounds reject it; budget exhaustion cannot masquerade as clearance.
- function inspect(){
-  const sorted=bodies.map((b,i)=>({b,i,left:b.x-b.radius-gap/2,right:b.x+b.radius+gap/2})).sort((a,b)=>a.left-b.left||a.i-b.i);
-  const found=[];
-  for(let i=0;i<sorted.length;i++)for(let j=i+1;j<sorted.length&&sorted[j].left<sorted[i].right;j++){
-   if(++checks>settings.maxChecks){status='budget-exhausted';conflicts=[{ids:[],kind:'contact-budget'}];return found;}
-   const l=sorted[i],r=sorted[j],a=l.i<r.i?l.b:r.b,b=l.i<r.i?r.b:l.b;
-   const reach=a.radius+b.radius+gap,dx=b.x-a.x,dy=b.y-a.y;
-   if(Math.abs(dy)>=reach)continue;
-   const distance=Math.hypot(dx,dy),depth=reach-distance;
-   if(depth>EPS)found.push({a,b,depth,nx:distance>EPS?dx/distance:1,ny:distance>EPS?dy/distance:0});
+ // The stationary index contains immutable seed positions. Once an
+ // island wakes, query its live position instead of its stale entry.
+ // Full initial/final audits certify clearance; intermediate ticks
+ // inspect only contacts involving the affected bodies.
+ const order=new Map(bodies.map((b,i)=>[b.id,i]));
+ const stationary=new SpatialIndex(bodies.map(b=>({...b})));
+ function inspect(all=false){
+  const movingBodies=[...active].map(id=>bodies[order.get(id)]);
+  const moving=new SpatialIndex(movingBodies);
+  const sources=all?bodies:movingBodies,found=[];
+  for(const a of sources){
+   const box={minX:a.x,maxX:a.x,minY:a.y,maxY:a.y};
+   const near=[...stationary.query(box,a.radius+stationary.maxRadius+gap).filter(b=>!active.has(b.id)),
+    ...moving.query(box,a.radius+moving.maxRadius+gap)];
+   for(const candidate of near){
+    if(candidate.id===a.id)continue;
+    const ia=order.get(a.id),ib=order.get(candidate.id);
+    if((all||active.has(candidate.id))&&ia>ib)continue;
+    if(++checks>settings.maxChecks){status='budget-exhausted';conflicts=[{ids:[],kind:'contact-budget'}];return found;}
+    const left=bodies[Math.min(ia,ib)],right=bodies[Math.max(ia,ib)];
+    const reach=left.radius+right.radius+gap,dx=right.x-left.x,dy=right.y-left.y;
+    const distance=Math.hypot(dx,dy),depth=reach-distance;
+    if(depth>EPS)found.push({a:left,b:right,depth,nx:distance>EPS?dx/distance:1,ny:distance>EPS?dy/distance:0});
+   }
   }
   return found;
  }
  const conflict=(c,kind)=>({ids:[c.a.id,c.b.id],kind,depth:c.depth});
- function classify(){
-  contacts=inspect();
+ function classify(all=false){
+  contacts=inspect(all);
   if(status!=='running')return;
   const fixed=contacts.filter(c=>c.a.fixed&&c.b.fixed);
   if(fixed.length){status='blocked';conflicts=fixed.map(c=>conflict(c,'fixed-overlap'));return;}
@@ -77,7 +90,7 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
   if(unrelated.length){status='blocked';conflicts=unrelated.map(c=>conflict(c,'unrelated-overlap'));}
  }
  const speed=()=>bodies.reduce((max,b)=>Math.max(max,Math.hypot(b.vx,b.vy)),0);
- maxSpeed=speed();classify();
+ maxSpeed=speed();classify(true);
  if(status==='running'&&!contacts.length&&maxSpeed===0)status='settled';
  function step(dt){
   if(status!=='running')return status;
@@ -88,7 +101,7 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
    if(b.fixed)return;
    const f=forces.get(b.id)??{x:0,y:0};f.x+=x;f.y+=y;forces.set(b.id,f);
   }
-  const mobility=b=>b.fixed?0:preferred.has(b.id)?.15:1;
+  const mobility=b=>b.fixed?0:preferred.has(b.id) ? .15 : 1;
   for(const c of contacts){
    const wa=mobility(c.a),wb=mobility(c.b),total=wa+wb;
    // Small separation cushion lets the damped velocity carry the body
@@ -108,6 +121,9 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
   if(status!=='running')return status;
   stable=!contacts.length&&maxSpeed<=.05?stable+1:0;
   if(stable>=settings.stableSteps){
+   classify(true);
+   if(status!=='running')return status;
+   if(contacts.length){stable=0;return status;}
    for(const b of bodies){b.vx=0;b.vy=0;}
    maxSpeed=0;status='settled';
   }else if(ticks>=settings.maxSteps){
