@@ -62,10 +62,15 @@ test('collapse does not move survivors or reveal removed markers',()=>{
 test('detached pinned bodies remain fixed and are not exempt from their own family',()=>{
  const root=disk('root',null,-400,0),p=disk('p','root',0,0),pin=disk('pin','p',65,0,16,{pinned:true});
  const previous=scene([root,p,pin]),target=scene([root,p,pin,disk('a','p',0,0)]);
- const end=run(createIslandDisclosure(previous,target,{detachedIds:['pin']}));
+ const adapter=createIslandDisclosure(previous,target,{detachedIds:['pin']});
+ const without=scene([root,p,disk('a','p',0,0)]);
+ const baseline=createIslandDisclosure(scene([root,p]),without).snapshot();
+ assert.equal(adapter.snapshot().bodies.find(b=>b.id==='p').radius,baseline.bodies.find(b=>b.id==='p').radius);
+ const end=run(adapter);
+ assert.equal(end.status,'settled');
  assert.deepEqual(xy(end.visible.byId.get('pin')),xy(pin));
- if(end.endpoint)assert.deepEqual(xy(end.endpoint.byId.get('pin')),xy(pin));
- else assert.equal(end.status,'blocked');
+ assert.deepEqual(xy(end.endpoint.byId.get('pin')),xy(pin));
+ assert.ok(end.endpoint.byId.get('p').x<0);
 });
 test('contextual ancestor envelopes never silently authorize a foreign marker in the new territory',()=>{
  const root=disk('root',null,-300,0),p=disk('p','root',0,0),sibling=disk('s','root',45,0);
@@ -85,4 +90,19 @@ test('reparenting and newly introduced visible roots are not disclosure operatio
  const previous=scene([disk('r',null,0,0),disk('a','r',100,0),disk('b','r',200,0)]);
  assert.throws(()=>createIslandDisclosure(previous,scene([disk('r',null,0,0),disk('a','r',100,0),disk('b','a',200,0)])));
  assert.throws(()=>createIslandDisclosure(previous,scene([...previous.nodes,disk('other',null,500,0)])));
+});
+
+test('certified snapshots cannot mutate subsequent endpoint poses',()=>{
+ const f=fixture('free'),a=createIslandDisclosure(sceneFor(f,false),sceneFor(f,true));
+ const first=run(a),x=first.endpoint.byId.get('parent').x;
+ first.endpoint.byId.get('parent').x=999;
+ assert.equal(a.snapshot().endpoint.byId.get('parent').x,x);
+});
+test('existing dense and nested fixtures with unresolved contextual contacts withhold endpoints',()=>{
+ for(const name of ['dense','nested']){
+  const f=fixture(name),end=run(createIslandDisclosure(sceneFor(f,false),sceneFor(f,true)));
+  assert.equal(end.status,'blocked');
+  assert.equal(end.endpoint,null);
+  assert.ok(end.conflicts.length>0);
+ }
 });
