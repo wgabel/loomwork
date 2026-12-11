@@ -91,3 +91,31 @@ test('swept disk gate rejects tunnelling and deepening existing overlaps',()=>{
  assert.equal(sweepClear(p(-8,0),p(-12,0),p(0,0),p(0,0)),true);
  assert.equal(sweepClear(p(-8,0),p(-3,0),p(0,0),p(0,0)),false);
 });
+
+test('unobstructed children unfold from their parent through intermediate positions',()=>{
+ const h=setup('free');h.start(h.open);let intermediate=false;
+ while(h.transition.active){
+  h.advance();const n=h.viewport.scene.byId.get('child-0'),p=h.viewport.scene.byId.get('parent');
+  if(n&&(n.opacity??1)>0&&(n.opacity??1)<1){
+   const d=Math.hypot(n.x-p.x,n.y-p.y);if(d>0&&d<63)intermediate=true;
+  }
+ }
+ assert.ok(intermediate);assert.equal(h.report.relaxation.status,'settled');
+});
+test('reversal during partial reveal does not freeze children at intermediate slots',()=>{
+ const h=setup('free');h.start(h.open);
+ for(let i=0;i<100;i++){h.advance();const n=h.viewport.scene.byId.get('child-0');if(n&&(n.opacity??1)>.05&&(n.opacity??1)<.5)break;}
+ const partial=h.viewport.scene.byId.get('child-0');assert.ok(partial&&(partial.opacity??1)<.5);
+ h.start(h.closed);h.advance(0);h.advance();
+ h.start(h.open);h.advance(0);drain(h);assert.equal(h.report.relaxation.status,'settled');
+ for(const a of h.viewport.scene.nodes)for(const b of h.viewport.scene.nodes)if(a.id!==b.id)
+  assert.ok(Math.hypot(a.x-b.x,a.y-b.y)+1e-6>=a.radius+b.radius+16);
+});
+test('fixed-island conflicts stop without exposing unverified entering markers',()=>{
+ const h=setup('pinned');h.closed.byId.get('parent').pinned=true;h.open.byId.get('parent').pinned=true;
+ h.start(h.open);drain(h);
+ assert.equal(h.report.relaxation.status,'blocked');
+ assert.ok(h.report.relaxation.conflicts.length>0);
+ assert.equal(h.viewport.scene.byId.has('child-0'),false);
+ assert.deepEqual(pose(h.viewport.scene.byId.get('parent')),pose(h.closed.byId.get('parent')));
+});
