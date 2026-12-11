@@ -47,36 +47,39 @@ function compactLeaves(parent,children,gap){
  return result;
 }
 
-/** Rotate the whole radial branch rank between the occupied leaf rays.
- * Rank size/order and reservation clearance are unchanged. Score using
- * the actual anchor-to-branch segment rather than the enclosing center,
- * since a family disk may be off-center. Manual pins are never rotated.
+/** Keep sibling branch connections between their owner's leaf markers.
+ * Start with the shared radial rank, then choose the nearest angular
+ * slot with clearance from both the leaf rays and previously placed
+ * sibling reservations. No manual pin is moved. This runs at cold/reset
+ * placement only; arbitrary manual arrangements can still obscure edges.
  */
 function clearBranchSlots(context,ancestor,children,anchor,leaves,gap,mode){
  const slots=preferredChildSlots({parent:context,ancestor,children,gap,mode});
  if(mode!=='radial'||!leaves.length)return slots;
- let best=slots,bestScore=-Infinity;
- const offsets=ancestor?[0,1,-1,2,-2,3,-3,4,-4].map(i=>i*Math.PI/32)
-  :Array.from({length:32},(_,i)=>i*TAU/32);
- for(const angle of offsets){
-  const cos=Math.cos(angle),sin=Math.sin(angle);
-  const rotated=slots.map(n=>{
-   const dx=n.x-context.x,dy=n.y-context.y;
-   return {...n,x:context.x+dx*cos-dy*sin,y:context.y+dx*sin+dy*cos};
-  });
-  let score=Infinity;
-  for(let i=0;i<rotated.length;i++){
-   if(children[i].fixed)continue;
-   const n=rotated[i],dx=n.x-anchor.x,dy=n.y-anchor.y,l=dx*dx+dy*dy;
+ const placed=children.filter(n=>n.fixed),result=[];
+ const steps=ancestor?8:32;
+ const offsets=[0];
+ for(let i=1;i<=steps;i++)offsets.push(i*TAU/64,-i*TAU/64);
+ for(let i=0;i<slots.length;i++){
+  const slot=slots[i],body=children[i];
+  if(body.fixed){result.push(slot);continue;}
+  let best=slot,bestScore=-Infinity;
+  for(const angle of offsets){
+   const cos=Math.cos(angle),sin=Math.sin(angle),x=slot.x-context.x,y=slot.y-context.y;
+   const candidate={...slot,x:context.x+x*cos-y*sin,y:context.y+x*sin+y*cos,radius:body.radius};
+   if(placed.some(p=>collision(candidate,p,gap)))continue;
+   const dx=candidate.x-anchor.x,dy=candidate.y-anchor.y,l=dx*dx+dy*dy;
+   let score=Infinity;
    for(const leaf of leaves){
     const t=l?Math.max(0,Math.min(1,((leaf.x-anchor.x)*dx+(leaf.y-anchor.y)*dy)/l)):0;
     score=Math.min(score,Math.hypot(anchor.x+t*dx-leaf.x,anchor.y+t*dy-leaf.y)-leaf.radius);
    }
+   if(score>bestScore+1e-6){best=candidate;bestScore=score;}
+   if(score>=gap/2)break;
   }
-  if(score>bestScore+1e-6){bestScore=score;best=rotated;}
-  if(score>=gap/2)break;
+  result.push(best);placed.push({...best,radius:body.radius});
  }
- return best;
+ return result;
 }
 
 /** Cold/reset placement, not a per-frame operation. Pack only true leaves
