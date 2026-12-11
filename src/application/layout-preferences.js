@@ -2,13 +2,15 @@ const LIMIT=1e8;
 const point=value=>value&&Number.isFinite(value.x)&&Number.isFinite(value.y)&&Math.abs(value.x)<=LIMIT&&Math.abs(value.y)<=LIMIT?Object.freeze({x:value.x,y:value.y}):null;
 function normalize(record){
   if(!record||typeof record.id!=='string'||!record.id||!(record.parentId===null||typeof record.parentId==='string'))return null;
-  const anchor=point(record.anchor),self=point(record.self);
-  if(!anchor&&!self)return null;
-  return Object.freeze({id:record.id,parentId:record.parentId,...(anchor?{anchor}:{}),...(self?{self}:{})});
+  const anchor=point(record.anchor),self=point(record.self),world=point(record.world);
+  if(!anchor&&!self&&!world)return null;
+  return Object.freeze({id:record.id,parentId:record.parentId,...(anchor?{anchor}:{}),...(self?{self}:{}),...(world?{world}:{}),...(world&&record.detached===true?{detached:true}:{})});
 }
 /** View-local preferences, deliberately independent of domain commands and revisions.
  * Anchor is relative to the parent's branch anchor, or absolute for an organization root.
  * Self is a node-only offset; it never propagates to descendants.
+ * Island-mode manual pins additionally retain their exact world marker
+ * position and whether a leaf was detached from its home island.
  */
 export class LayoutPreferences {
   #pins=new Map();
