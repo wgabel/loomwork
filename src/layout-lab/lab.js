@@ -4,6 +4,7 @@ import {ProjectionTransition} from '../canvas/morph.js';
 import {ViewportRuntime} from '../canvas/viewport-runtime.js';
 import {bindCanvas} from '../canvas/interaction.js';
 import {incrementalDisclosure} from '../canvas/incremental-disclosure.js';
+import {packIslandScene} from '../canvas/island-placement.js';
 import {displayedBaseline} from '../canvas/live-disclosure-motion.js';
 import {readCanvasTheme} from '../presentation/theme.js';
 import {fixture,sceneFor} from './fixtures.js';
@@ -11,7 +12,7 @@ import {fixture,sceneFor} from './fixtures.js';
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
 const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false;
+let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false;
 const viewport=new ViewportRuntime(camera,{draw:now=>{
  if(document.hidden)return false;
  const active=transition.active?transition.advance(now):(draw(now),false);
@@ -47,7 +48,8 @@ function fit(){
 function localView(){
  const target=new Camera();
  target.scale=Math.min(1.3,viewport.width/430,viewport.height/350);
- target.center(0,0,viewport.width,viewport.height);return target;
+ const parent=scene?.byId.get('parent');
+ target.center(parent?.x??0,parent?.y??0,viewport.width,viewport.height);return target;
 }
 /** The intended endpoint is solver state, never the source of the next morph.
  * ProjectionTransition always starts from the actual displayed viewport scene. */
@@ -86,7 +88,18 @@ function metrics(elapsed=0){
  byId('disclose').setAttribute('aria-expanded',String(expanded));
 }
 function reset(){
- expanded=false;liveBefore=null;islandIntent=false;f=fixture(byId('scenario').value);scene=sceneFor(f,false);
+ expanded=false;liveBefore=null;islandIntent=false;
+ strictFixture=byId('motion-strategy').value==='island-force';
+ f=fixture(byId('scenario').value,{island:strictFixture});
+ const raw=sceneFor(f,false);
+ if(strictFixture){
+  const packed=packIslandScene(raw,{mode:byId('layout-policy').value});
+  if(!packed.scene){
+   byId('solver-state').textContent='blocked';byId('solver-detail').textContent=packed.conflicts.map(c=>c.kind).join(', ');
+   byId('conflicts').textContent=String(packed.conflicts.length);return;
+  }
+  scene=packed.scene;
+ }else scene=raw;
  metrics();present(scene,localView());
 }
 function disclose(){
@@ -111,8 +124,12 @@ function disclose(){
  }
 }
 byId('scenario').addEventListener('change',reset);
-// A strategy selection affects the next disclosure, not the current
-// interaction. Reset explicitly to compare identical initial geometry.
+// Crossing into/out of island mode changes initial ownership and geometry.
+// Rebuild the closed fixture through the existing animated reset path.
+byId('motion-strategy').addEventListener('change',()=>{
+ if((byId('motion-strategy').value==='island-force')!==strictFixture)reset();
+});
+// Other strategy choices apply on the next disclosure.
 byId('layout-policy').addEventListener('change',reset);
 byId('reset').addEventListener('click',reset);
 byId('fit').addEventListener('click',fit);

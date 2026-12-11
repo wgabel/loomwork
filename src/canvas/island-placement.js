@@ -1,0 +1,105 @@
+import {buildIslandRegistry,translateIslandScene} from './island-registry.js';
+import {placeChildren,withGeometry,translate,blocked,firstFree,collision,pointBounds} from './disclosure-geometry.js';
+import {SpatialIndex} from './spatial.js';
+
+const footprint=n=>({...n,radius:n.footprintRadius??n.radius});
+const TAU=2*Math.PI;
+
+/** Independently audit every island pair, including logical ancestors,
+ * and every visible marker pair. An island contains every member's
+ * footprint, so pairwise disjoint reservations also exclude foreign markers.
+ * Return explicit conflicts on budget exhaustion, never a partial certificate.
+ */
+export function auditIslandLayout(scene,bodies,gap=16,maxChecks=2000000){
+ let checks=0;const conflicts=[];
+ for(const [items,kind] of [[bodies,'island-overlap'],[scene.nodes.map(footprint),'marker-overlap']]){
+  const index=new SpatialIndex(items),order=new Map(items.map((n,i)=>[n.id,i]));
+  for(const a of items){
+   for(const b of index.query(pointBounds(a),a.radius+index.maxRadius+gap)){
+    if(order.get(a.id)>=order.get(b.id))continue;
+    if(++checks>maxChecks)return [{ids:[],kind:'endpoint-audit-budget'}];
+    if(collision(a,b,gap))conflicts.push({ids:[a.id,b.id],kind});
+   }
+  }
+ }
+ return conflicts;
+}
+
+/** Compact high-fanout families on a square lattice, rather than a single
+ * enormous ring. Only used for a cold radial layout with no pinned leaves.
+ * The actual family is still one rigid reservation. */
+function compactLeaves(parent,children,gap){
+ const spacing=2*children.reduce((max,n)=>Math.max(max,n.radius),parent.radius)+gap;
+ let i=0;
+ const result=[];
+ for(let ring=1;i<children.length;ring++){
+  for(let y=-ring;y<=ring&&i<children.length;y++){
+   for(let x=-ring;x<=ring&&i<children.length;x++){
+    if(Math.max(Math.abs(x),Math.abs(y))!==ring)continue;
+    const n={...children[i++]};translate(n,parent.x+x*spacing-n.x,parent.y+y*spacing-n.y);
+    if(n.anchorX!==undefined)n.anchorX=n.x;
+    if(n.anchorY!==undefined)n.anchorY=n.y;
+    result.push(n);
+   }
+  }
+ }
+ return result;
+}
+
+/** Cold/reset placement, not a per-frame operation. Pack only true leaves
+ * around their own anchor; measure all bodies before placing separate
+ * branch islands. Keep existing island centers when clear and choose a
+ * deterministic nearest free translation on sampled rays otherwise.
+ * Pins are placed first and cannot be displaced.
+ */
+export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedIds=[],maxChecks=2000000}={}){
+ if(!['radial','horizontal','vertical'].includes(mode)||!Number.isFinite(gap)||gap<0||!Number.isSafeInteger(maxChecks)||maxChecks<1)throw new Error('Invalid island placement options');
+ const initial=buildIslandRegistry(input,{padding,detachedIds}),nodes=new Map(input.nodes.map(n=>[n.id,{...n}]));
+ for(const body of initial.bodies){
+  const parent=footprint(nodes.get(body.id)),children=body.memberIds.slice(1).map(id=>footprint(nodes.get(id)));
+  const ancestor=body.parentBodyId===null?undefined:nodes.get(body.parentBodyId);
+  const local=mode==='radial'&&children.length>32&&!children.some(n=>n.pinned)
+   ?compactLeaves(parent,children,gap)
+   :placeChildren(parent,ancestor,children,parent,[parent],gap,mode).nodes;
+  for(const n of local)nodes.set(n.id,{...n,radius:input.byId.get(n.id).radius});
+ }
+ const packed=withGeometry(input,input.nodes.map(n=>nodes.get(n.id)));
+ const registry=buildIslandRegistry(packed,{padding,detachedIds}),placed=new SpatialIndex([]),settled=new Map(),deltas=new Map(),conflicts=[];
+ let checks=0;
+ const spend=()=>++checks<=maxChecks;
+ const fail=kind=>({status:'blocked',scene:null,conflicts:[...conflicts,{ids:[],kind}],checks});
+ const ordered=[...registry.bodies.filter(b=>b.fixed),...registry.bodies.filter(b=>!b.fixed)];
+ for(const body of ordered){
+  let overlaps=false;
+  for(const other of placed.query(pointBounds(body),body.radius+placed.maxRadius+gap)){
+   if(!spend())return fail('placement-budget');
+   if(collision(body,other,gap)){
+    overlaps=true;
+    if(body.fixed)conflicts.push({ids:[body.id,other.id],kind:'fixed-overlap'});
+   }
+  }
+  if(body.fixed&&overlaps)return {status:'blocked',scene:null,conflicts,checks};
+  let dx=0,dy=0;
+  if(overlaps){
+   const context=settled.get(body.parentBodyId);
+   const angle=context?Math.atan2(body.y-context.y,body.x-context.x):0;
+   let best=Infinity;
+   for(let i=0;i<16;i++){
+    const a=angle+i*TAU/16,u={x:Math.cos(a),y:Math.sin(a)},intervals=[];
+    for(const other of settled.values()){
+     if(!spend())return fail('placement-budget');
+     const interval=blocked(body,u,body.radius,other,gap);
+     if(interval)intervals.push(interval);
+    }
+    const distance=firstFree(intervals,0);
+    if(distance<best-1e-6){best=distance;dx=u.x*distance;dy=u.y*distance;}
+   }
+   if(!Number.isFinite(best))return fail('placement-blocked');
+  }
+  const pose={...body,x:body.x+dx,y:body.y+dy};
+  placed.add(pose);settled.set(body.id,pose);deltas.set(body.id,{x:dx,y:dy});
+ }
+ const scene=translateIslandScene(packed,registry,deltas);
+ const violations=auditIslandLayout(scene,[...settled.values()],gap,maxChecks);
+ return {status:violations.length?'blocked':'settled',scene:violations.length?null:scene,conflicts:violations,checks};
+}

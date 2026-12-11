@@ -2,30 +2,31 @@ import {enclosingDisk} from './island-reservation.js';
 import {translate,withGeometry} from './disclosure-geometry.js';
 
 /** Exclusive translation ownership for a parent-before-child visible scene.
- * Expanded markers own their local family; collapsed/leaf markers join
- * their parent's family unless explicitly detached. A nested family's
- * anchor is a reference to the parent body, not a second movable member.
+ * A known branch (including a collapsed one) always owns a body.
+ * True leaves join their parent's body unless explicitly detached.
+ * A nested family's anchor is a logical reference, never a second
+ * movable member or permission for physical overlap.
  * Detached classification is an input from the spatial placement policy,
  * never a mutation of the model's containment edges.
  */
-export function buildIslandRegistry(scene,{padding=0,detachedIds=[],contextualIds=[]}={}){
+export function buildIslandRegistry(scene,{padding=0,detachedIds=[]}={}){
  if(!Number.isFinite(padding)||padding<0)throw new Error('Invalid island padding');
  const byId=new Map(),order=new Map(),parents=new Map(),hasChildren=new Set();
  for(const n of scene.nodes){
   if(typeof n.id!=='string'||!n.id||byId.has(n.id))throw new Error('Invalid island node identity');
   order.set(n.id,order.size);byId.set(n.id,n);
+  if(n.childCount>0)hasChildren.add(n.id);
  }
  for(const {from,to} of scene.edges){
   if(!byId.has(from.id)||!byId.has(to.id)||parents.has(to.id)||order.get(from.id)>=order.get(to.id))throw new Error('Expected single parent-before-child island hierarchy');
   parents.set(to.id,from.id);hasChildren.add(from.id);
  }
- const detached=new Set(detachedIds),contextual=new Set(contextualIds);
- for(const id of contextual)if(!byId.has(id))throw new Error('Unknown contextual island: '+id);
+ const detached=new Set(detachedIds);
  for(const id of detached)if(!parents.has(id)||!byId.get(id)?.pinned)throw new Error('Detached island must be a visible pinned child');
  const ownerByNode=new Map(),families=new Map();
  for(const n of scene.nodes){
   const parent=parents.get(n.id);
-  const own=parent===undefined||hasChildren.has(n.id)||detached.has(n.id)||contextual.has(n.id);
+  const own=parent===undefined||hasChildren.has(n.id)||detached.has(n.id);
   const id=own?n.id:ownerByNode.get(parent);
   ownerByNode.set(n.id,id);
   if(!families.has(id))families.set(id,[]);

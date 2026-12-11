@@ -2,13 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {ProjectionTransition} from '../src/canvas/morph.js';
 import {sweepClear} from '../src/canvas/island-motion.js';
+import {packIslandScene,auditIslandLayout} from '../src/canvas/island-placement.js';
+import {buildIslandRegistry} from '../src/canvas/island-registry.js';
 import {fixture,sceneFor} from '../src/layout-lab/fixtures.js';
 
 const pose=n=>[n.x,n.y,n.radius,n.opacity??1];
 const capture=s=>new Map(s.nodes.map(n=>[n.id,pose(n)]));
 const visible=s=>s.nodes.filter(n=>(n.opacity??1)>0);
 function setup(name='collision',mode='radial',scale=1){
- const f=fixture(name),closed=sceneFor(f,false),open=sceneFor(f,true);
+ const f=fixture(name,{island:true}),closed=packIslandScene(sceneFor(f,false),{mode}).scene,open=sceneFor(f,true);
  let now=0,report,paints=0;
  const viewport={camera:{x:0,y:0,scale},scene:closed,setScene(scene){this.scene=scene;}};
  const transition=new ProjectionTransition(viewport,{now:()=>now,draw(){paints++;},onComplete:r=>report=r});
@@ -29,7 +31,8 @@ test('neighbor island moves rigidly before first visible child and painted motio
    const prev=old.get(node.id);
    if(prev&&(prev[3]>0||(node.opacity??1)>0))assert.ok(Math.hypot(node.x-prev[0],node.y-prev[1])*6<=12.25001,node.id+' jumped');
   }
-  assert.ok(Math.abs(s.byId.get('neighbor-child').x-n.x-46)<1e-6);
+  const offset=h.closed.byId.get('neighbor-child').x-h.closed.byId.get('neighbor').x;
+  assert.ok(Math.abs(s.byId.get('neighbor-child').x-n.x-offset)<1e-6);
   assert.deepEqual(pose(s.byId.get('distant')),pose(h.closed.byId.get('distant')));
   if(!kids.length&&n.x>64)movedBeforeReveal=true;
   if(kids.length&&!firstReveal){assert.ok(movedBeforeReveal);assert.equal(s.relaxation.phase,'reveal');firstReveal=true;}
@@ -46,7 +49,12 @@ test('all existing fixture expansions settle through the shared transition',()=>
   assert.equal(h.report.relaxation.status,'settled',name);
   assert.equal(h.report.relaxation.conflicts.length,0);
   assert.deepEqual(h.viewport.scene.nodes.map(n=>n.id),h.open.nodes.map(n=>n.id));
-  assert.deepEqual(pose(h.viewport.scene.byId.get('root')),pose(h.closed.byId.get('root')));
+  const s=h.viewport.scene,root=s.byId.get('root'),oldRoot=h.closed.byId.get('root');
+  assert.deepEqual(auditIslandLayout(s,buildIslandRegistry(s).bodies),[]);
+  for(const n of h.closed.nodes.filter(n=>n.parentId==='root'&&n.childCount===0)){
+   const moved=s.byId.get(n.id);
+   assert.ok(Math.hypot((moved.x-root.x)-(n.x-oldRoot.x),(moved.y-root.y)-(n.y-oldRoot.y))<1e-6);
+  }
   assert.deepEqual(pose(h.viewport.scene.byId.get('distant')),pose(h.closed.byId.get('distant')));
  }
 });
@@ -118,4 +126,26 @@ test('fixed-island conflicts stop without exposing unverified entering markers',
  assert.ok(h.report.relaxation.conflicts.length>0);
  assert.equal(h.viewport.scene.byId.has('child-0'),false);
  assert.deepEqual(pose(h.viewport.scene.byId.get('parent')),pose(h.closed.byId.get('parent')));
+});
+
+test('dense root leaf island never splits while the project island expands',()=>{
+ const h=setup('dense'),initial=buildIslandRegistry(h.closed),root=initial.bodies.find(b=>b.id==='root');
+ assert.equal(root.memberIds.length,7);
+ assert.deepEqual(initial.bodies.find(b=>b.id==='parent').memberIds,['parent']);
+ h.start(h.open);
+ let moved=false;
+ while(h.transition.active){
+  h.advance();const s=h.viewport.scene,r=s.byId.get('root'),before=h.closed.byId.get('root');
+  for(const id of root.memberIds){
+   const a=h.closed.byId.get(id),b=s.byId.get(id);
+   assert.ok(Math.hypot((b.x-r.x)-(a.x-before.x),(b.y-r.y)-(a.y-before.y))<1e-6);
+  }
+  if(Math.hypot(r.x-before.x,r.y-before.y)>1)moved=true;
+  const painted=visible(s),ids=new Set(painted.map(n=>n.id));
+  const bodyScene={...s,nodes:painted,edges:s.edges.filter(e=>ids.has(e.from.id)&&ids.has(e.to.id))};
+  const disks=buildIslandRegistry(bodyScene).bodies;
+  for(let i=0;i<disks.length;i++)for(let j=i+1;j<disks.length;j++)
+   assert.ok(Math.hypot(disks[i].x-disks[j].x,disks[i].y-disks[j].y)+1e-5>=disks[i].radius+disks[j].radius);
+ }
+ assert.equal(h.report.relaxation.status,'settled');assert.ok(moved);
 });
