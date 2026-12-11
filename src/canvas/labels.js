@@ -40,7 +40,7 @@ export function structureDisclosure(scene,selectedId,active,hoveredId=null){
     hoveredId,
     threshold:n=>n.root||path.has(n.id)?0:n.depth===1?8:local(n)?(n.childCount?9:12):anchor?Infinity:n.childCount?20:18,
     emphasis:n=>!anchor||landmark(n)||local(n)||n.id===selectedId||n.id===hoveredId?1:.58,
-    pin:n=>n.id===selectedId||n.id===hoveredId,
+    pin:n=>n.pinned||n.id===selectedId||n.id===hoveredId,
     priority:n=>local(n)?2:landmark(n)?1:3
   };
 }

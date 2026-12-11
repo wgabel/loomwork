@@ -121,8 +121,8 @@ function placeRoots(roots,conflicts){
 /** Iterative direction, territory measurement and placement passes.
  * Geometry is settled once per projection change; no physics or frame loop.
  * Manual positions are applied here because their territories affect packing. */
-export function buildClusterScene(workspace){
-  const org=workspace.organization,prefs=workspace.layoutFor('cluster'),colors=organizationColors(org),entries=[],roots=[],layoutConflicts=[];
+export function buildClusterScene(workspace,{manualLayout=true}={}){
+  const org=workspace.organization,prefs=manualLayout?workspace.layoutFor('cluster'):{get:()=>undefined},colors=organizationColors(org),entries=[],roots=[],layoutConflicts=[];
   const stack=workspace.visibleRoots.map(id=>({id,parent:null,angle:0})).reverse();
   while(stack.length){
     const {id,parent,angle}=stack.pop(),node=org.get(id),pin=prefs.get(id,node.parentId),radius=radiusOf(org,node);

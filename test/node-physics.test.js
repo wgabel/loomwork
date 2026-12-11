@@ -87,3 +87,21 @@ test("unpin restores ancestor propagation and descendants can be dragged indepen
  assert.deepEqual(e.position("x"),{x:160,y:20});
  assert.deepEqual(e.position("g"),{x:362,y:40});
 });
+
+test('persisted world pins survive hidden membership and restore exact coordinates',()=>{
+ const e=new NodePhysics(),root={id:'root',x:0,y:0,radius:32,depth:0},child={id:'child',parentId:'root',x:150,y:0,radius:26,depth:1};
+ e.setPins([{id:'child',world:{x:80,y:91}}]);
+ e.replace([root]);e.step();e.replace([root,child]);
+ assert.deepEqual(e.position('child'),{x:80,y:91});e.step();
+ assert.deepEqual(e.position('child'),{x:80,y:91});
+ e.setPins([]);assert.equal(e.isPinned('child'),false);
+});
+test('large scene spatial broad phase retains pin and contact behavior',()=>{
+ const e=new NodePhysics(),nodes=Array.from({length:300},(_,i)=>({id:String(i),x:(i%20)*120,y:Math.floor(i/20)*120,radius:19,depth:0}));
+ e.replace(nodes);e.pin('1');const fixed=e.position('1');
+ e.beginDrag('0');e.dragBy(120,0);e.step();
+ assert.deepEqual(e.position('1'),fixed);e.endDrag();e.step();
+ assert.deepEqual(e.position('1'),fixed);
+ assert.ok(Math.hypot(e.position('0').x-fixed.x,e.position('0').y-fixed.y)>0);
+ assert.ok(e.snapshot().every(n=>Number.isFinite(n.x)&&Number.isFinite(n.y)));
+});

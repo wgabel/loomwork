@@ -21,6 +21,27 @@ import {project} from '../src/canvas/projections.js';
 import {LayoutPreferences} from '../src/application/layout-preferences.js';
 import {layoutStorageKey} from '../src/infrastructure/layout-storage.js';
 
+async function installStructureProbe(page){
+ await page.evaluate(async()=>{
+  if(window.forceProbeInstalled)return;
+  const {CanvasRenderer}=await import('/src/canvas/renderer.js'),draw=CanvasRenderer.prototype.draw;
+  CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
+   window.forceFrame={nodes:scene.nodes.map(n=>({id:n.id,x:n.x,y:n.y,pinned:Boolean(n.pinned),opacity:n.opacity??1})),camera:{x:camera.x,y:camera.y,scale:camera.scale}};
+   return draw.call(this,scene,index,camera,...args);
+  };
+  window.forceProbeInstalled=true;
+ });
+}
+async function structureFrame(page){
+ await page.waitForFunction(()=>window.forceFrame?.nodes.length>0);
+ return page.evaluate(()=>window.forceFrame);
+}
+async function structurePoint(page,id){
+ const frame=await structureFrame(page),node=frame.nodes.find(n=>n.id===id);
+ assert.ok(node,'Missing rendered Structure node '+id);
+ const rect=await page.locator('#canvas').boundingBox();
+ return {x:rect.x+node.x*frame.camera.scale+frame.camera.x,y:rect.y+node.y*frame.camera.scale+frame.camera.y,node};
+}
 const dir=await mkdtemp(join(tmpdir(),'loomwork-browser-'));
 const server=spawn(process.execPath,['scripts/serve.mjs'],{env:{...process.env,PORT:'0',LOOMWORK_DATA:join(dir,'workspace.sqlite')},stdio:['ignore','pipe','inherit']});
 let browser;
@@ -610,14 +631,13 @@ try{
     await focusPage.evaluate(()=>{const select=document.querySelector('#view');select.value='cluster';select.dispatchEvent(new Event('change'));});
     await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#atlas-stage').dataset.organizationView==='cluster');
    }
+   await installStructureProbe(focusPage);
    await focusPage.click('#fit');await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle');
-   const fixture=new Workspace(createDemo(2,2,3)),before=project(fixture,projection),rect=await focusPage.locator('#canvas').boundingBox();
-   const fitted=new Camera();fitted.fit(before.bounds,rect.width,rect.height);
-   const node=before.byId.get('d-0-t-0'),point=fitted.worldToScreen(node.x,node.y);
+   const point=await structurePoint(focusPage,'d-0-t-0');
    await focusPage.evaluate(()=>{
     document.querySelector('#canvas').addEventListener('loomwork:transition',e=>{window.focusTransition=e.detail;},{once:true});
    });
-   await focusPage.mouse.dblclick(rect.x+point.x,rect.y+point.y);
+   await focusPage.mouse.dblclick(point.x,point.y);
    await focusPage.waitForFunction(()=>window.focusTransition?.reason==='focus'&&document.querySelector('#canvas').dataset.transition==='idle');
    const result=await focusPage.evaluate(()=>window.focusTransition);
    assert.equal(result.nodes,10);
@@ -677,12 +697,9 @@ try{
     assert.ok(sample.report.discardedMs>400,'production branch must discard stalled time');
     assert.ok(sample.report.maxSteps<=2);
     const frames=sample.frames;
-    for(const frame of frames){
-     for(const id of ['company','d-0','d-0-t-0']){
-      if(!frame.points[id])continue;
-      const marker=before.byId.get(id);assert.ok(Math.hypot(frame.points[id][0]-marker.x,frame.points[id][1]-marker.y)<1e-6,id+' moved');
-     }
-    }
+    // Free nodes may move during disclosure; retain finite, continuous rendered geometry.
+    for(const frame of frames)for(const values of Object.values(frame.points))
+     assert.ok(values.every(Number.isFinite),'non-finite marker during force disclosure');
     let compared=0;
     for(let i=1;i<frames.length;i++)for(const id of ['p-0','p-1','p-2']){
      const a=frames[i-1].points[id],b=frames[i].points[id];if(!a||!b)continue;
@@ -712,7 +729,7 @@ try{
     await openSecondary(focusPage,'placement','.layout-settings');
     await focusPage.getByRole('button',{name:'Pin position',exact:true}).click();
     assert.equal(await focusPage.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
-    const stored=await focusPage.evaluate(()=>JSON.parse(localStorage.getItem('loomwork:layout:cluster:v1:shared')??'[]'));
+    const stored=await focusPage.evaluate(()=>JSON.parse(localStorage.getItem('loomwork:layout:cluster:v2:shared')??'[]'));
     assert.ok(stored.some(p=>p.id==='d-0-t-0'));
    }
   }finally{await focusPage.close();}
@@ -736,27 +753,33 @@ try{
  };
  const layer=name=>page.locator('[data-layer-target="'+name+'"]');
  const settle=async name=>{await page.waitForFunction(name=>document.querySelector('#atlas-stage').dataset.layer===name,name);await page.locator('[data-surface="'+name+'"]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});};
- // Drag a real department, verify persistent layout and unchanged organization data.
+ // Production drag uses free bodies; only explicit pinning persists.
  await verifyIdleCanvases('Structure');
  const layoutKey=layoutStorageKey('shared'),beforeLayout=await (await page.request.get(url+'/api/organization')).json();
+ await installStructureProbe(page);
  await page.click('#fit');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
- const dragRect=await page.locator('#canvas').boundingBox();
- const dragScene=project(new Workspace(createDemo(2,2,3)),'radial'),dragCamera=new Camera();
- dragCamera.fit(dragScene.bounds,dragRect.width,dragRect.height);
- const startNode=dragScene.byId.get('d-0'),startPoint=dragCamera.worldToScreen(startNode.x,startNode.y);
- await page.mouse.move(dragRect.x+startPoint.x,dragRect.y+startPoint.y);
- await page.mouse.down();await page.mouse.move(dragRect.x+startPoint.x-80,dragRect.y+startPoint.y+25,{steps:10});await page.mouse.up();
- await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').some(p=>p.id==='d-0'),layoutKey);
+ const startPoint=await structurePoint(page,'d-0'),startNode=startPoint.node;
+ await page.mouse.move(startPoint.x,startPoint.y);
+ await page.mouse.down();await page.mouse.move(startPoint.x-80,startPoint.y+25,{steps:10});
+ await page.waitForFunction(p=>window.forceFrame?.nodes.some(n=>n.id==='d-0'&&Math.hypot(n.x-p.x,n.y-p.y)>10),startNode);
+ await page.mouse.up();
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
+ const afterDragPins=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)??'[]'),layoutKey);
+ assert.ok(!afterDragPins.some(p=>p.id==='d-0'),'ordinary drag must not create a pin');
+ const pinPoint=await structurePoint(page,'d-0');
+ await page.mouse.click(pinPoint.x,pinPoint.y,{button:'right'});
+ await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').some(p=>p.id==='d-0'&&p.world),layoutKey);
  const storedPins=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),layoutKey);
  const pin=storedPins.find(p=>p.id==='d-0');
- assert.equal(pin.parentId,'company');assert.ok(Math.abs(pin.anchor.x-startNode.x)>10);
+ assert.equal(pin.parentId,'company');assert.deepEqual(pin.world,{x:pinPoint.node.x,y:pinPoint.node.y});
  assert.deepEqual(await (await page.request.get(url+'/api/organization')).json(),beforeLayout);
  await page.reload();await page.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
- const restoredScene=project(new Workspace(createDemo(2,2,3),new LayoutPreferences(storedPins)),'radial');
- const restoredRect=await page.locator('#canvas').boundingBox(),restoredCamera=new Camera();
- restoredCamera.fit(restoredScene.bounds,restoredRect.width,restoredRect.height);
- const restoredNode=restoredScene.byId.get('d-0'),restoredPoint=restoredCamera.worldToScreen(restoredNode.x,restoredNode.y);
- await page.mouse.click(restoredRect.x+restoredPoint.x,restoredRect.y+restoredPoint.y);
+ await installStructureProbe(page);
+ await page.click('#fit');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle');
+ const restoredPoint=await structurePoint(page,'d-0');
+ assert.equal(restoredPoint.node.pinned,true);
+ assert.deepEqual({x:restoredPoint.node.x,y:restoredPoint.node.y},pin.world);
+ await page.mouse.click(restoredPoint.x,restoredPoint.y);
  await page.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  const layoutToolbar=page.locator('#context-toolbar');
@@ -778,21 +801,20 @@ try{
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  // A real organization node click uses the same camera tween as a project click.
  await page.click('#fit');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
- const orgRect=await page.locator('#canvas').boundingBox();
- const organizationScene=project(new Workspace(createDemo(2,2,3)),'radial');
- const orgCamera=new Camera();orgCamera.fit(organizationScene.bounds,orgRect.width,orgRect.height);
- for(let i=0;i<3;i++){await page.click('#zoom-out');orgCamera.zoomAt(orgRect.width/2,orgRect.height/2,1/1.3);}
- await page.waitForFunction(expected=>Math.abs(parseFloat(document.querySelector('#zoom').textContent)-expected)<.11,orgCamera.scale*100);
- const dept=organizationScene.byId.get('d-0'),deptPoint=orgCamera.worldToScreen(dept.x,dept.y);
+ const beforeZoomFrame=await structureFrame(page);
+ const expectedZoom=beforeZoomFrame.camera.scale*100/Math.pow(1.3,3);
+ for(let i=0;i<3;i++)await page.click('#zoom-out');
+ await page.waitForFunction(expected=>Math.abs(parseFloat(document.querySelector('#zoom').textContent)-expected)<.11,expectedZoom);
+ const deptPoint=await structurePoint(page,'d-0');
  const beforeCompanyZoom=parseFloat(await page.locator('#zoom').textContent());
- await page.mouse.click(orgRect.x+deptPoint.x,orgRect.y+deptPoint.y);
+ await page.mouse.click(deptPoint.x,deptPoint.y);
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='running');
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#details h2')?.textContent==='Engineering');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  assert.ok(parseFloat(await page.locator('#zoom').textContent())>=120);
  assert.ok(parseFloat(await page.locator('#zoom').textContent())>beforeCompanyZoom);
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering');
- assert.equal(await page.locator('#counts').textContent(),organizationScene.nodes.length+' visible / 19 total nodes');
+ assert.equal(await page.locator('#counts').textContent(),'7 visible / 19 total nodes');
  // Capture real Canvas2D text calls for one on-demand frame, outside timed benchmarks.
  const renderedLabels=()=>page.evaluate(async()=>{
   const ctx=document.querySelector('#canvas').getContext('2d'),original=ctx.fillText,rows=[];
@@ -1220,6 +1242,10 @@ try{
  await toolbar.locator('[name=external-name]').fill('External browser vendor');
  await toolbar.getByRole('button',{name:'Add root node',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='External browser vendor'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ // A new root may be placed at the edge of the force layout. Verify that
+ // the real menu button remains actionable without forcing the click.
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
+ await toolbar.getByRole('button',{name:'More selected entity actions'}).click({trial:true});
  await openSecondary(page,'relationships','[name=collaboration-target]');
  await toolbar.getByLabel('Find link target',{exact:true}).fill('');
  await toolbar.locator('[name=collaboration-target]').selectOption('d-0-t-0');
