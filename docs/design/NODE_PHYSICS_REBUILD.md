@@ -32,3 +32,9 @@ For >256 visible nodes, the same spring/contact algorithm uses grid-local repuls
 ## Verification
 
 The previous pin-boundary PR reproduced three regressions and passed all eight engine cases in a JS isolate. This integration adds tests for explicit world-pin persistence, projection scope, drag propagation and the large-scene path. Full repository CI and Chromium verification remain required; do not treat code inspection as a passing browser test. The old laboratory and its historical tests have not been removed in this cutover.
+
+## Legacy experiment retirement (2026-12-11)
+
+PR #96 merged at `f528e5114947c674b704c7fd3cf0b9e5d3c3f267`. PR CI 48819903799, main CI 48825762470 and Pages deployment 48825762436 succeeded. The architecture graph still showed island and relaxation modules reachable via the unused transition strategy dispatch. This follow-up removes those strategy branches and the retired island, rigid disclosure and relaxation implementations, their obsolete fixtures and tests. The old laboratory URL redirects to the approved physics laboratory. Keep the shared projection morph, endpoint timing, static cold projection layouts, renderer and application interfaces; they are not competing physics solvers.
+
+Replace the old solver comparison benchmark with production ForceStructure preparation, single-tick and scene timings at small, 1k and 10k scale. Replace the old experiment browser suite with desktop and touch checks of the public lab's explicit pin boundary, free descendant movement, hide/reopen pin retention and unpin. All other production browser regressions remain. The lab tests isolate inherited pointer translation under reduced motion; the existing physics tests cover live collision response. No tuning to accepted force coefficients. Verify new CI before claiming the cleanup is complete.

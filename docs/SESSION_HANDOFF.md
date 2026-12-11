@@ -355,3 +355,7 @@ User approved island-level physics: calculate full local child footprint before 
 ## Production force physics cutover (2026-12-11)
 
 User approved the pinned-ancestor drag boundary in PR #95 and asked for production integration. See [Node physics rebuild](design/NODE_PHYSICS_REBUILD.md). New branch `engine/production-node-physics` replaces the production movement path for both spatial views with the same force engine used in the approved lab; v2 preferences hold explicit world pins only. Existing projection morph explains discrete actions. Full CI and rendered playtesting pending. Do not revive the abandoned island/rigid branch behavior or automatically pin a dragged node. Old experiment modules are retained until their test consumers can be removed safely.
+
+## Retire superseded movement experiments (2026-12-11)
+
+PR #96 merged and main CI/Pages passed at f528e5114947c674b704c7fd3cf0b9e5d3c3f267. Follow-up `engine/retire-legacy-node-motion` removes island/live-disclosure solvers and their test-only UI, redirects the legacy lab link, and benchmarks/tests the approved force engine instead. Preserve production morph, cold seeding, and all unrelated integration tests. See [Node physics rebuild](design/NODE_PHYSICS_REBUILD.md). New CI pending.

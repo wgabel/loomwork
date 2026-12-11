@@ -1,6 +1,6 @@
 import {NodePhysics} from './node-physics.js';
 import {project} from './projections.js';
-import {withGeometry} from './disclosure-geometry.js';
+import {withGeometry} from './scene-geometry.js';
 
 /** Shared production/lab adapter. Workspace owns membership and explicit
  * world pins; physics owns coordinates. Cold projections seed new bodies,
