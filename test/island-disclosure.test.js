@@ -1,9 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createIslandDisclosure} from '../src/canvas/island-disclosure.js';
+import {packIslandScene,auditIslandLayout} from '../src/canvas/island-placement.js';
+import {buildIslandRegistry} from '../src/canvas/island-registry.js';
 import {fixture,sceneFor} from '../src/layout-lab/fixtures.js';
 
 const xy=n=>[n.x,n.y];
+const initial=f=>packIslandScene(sceneFor(f,false)).scene;
+function strictClear(s){assert.deepEqual(auditIslandLayout(s,buildIslandRegistry(s).bodies),[]);}
 const disk=(id,parentId,x,y,radius=10,extra={})=>({id,parentId,x,y,radius,...extra});
 function scene(nodes){
  const byId=new Map(nodes.map(n=>[n.id,n]));
@@ -15,7 +19,7 @@ function run(adapter){
  return adapter.snapshot();
 }
 test('reserves complete local slots but exposes only survivors during contact motion',()=>{
- const f=fixture('islands'),previous=sceneFor(f,false),target=sceneFor(f,true);
+ const f=fixture('islands',{island:true}),previous=initial(f),target=sceneFor(f,true);
  const adapter=createIslandDisclosure(previous,target);
  const first=adapter.snapshot();
  assert.equal(first.status,'running');
@@ -52,7 +56,7 @@ test('unobstructed radial, horizontal and vertical disclosure reserves measured 
  }
 });
 test('collapse does not move survivors or reveal removed markers',()=>{
- const f=fixture('free'),a=sceneFor(f,false),b=run(createIslandDisclosure(a,sceneFor(f,true))).endpoint;
+ const f=fixture('free',{island:true}),a=initial(f),b=run(createIslandDisclosure(a,sceneFor(f,true))).endpoint;
  assert.ok(b);
  const end=run(createIslandDisclosure(b,a));
  assert.equal(end.status,'settled');
@@ -72,13 +76,15 @@ test('detached pinned bodies remain fixed and are not exempt from their own fami
  assert.deepEqual(xy(end.endpoint.byId.get('pin')),xy(pin));
  assert.ok(end.endpoint.byId.get('p').x<0);
 });
-test('contextual sibling makes room without moving the remote root',()=>{
+test('root and its leaf move together to make room for a separate branch island',()=>{
  const root=disk('root',null,-300,0),p=disk('p','root',0,0),sibling=disk('s','root',45,0);
  const previous=scene([root,p,sibling]),target=scene([root,p,sibling,disk('a','p',0,0),disk('b','p',0,0)]);
  const end=run(createIslandDisclosure(previous,target));
  assert.equal(end.status,'settled');assert.ok(end.endpoint);
- assert.deepEqual(xy(end.endpoint.byId.get('root')),xy(root));
- assert.ok(Math.hypot(end.endpoint.byId.get('s').x-sibling.x,end.endpoint.byId.get('s').y-sibling.y)>0);
+ const r=end.endpoint.byId.get('root'),s=end.endpoint.byId.get('s');
+ assert.ok(Math.abs((s.x-r.x)-(sibling.x-root.x))<1e-6);
+ assert.ok(Math.abs((s.y-r.y)-(sibling.y-root.y))<1e-6);
+ strictClear(end.endpoint);
  assert.equal(end.conflicts.length,0);
 });
 test('fixed reservation conflicts preserve survivor geometry and withhold endpoint',()=>{
@@ -95,27 +101,58 @@ test('reparenting and newly introduced visible roots are not disclosure operatio
 });
 
 test('certified snapshots cannot mutate subsequent endpoint poses',()=>{
- const f=fixture('free'),a=createIslandDisclosure(sceneFor(f,false),sceneFor(f,true));
+ const f=fixture('free',{island:true}),a=createIslandDisclosure(initial(f),sceneFor(f,true));
  const first=run(a),x=first.endpoint.byId.get('parent').x;
  first.endpoint.byId.get('parent').x=999;
  assert.equal(a.snapshot().endpoint.byId.get('parent').x,x);
 });
-test('dense and nested disclosure resolve contacts while distant landmarks stay stationary',()=>{
+test('dense and nested disclosure separate all territories while unrelated islands stay stationary',()=>{
  for(const name of ['dense','nested']){
-  const f=fixture(name),before=sceneFor(f,false),end=run(createIslandDisclosure(before,sceneFor(f,true)));
+  const f=fixture(name,{island:true}),before=initial(f),end=run(createIslandDisclosure(before,sceneFor(f,true)));
   assert.equal(end.status,'settled',name);
   assert.ok(end.endpoint);assert.equal(end.conflicts.length,0);
   assert.deepEqual(xy(end.endpoint.byId.get('distant')),xy(before.byId.get('distant')));
-  assert.deepEqual(xy(end.endpoint.byId.get('root')),xy(before.byId.get('root')));
+  strictClear(before);strictClear(end.endpoint);
+  const root=before.byId.get('root'),next=end.endpoint.byId.get('root');
+  for(const n of before.nodes.filter(n=>n.parentId==='root'&&n.childCount===0)){
+   const m=end.endpoint.byId.get(n.id);
+   assert.ok(Math.abs((m.x-next.x)-(n.x-root.x))<1e-6);
+   assert.ok(Math.abs((m.y-next.y)-(n.y-root.y))<1e-6);
+  }
   for(const a of end.endpoint.nodes)for(const b of end.endpoint.nodes)if(a.id!==b.id)
    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)+1e-6>=a.radius+b.radius+16,a.id+' overlaps '+b.id);
  }
 });
 
-test('sparse 10k disclosure does not relocate contextual sibling branches',()=>{
- const f=fixture('10000'),before=sceneFor(f,false),end=run(createIslandDisclosure(before,sceneFor(f,true)));
+test('sparse 10k disclosure does not relocate a remote leaf island',()=>{
+ const f=fixture('10000',{island:true}),before=initial(f),end=run(createIslandDisclosure(before,sceneFor(f,true)));
  assert.equal(end.status,'settled');
  assert.equal(end.ticks,0);
  assert.ok(end.contactChecks<200000);
  for(const n of before.nodes)assert.deepEqual(xy(end.endpoint.byId.get(n.id)),xy(n));
+});
+
+test('collapsed project stays outside root leaf island before, during and after disclosure',()=>{
+ const r=disk('root',null,0,0,18,{childCount:4});
+ const p=disk('project','root',10,0,16,{childCount:3,collapsed:true});
+ const children=[disk('a','root',70,0),disk('b','root',0,70),disk('c','root',-70,0)];
+ const raw=scene([r,...children,p]),packed=packIslandScene(raw).scene;
+ assert.ok(packed);strictClear(packed);
+ const reg=buildIslandRegistry(packed);
+ assert.deepEqual(reg.bodies.map(b=>b.memberIds),[['root','a','b','c'],['project']]);
+ const target=scene([...raw.nodes.map(n=>n.id==='project'?{...n,collapsed:false}:n),
+  disk('x','project',0,0),disk('y','project',0,0),disk('z','project',0,0)]);
+ const adapter=createIslandDisclosure(packed,target);
+ const first=adapter.snapshot();
+ assert.deepEqual(first.bodies.map(b=>b.memberIds),[['root','a','b','c'],['project','x','y','z']]);
+ const result=run(adapter);
+ assert.equal(result.status,'settled');strictClear(result.endpoint);
+ const before=packed.byId.get('root'),after=result.endpoint.byId.get('root');
+ for(const n of children){
+  const a=packed.byId.get(n.id),b=result.endpoint.byId.get(n.id);
+  assert.ok(Math.hypot((b.x-after.x)-(a.x-before.x),(b.y-after.y)-(a.y-before.y))<1e-6);
+ }
+ const collapsed=run(createIslandDisclosure(result.endpoint,raw));
+ assert.equal(collapsed.status,'settled');strictClear(collapsed.endpoint);
+ assert.deepEqual(buildIslandRegistry(collapsed.endpoint).bodies.map(b=>b.memberIds),[['root','a','b','c'],['project']]);
 });
