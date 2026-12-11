@@ -103,7 +103,7 @@ export function createIslandDisclosure(previous,target,{mode='radial',gap=16,pad
  if(!['radial','horizontal','vertical'].includes(mode))throw new Error('Unknown island disclosure mode');
  if(!Number.isFinite(gap)||gap<0)throw new Error('Invalid island disclosure gap');
  if(target.structuralPlan)return reservedDisclosure(previous,target);
- const detached=new Set(detachedIds);
+ const detached=new Set([...detachedIds,...target.nodes.filter(n=>n.pinned&&n.detached).map(n=>n.id)]);
  const planned=prepare(previous,target,mode,gap,detached);
  const registry=buildIslandRegistry(planned.scene,{padding,detachedIds:detached});
  const bodies=new Map(registry.bodies.map(b=>[b.id,b])),seeds=new Set(),preferred=new Set();

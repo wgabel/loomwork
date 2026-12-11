@@ -47,6 +47,41 @@ function compactLeaves(parent,children,gap){
  return result;
 }
 
+/** Keep sibling branch connections between their owner's leaf markers.
+ * Start with the shared radial rank, then choose the nearest angular
+ * slot with clearance from both the leaf rays and previously placed
+ * sibling reservations. No manual pin is moved. This runs at cold/reset
+ * placement only; arbitrary manual arrangements can still obscure edges.
+ */
+function clearBranchSlots(context,ancestor,children,anchor,leaves,gap,mode){
+ const slots=preferredChildSlots({parent:context,ancestor,children,gap,mode});
+ if(mode!=='radial'||!leaves.length)return slots;
+ const placed=children.filter(n=>n.fixed),result=[];
+ const steps=ancestor?8:32;
+ const offsets=[0];
+ for(let i=1;i<=steps;i++)offsets.push(i*TAU/64,-i*TAU/64);
+ for(let i=0;i<slots.length;i++){
+  const slot=slots[i],body=children[i];
+  if(body.fixed){result.push(slot);continue;}
+  let best=slot,bestScore=-Infinity;
+  for(const angle of offsets){
+   const cos=Math.cos(angle),sin=Math.sin(angle),x=slot.x-context.x,y=slot.y-context.y;
+   const candidate={...slot,x:context.x+x*cos-y*sin,y:context.y+x*sin+y*cos,radius:body.radius};
+   if(placed.some(p=>collision(candidate,p,gap)))continue;
+   const dx=candidate.x-anchor.x,dy=candidate.y-anchor.y,l=dx*dx+dy*dy;
+   let score=Infinity;
+   for(const leaf of leaves){
+    const t=l?Math.max(0,Math.min(1,((leaf.x-anchor.x)*dx+(leaf.y-anchor.y)*dy)/l)):0;
+    score=Math.min(score,Math.hypot(anchor.x+t*dx-leaf.x,anchor.y+t*dy-leaf.y)-leaf.radius);
+   }
+   if(score>bestScore+1e-6){best=candidate;bestScore=score;}
+   if(score>=gap/2)break;
+  }
+  result.push(best);placed.push({...best,radius:body.radius});
+ }
+ return result;
+}
+
 /** Cold/reset placement, not a per-frame operation. Pack only true leaves
  * around their own anchor; measure all bodies before placing separate
  * branch islands. Keep existing island centers when clear and choose a
@@ -82,7 +117,10 @@ export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedId
   if(branchSlots&&!body.fixed&&context){
    if(!slots.has(context.id)){
     const ancestor=settled.get(context.parentBodyId);
-    slots.set(context.id,new Map(preferredChildSlots({parent:context,ancestor,children:children.get(context.id),gap,mode}).map(n=>[n.id,n])));
+    const d=deltas.get(context.id),members=context.memberIds.map(id=>{
+     const n=footprint(packed.byId.get(id));return {...n,x:n.x+d.x,y:n.y+d.y};
+    });
+    slots.set(context.id,new Map(clearBranchSlots(context,ancestor,children.get(context.id),members[0],members.slice(1),gap,mode).map(n=>[n.id,n])));
    }
    const slot=slots.get(context.id).get(body.id);
    body={...body,x:slot.x,y:slot.y};

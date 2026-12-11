@@ -3,6 +3,7 @@ import {incrementalDisclosure} from './incremental-disclosure.js';
 import {anchor,withGeometry,pointBounds} from './disclosure-geometry.js';
 import {SpatialIndex} from './spatial.js';
 import {packIslandScene} from './island-placement.js';
+import {applyIslandPins} from './island-drag.js';
 
 const sameParent=(a,b)=>(a.parentId??null)===(b.parentId??null);
 const pinMap=prefs=>new Map(prefs.snapshot().map(p=>[p.id,p]));
@@ -71,8 +72,9 @@ export class StructureScenes {
   if(islands){
    // The live island transition plans from the actual displayed scene.
    // Do not feed it a second incremental endpoint or cache a morph frame.
-   if(['branch','focus'].includes(reason))return cold;
-   const result=packIslandScene(cold,{mode,branchSlots:true});
+   const pinned=applyIslandPins(cold,workspace.layoutFor(view));
+   if(['branch','focus'].includes(reason))return pinned;
+   const result=packIslandScene(pinned,{mode,branchSlots:true});
    return result.scene;
   }
   const pins=pinMap(workspace.layoutFor(view)),cached=this.#views.get(view);

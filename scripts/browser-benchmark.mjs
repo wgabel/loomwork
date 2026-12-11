@@ -32,12 +32,89 @@ try{
  });
  browser=await chromium.launch({headless:true});
  await verifyExplorationLab(browser,url);
- // Isolated layout lab: exercise actual controls at desktop and touch sizes.
+ // The public preview exercises direct manipulation, not comparison controls.
+ // Use the actual shared renderer input to locate nodes for real pointer gestures.
  for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:mobile?2.625:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
-  const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
+  const errors=[];lab.on('pageerror',e=>errors.push(e.message));
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   assert.equal(await lab.locator('select').count(),0);
+   await lab.evaluate(async()=>{
+    const {CanvasRenderer}=await import('/src/canvas/renderer.js');
+    const original=CanvasRenderer.prototype.draw;
+    CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
+     window.previewFrame={nodes:scene.nodes.filter(n=>(n.opacity??1)>0).map(n=>({id:n.id,x:n.x,y:n.y,pinned:Boolean(n.pinned),detached:Boolean(n.detached)})),
+      camera:{x:camera.x,y:camera.y,scale:camera.scale}};
+     return original.call(this,scene,index,camera,...args);
+    };
+   });
+   const idle=()=>lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   const frame=()=>lab.evaluate(()=>window.previewFrame);
+   const fitPreview=async()=>{await lab.locator('#fit').click();await lab.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));};
+   await fitPreview();await idle();
+   await lab.waitForFunction(()=>window.previewFrame?.nodes.length===9);
+   const before=await frame(),box=await lab.locator('#lab-canvas').boundingBox();
+   const screen=(p,c)=>({x:box.x+c.x+p.x*c.scale,y:box.y+c.y+p.y*c.scale});
+   const start=screen(before.nodes.find(n=>n.id==='root-leaf-0'),before.camera);
+   const end=screen({x:-30,y:-240},before.camera);
+   if(mobile){
+    const cdp=await lab.context().newCDPSession(lab);
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...start,id:0}]});
+    await lab.waitForTimeout(430);
+    for(let i=1;i<=8;i++)await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:start.x+(end.x-start.x)*i/8,y:start.y+(end.y-start.y)*i/8,id:0}]});
+    await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    await cdp.detach();
+   }else{
+    await lab.mouse.move(start.x,start.y);await lab.mouse.down();
+    await lab.mouse.move(end.x,end.y,{steps:10});await lab.mouse.up();
+   }
+   await idle();
+   await lab.waitForFunction(()=>window.previewFrame?.nodes.some(n=>n.id==='root-leaf-0'&&n.pinned&&n.detached));
+   const dragged=await frame(),pin=dragged.nodes.find(n=>n.id==='root-leaf-0');
+   assert.ok(Math.hypot(pin.x+30,pin.y+240)<2,'drag must reach the requested world position');
+   for(const n of before.nodes.filter(n=>n.id!==pin.id)){
+    const after=dragged.nodes.find(a=>a.id===n.id);
+    assert.ok(Math.hypot(after.x-n.x,after.y-n.y)<1e-6,'unrelated node moved during drag');
+   }
+   async function toggle(id,count){
+    await fitPreview();
+    const f=await frame(),p=screen(f.nodes.find(n=>n.id===id),f.camera);
+    if(mobile){await lab.touchscreen.tap(p.x,p.y);await lab.locator('#disclose').tap();}
+    else await lab.mouse.dblclick(p.x,p.y);
+    await idle();await lab.waitForFunction(count=>window.previewFrame?.nodes.length===count,count);
+    assert.equal(await lab.locator('#lab-status').textContent(),'');
+   }
+   await toggle('parent',12);
+   await toggle('child-1',14);
+   await toggle('root',2);
+   await toggle('root',14);
+   const reopened=(await frame()).nodes.find(n=>n.id===pin.id);
+   assert.ok(reopened.pinned&&reopened.detached);
+   assert.ok(Math.hypot(reopened.x-pin.x,reopened.y-pin.y)<1e-6,'reopened pin drifted');
+   await lab.locator('#reset').click();await idle();
+   await lab.waitForFunction(()=>window.previewFrame?.nodes.length===9);
+   assert.equal((await frame()).nodes.find(n=>n.id===pin.id).pinned,false);
+   assert.deepEqual(errors,[]);
+  }finally{await lab.close();}
+ }
+ // The historical comparison controls exist only in CI. The actual
+ // laboratory is now the one direct-manipulation preview.
+ const solverFixturePage=async options=>{
+  const page=await browser.newPage(options);
+  await page.route('**/scripts/browser-fixtures/layout-lab.*',route=>{
+   const name=new URL(route.request().url()).pathname.split('/').at(-1);
+   const mime={'layout-lab.html':'text/html','layout-lab.js':'text/javascript','layout-lab.css':'text/css'}[name];
+   return mime?route.fulfill({path:'scripts/browser-fixtures/'+name,contentType:mime}):route.abort();
+  });
+  return page;
+ };
+ // Isolated layout lab: exercise actual controls at desktop and touch sizes.
+ for(const mobile of [false,true]){
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:mobile?2.625:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
+  const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
+  try{
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -63,9 +140,9 @@ try{
  // Territory-only collision: the three existing family markers must
  // translate together, including intermediate actual Canvas2D frames.
  for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   try{
-   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -113,9 +190,9 @@ try{
  }
  // Normal motion must actually paint intermediate marker positions on desktop and touch.
  for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   try{
-   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -143,10 +220,10 @@ try{
  }
  // Stall-safe endpoint and live PD: sample actual marker draw positions at fixed camera.
  for(const strategy of ['endpoint-pd','live-pd'])for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -200,10 +277,10 @@ try{
  // after reset and after expansion. Parent/child envelopes must be
  // disjoint even though the graph still connects their anchors.
  for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -258,10 +335,10 @@ try{
  // Nested branches use their preallocated independent slots from the
  // initial frame. Compare actual marker centers with the measured plan.
  for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -327,10 +404,10 @@ try{
  // On-demand mode exercises a different path from structural preallocation:
  // select a nested branch independently and observe real neighbor motion.
  for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -377,10 +454,10 @@ try{
  // records, production projections and shared Structure scene preparation.
  // Inspect the actual scene supplied to CanvasRenderer, not fixture coordinates.
  for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
-   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    assert.equal(await lab.locator('#motion-strategy').inputValue(),'structure-islands');
    await lab.evaluate(async()=>{
@@ -420,9 +497,9 @@ try{
  // All four strategies consume identical directional child-placement rules
  // in the unobstructed fixture; reduced motion still completes logical work.
  for(const mobile of [false,true]){
-  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
+  const lab=await solverFixturePage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
   try{
-   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.goto(url+'/scripts/browser-fixtures/layout-lab.html');
    // These regressions intentionally use controlled solver fixtures.
    await lab.selectOption('#motion-strategy','smoothstep');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -1704,16 +1781,39 @@ try{
   await mobile.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  }
  // Exercise the real pointer adapter using CDP touch events (two-finger gesture).
+ // Counts are populated synchronously during rebuild, whereas the zoom output
+ // is published by drawNow on the next frame. Wait for a completed paint
+ // after reload rather than comparing against the HTML's initial 100%.
+ await mobile.waitForFunction(()=>{
+  const canvas=document.querySelector('#canvas');
+  return document.querySelector('#atlas-stage').dataset.layer==='companies'&&
+   canvas.dataset.transition==='idle'&&canvas.dataset.cameraTransition==='idle'&&
+   document.querySelector('#folder-table').hidden;
+ });
+ const pinchPainted=()=>mobile.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ await pinchPainted();
  const cdp=await mobile.context().newCDPSession(mobile);
- const rect=await mobile.locator('#canvas').boundingBox(),cx=rect.x+rect.width/2,cy=rect.y+rect.height/2;
- const beforeZoom=parseFloat(await mobile.locator('#zoom').textContent());
- const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
- await touch('touchStart',[{x:cx-30,y:cy,id:1},{x:cx+30,y:cy,id:2}]);
- await touch('touchMove',[{x:cx-60,y:cy,id:1},{x:cx+60,y:cy,id:2}]);
- await touch('touchEnd',[]);
- await mobile.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before*1.5,beforeZoom);
- assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
- await cdp.detach();await mobile.close();
+ try{
+  const rect=await mobile.locator('#canvas').boundingBox(),cx=rect.x+rect.width/2,cy=rect.y+rect.height/2;
+  const beforeZoom=parseFloat(await mobile.locator('#zoom').textContent());
+  assert.ok(Number.isFinite(beforeZoom)&&beforeZoom>0&&beforeZoom<=300,'pinch baseline must allow a twofold zoom: '+beforeZoom);
+  // Check that neither initial contact is intercepted by an overlay.
+  const touchPoints=[{x:cx-30,y:cy,id:1},{x:cx+30,y:cy,id:2}];
+  assert.ok(await mobile.evaluate(points=>points.every(p=>document.elementFromPoint(p.x,p.y)?.id==='canvas'),touchPoints),'pinch contacts must hit the Structure canvas');
+  const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+  await touch('touchStart',touchPoints);
+  await pinchPainted();
+  await touch('touchMove',[{x:cx-60,y:cy,id:1},{x:cx+60,y:cy,id:2}]);
+  await pinchPainted();
+  await touch('touchEnd',[]);
+  try{
+   await mobile.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before*1.5,beforeZoom);
+  }catch(error){
+   const afterZoom=await mobile.locator('#zoom').textContent();
+   throw new Error('Production pinch did not increase zoom: before='+beforeZoom+'%, after='+afterZoom,{cause:error});
+  }
+  assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
+ }finally{await cdp.detach();await mobile.close();}
  // Large editable fixture: real domain commands over intercepted HTTP,
  // separate from the real SQLite save scenario above.
  const largeLinkPage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});

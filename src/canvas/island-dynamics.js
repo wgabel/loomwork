@@ -49,7 +49,7 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
  const active=new Set(seedIds),preferred=new Set(preferredIds);
  for(const id of [...active,...preferred])if(!ids.has(id))throw new Error('Unknown island id: '+id);
  for(const b of bodies)if(b.vx||b.vy)active.add(b.id);
- let status='running',ticks=0,checks=0,stable=0,contacts=[],conflicts=[],maxSpeed=0;
+ let status='running',ticks=0,checks=0,stable=0,contacts=[],conflicts=[],maxSpeed=0,occupiedIndexedEntries=0;
 
  // The stationary index contains immutable seed positions. Once an
  // island wakes, query its live position instead of its stale entry.
@@ -57,6 +57,16 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
  // inspect only contacts involving the affected bodies.
  const order=new Map(bodies.map((b,i)=>[b.id,i]));
  const stationary=new SpatialIndex(bodies.map(b=>({...b})));
+ // An occupied disk translates rigidly with its reservation but can have
+ // a different center and radius. Index its initial pose once. After a
+ // body wakes, exclude its stale entry and query its live pose instead.
+ const occupiedPose=b=>{
+  const o=occupied.get(b.id);
+  return o?{id:b.id,x:b.x+o.dx,y:b.y+o.dy,radius:o.radius}:null;
+ };
+ const occupiedSeeds=bodies.map(occupiedPose).filter(Boolean);
+ const occupiedStationary=new SpatialIndex(occupiedSeeds);
+ occupiedIndexedEntries+=occupiedSeeds.length;
  function inspect(all=false){
   const movingBodies=[...active].map(id=>bodies[order.get(id)]);
   const moving=new SpatialIndex(movingBodies);
@@ -109,19 +119,26 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
  function guardTravel(travel){
   if(!occupied.size||!travel.size)return true;
   const maxTravel=settings.maxSpeed*H;
-  const disks=[];
-  for(const b of bodies){
-   const o=occupied.get(b.id);
-   if(o)disks.push({id:b.id,x:b.x+o.dx,y:b.y+o.dy,radius:o.radius});
-  }
-  const index=new SpatialIndex(disks),byId=new Map(disks.map(d=>[d.id,d]));
+  const disks=[...active].map(id=>occupiedPose(bodies[order.get(id)])).filter(Boolean);
+  const moving=new SpatialIndex(disks);
+  occupiedIndexedEntries+=disks.length;
+  // A contact can wake a previously stationary body during projection.
+  // Until this tick commits, its occupied pose remains the initial pose.
+  const byId=new Map(disks.map(d=>[d.id,d]));
+  const pose=id=>byId.get(id)??occupiedPose(bodies[order.get(id)]);
   const pairs=[],seen=new Set(),queue=[...travel.keys()],queued=new Set(queue);
   const zero={x:0,y:0};
   const get=id=>travel.get(id)??zero;
-  const mobility=id=>bodies[order.get(id)].fixed?0:preferred.has(id)?.15:1;
+  const mobility=id=>bodies[order.get(id)].fixed?0:preferred.has(id) ? .15 : 1;
   for(let i=0;i<queue.length;i++){
-   const a=byId.get(queue[i]);if(!a)continue;
-   for(const b of index.query({minX:a.x,maxX:a.x,minY:a.y,maxY:a.y},a.radius+index.maxRadius+2*maxTravel+.001)){
+   const a=pose(queue[i]);if(!a)continue;
+   const box={minX:a.x,maxX:a.x,minY:a.y,maxY:a.y},padding=a.radius+2*maxTravel+.001;
+   const near=[...occupiedStationary.query(box,padding+occupiedStationary.maxRadius).filter(b=>!active.has(b.id)),
+    ...moving.query(box,padding+moving.maxRadius)];
+   // Match the original uniform-grid query order even when combining
+   // two indexes; iterative constraint projection is order-sensitive.
+   near.sort((a,b)=>Math.floor(a.y/128)-Math.floor(b.y/128)||Math.floor(a.x/128)-Math.floor(b.x/128)||order.get(a.id)-order.get(b.id));
+   for(const b of near){
     if(a.id===b.id)continue;
     const ia=order.get(a.id),ib=order.get(b.id),key=Math.min(ia,ib)+':'+Math.max(ia,ib);
     if(seen.has(key))continue;seen.add(key);
@@ -206,7 +223,7 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
   return status;
  }
  function snapshot(){
-  return {status,ticks,contactChecks:checks,wokenBodies:active.size,maxSpeed,
+  return {status,ticks,contactChecks:checks,occupiedIndexedEntries,wokenBodies:active.size,maxSpeed,
    maxResidual:contacts.reduce((max,c)=>Math.max(max,c.depth),0),
    conflicts:conflicts.map(c=>({...c,ids:[...c.ids]})),bodies:bodies.map(b=>({...b}))};
  }

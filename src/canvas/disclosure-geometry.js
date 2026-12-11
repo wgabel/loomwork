@@ -54,7 +54,7 @@ export function placeChildren(parent,ancestor,templates,targetParent,fixed,gap,m
   if(n.pinned){
    // A pin is a parent-relative world-axis anchor plus a self-only offset.
    const old=anchor(targetParent),actual=anchor(parent);
-   translate(n,actual.x-old.x,actual.y-old.y);pinned.push(n);
+   if(!n.worldPinned)translate(n,actual.x-old.x,actual.y-old.y);pinned.push(n);
   }else{
    automatic.push({n,u:plan.rays[i].direction,origin:plan.rays[i].origin});
   }

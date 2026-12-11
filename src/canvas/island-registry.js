@@ -21,7 +21,7 @@ export function buildIslandRegistry(scene,{padding=0,detachedIds=[]}={}){
   if(!byId.has(from.id)||!byId.has(to.id)||parents.has(to.id)||order.get(from.id)>=order.get(to.id))throw new Error('Expected single parent-before-child island hierarchy');
   parents.set(to.id,from.id);hasChildren.add(from.id);
  }
- const detached=new Set(detachedIds);
+ const detached=new Set([...detachedIds,...scene.nodes.filter(n=>n.pinned&&n.detached).map(n=>n.id)]);
  for(const id of detached)if(!parents.has(id)||!byId.get(id)?.pinned)throw new Error('Detached island must be a visible pinned child');
  const ownerByNode=new Map(),families=new Map();
  for(const n of scene.nodes){
