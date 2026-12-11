@@ -156,3 +156,30 @@ test('collapsed project stays outside root leaf island before, during and after 
  assert.equal(collapsed.status,'settled');strictClear(collapsed.endpoint);
  assert.deepEqual(buildIslandRegistry(collapsed.endpoint).bodies.map(b=>b.memberIds),[['root','a','b','c'],['project']]);
 });
+
+
+test('symmetric pinned neighbors cannot stall a growing island when an occupied escape route exists',()=>{
+ const nodes=[disk('r',null,-1000,0,20,{childCount:5}),disk('p','r',0,0,22,{childCount:3})];
+ for(let i=0;i<4;i++){const angle=i*Math.PI/2;
+  nodes.push(disk('b'+i,'r',80*Math.cos(angle),80*Math.sin(angle),10,{childCount:1,pinned:true}));}
+ const before=scene(nodes),target=scene([...nodes,...['a','b','c'].map(id=>disk(id,'p',0,0,22))]);
+ strictClear(before);
+ const adapter=createIslandDisclosure(before,target);
+ let prior=before,displaced=false;
+ for(let i=0;i<600&&adapter.status==='running';i++){
+  adapter.step(1/60);
+  const s=adapter.snapshot(),p=s.visible.byId.get('p'),old=prior.byId.get('p');
+  assert.ok(Math.hypot(p.x-old.x,p.y-old.y)<=4.000001);
+  assert.equal(s.visible.byId.has('a'),false);
+  for(const pin of nodes.filter(n=>n.pinned)){
+   assert.deepEqual(xy(s.visible.byId.get(pin.id)),xy(pin));
+   assert.ok(Math.hypot(p.x-pin.x,p.y-pin.y)>=p.radius+pin.radius-1e-6);
+  }
+  if(Math.hypot(p.x,p.y)>1)displaced=true;
+  prior=s.visible;
+ }
+ const result=adapter.snapshot();
+ assert.equal(result.status,'settled');assert.ok(displaced);strictClear(result.endpoint);
+ assert.deepEqual(xy(result.endpoint.byId.get('r')),xy(nodes[0]));
+ for(const n of nodes.filter(n=>n.pinned))assert.deepEqual(xy(result.endpoint.byId.get(n.id)),xy(n));
+});

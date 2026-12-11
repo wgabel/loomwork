@@ -6,6 +6,11 @@ import {packIslandScene,auditIslandLayout,createStructuralIslandPlan,projectStru
 import {buildIslandRegistry} from '../src/canvas/island-registry.js';
 import {fixture,sceneFor} from '../src/layout-lab/fixtures.js';
 
+import {Organization} from '../src/domain/organization.js';
+import {Workspace} from '../src/application/workspace.js';
+import {LayoutPreferences} from '../src/application/layout-preferences.js';
+import {StructureScenes,structureMotionStrategy} from '../src/canvas/structure-scenes.js';
+
 // Signed zero is the same painted coordinate. Keep exact comparisons
 // for every nonzero value (including subpixel motion).
 const pose=n=>[n.x===0?0:n.x,n.y===0?0:n.y,n.radius,n.opacity??1];
@@ -186,4 +191,48 @@ test('structural plan uses identical slots after repeated complete expansions an
   h.start(h.closed);drain(h);assert.equal(h.report.relaxation.status,'settled');
   assert.deepEqual(capture(h.viewport.scene),fixed);
  }
+});
+
+
+test('shared Structure workspace escapes a symmetric pinned cage before revealing children',()=>{
+ // Real Organization, Workspace, manual world pins, projection geometry,
+ // scene preparation and the same transition used by the public preview.
+ const roots=['east','north','west','south'];
+ const records=[{id:'p',name:'Parent',parentId:null},...['a','b','c'].map(id=>({id,name:id,parentId:'p'})),
+  ...roots.map(id=>({id,name:id,parentId:null}))];
+ const points=[{x:110,y:0},{x:0,y:110},{x:-110,y:0},{x:0,y:-110}];
+ const prefs=new LayoutPreferences(roots.map((id,i)=>({id,parentId:null,world:points[i]})));
+ const workspace=new Workspace(new Organization(records),prefs);
+ assert.equal(workspace.toggle('p'),true);
+ const scenes=new StructureScenes(),options={islands:true};
+ const before=scenes.build(workspace,'radial','initial',options);
+ assert.ok(before);assert.deepEqual(auditIslandLayout(before,buildIslandRegistry(before).bodies),[]);
+ assert.deepEqual(pose(before.byId.get('p')).slice(0,2),[0,0]);
+ let target;
+ assert.equal(workspace.toggle('p',()=>Boolean(target=scenes.build(workspace,'radial','branch',options))),true);
+ let now=0,report,intermediate=false,partial=false;
+ const viewport={camera:{x:0,y:0,scale:1},scene:before,setScene(scene){this.scene=scene;}};
+ const transition=new ProjectionTransition(viewport,{now:()=>now,draw(){},onComplete:r=>report=r});
+ transition.start(target,{...viewport.camera},{strategy:structureMotionStrategy('radial','branch',options)});
+ let prior=before.byId.get('p');
+ for(let i=0;i<1500&&transition.active;i++){
+  transition.advance(now+=i===20?30000:1000/60);
+  const scene=viewport.scene,p=scene.byId.get('p');
+  assert.ok(Math.hypot(p.x-prior.x,p.y-prior.y)<=12.25001);
+  const kids=visible(scene).filter(n=>['a','b','c'].includes(n.id));
+  if(!kids.length&&Math.hypot(p.x,p.y)>1)intermediate=true;
+  if(kids.some(n=>(n.opacity??1)<1)){assert.ok(intermediate);partial=true;}
+  for(const id of roots){
+   const pin=scene.byId.get(id);
+   assert.deepEqual(pose(pin),pose(before.byId.get(id)));
+   assert.ok(Math.hypot(p.x-pin.x,p.y-pin.y)+1e-6>=p.radius+pin.radius);
+  }
+  prior={...p};
+ }
+ assert.equal(transition.active,false);
+ assert.equal(report.relaxation.status,'settled');
+ assert.ok(intermediate&&partial);
+ assert.equal(workspace.isCollapsed('p'),false);
+ assert.deepEqual(auditIslandLayout(viewport.scene,buildIslandRegistry(viewport.scene).bodies),[]);
+ assert.equal(viewport.scene.nodes.length,records.length);
 });
