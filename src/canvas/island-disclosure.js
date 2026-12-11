@@ -143,7 +143,7 @@ export function createIslandDisclosure(previous,target,{mode='radial',gap=16,pad
   snapshot(){
    const s=solver.snapshot();
    return {status:status(),visible:visibleOnly(project(s),planned.entering),
-    endpoint:endpoint&&withGeometry(endpoint,endpoint.nodes.map(n=>({...n}))),bodies:s.bodies,enteringIds:[...planned.entering],
+    endpoint:endpoint&&withGeometry(endpoint,endpoint.nodes.map(n=>({...n}))),bodies:s.bodies.map(b=>({...b,memberIds:[...bodies.get(b.id).memberIds],detached:bodies.get(b.id).detached,parentBodyId:bodies.get(b.id).parentBodyId})),enteringIds:[...planned.entering],
     conflicts:[...s.conflicts,...endpointConflicts],ticks:s.ticks,contactChecks:s.contactChecks,maxResidual:s.maxResidual};
   }};
 }

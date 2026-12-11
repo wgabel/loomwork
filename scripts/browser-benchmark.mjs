@@ -130,8 +130,8 @@ try{
    if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-motion-'+(mobile?'mobile':'desktop')+'.png')});
   }finally{await lab.close();}
  }
- // Stall-safe endpoint and live PD: sample actual marker draw positions at fixed camera.
- for(const strategy of ['endpoint-pd','live-pd'])for(const mobile of [false,true]){
+ // Stall-safe endpoint, live PD and staged island forces: sample actual marker draw positions at fixed camera.
+ for(const strategy of ['endpoint-pd','live-pd','island-force'])for(const mobile of [false,true]){
   const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
@@ -142,7 +142,7 @@ try{
    await lab.selectOption('#motion-strategy',strategy);
    await lab.evaluate(()=>{
     const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc;
-    window.pdSamples=[];window.pdStalled=false;
+    window.pdSamples=[];window.pdStalled=false;window.firstIslandEntry=null;
     ctx.arc=function(x,y,r,...rest){
      if(Math.abs(r-12)<1e-5&&x>=0&&x<200&&Math.abs(y)<200){
       const m=this.getTransform();window.pdSamples.push([m.a*x+m.e,m.d*y+m.f]);
@@ -150,6 +150,12 @@ try{
        window.pdStalled=true;const stop=performance.now()+500;while(performance.now()<stop){}
       }
      }
+     // The collision fixture's entering radial children have nonzero
+     // world Y, unlike its existing local markers. Record the first
+     // painted child and the corresponding survivor sample.
+     const m=this.getTransform();
+     if(window.firstIslandEntry===null&&m.e!==0&&r>0&&r<=10.00001&&Math.abs(x)<100&&Math.abs(y)>20&&Math.abs(y)<120)
+      window.firstIslandEntry=window.pdSamples.length;
      return arc.call(this,x,y,r,...rest);
     };
    });
@@ -161,7 +167,13 @@ try{
    for(let i=1;i<points.length;i++)assert.ok(Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1])<=12.01,'post-stall marker jump');
    assert.ok(parseFloat(await lab.locator('#motion-time').textContent())>400,'excess time must be discarded');
    assert.ok(Number(await lab.locator('#motion-steps').textContent())<=2);
-   if(strategy==='live-pd'){
+   if(strategy==='island-force'){
+    const first=await lab.evaluate(()=>window.firstIslandEntry);
+    assert.ok(first>1,'island must move before a child is painted');
+    const at=points[Math.min(first-1,points.length-1)];
+    for(const p of points.slice(first))assert.ok(Math.hypot(p[0]-at[0],p[1]-at[1])<=.26,'survivor moved during staged reveal');
+   }
+   if(['live-pd','island-force'].includes(strategy)){
     assert.equal(await lab.locator('#solver-state').textContent(),'settled');
     assert.equal(await lab.locator('#conflicts').textContent(),'0');
     // Interrupt successive reversals while their exiting markers are
@@ -181,14 +193,14 @@ try{
    assert.deepEqual(labErrors,[]);
   }finally{await lab.close();}
  }
- // All three strategies consume identical directional child-placement rules
+ // All four strategies consume identical directional child-placement rules
  // in the unobstructed fixture; reduced motion still completes logical work.
  for(const mobile of [false,true]){
   const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
-   for(const mode of ['horizontal','vertical','radial'])for(const strategy of ['smoothstep','endpoint-pd','live-pd']){
+   for(const mode of ['horizontal','vertical','radial'])for(const strategy of ['smoothstep','endpoint-pd','live-pd','island-force']){
     await lab.selectOption('#layout-policy',mode);await lab.selectOption('#motion-strategy',strategy);
     await lab.locator('#reset').click();
     await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -197,7 +209,7 @@ try{
     assert.equal(await lab.locator('#visible').textContent(),'6');
     assert.equal(await lab.locator('#moved').textContent(),'0');
     assert.equal(await lab.locator('#conflicts').textContent(),'0');
-    if(strategy==='live-pd')assert.equal(await lab.locator('#solver-state').textContent(),'settled');
+    if(['live-pd','island-force'].includes(strategy))assert.equal(await lab.locator('#solver-state').textContent(),'settled');
    }
   }finally{await lab.close();}
  }
