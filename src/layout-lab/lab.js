@@ -47,6 +47,23 @@ function fit(){
 }
 function localView(){
  const target=new Camera();
+ if(structuralPlan){
+  // Fit the connected local family, including hidden slots, without the
+  // unrelated remote stress island shrinking the area under examination.
+  const local=new Set(['root']),bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
+  for(const b of structuralPlan.bodies){
+   if(b.parentBodyId!==null&&local.has(b.parentBodyId))local.add(b.id);
+   if(!local.has(b.id))continue;
+   bounds.minX=Math.min(bounds.minX,b.x-b.radius);bounds.minY=Math.min(bounds.minY,b.y-b.radius);
+   bounds.maxX=Math.max(bounds.maxX,b.x+b.radius);bounds.maxY=Math.max(bounds.maxY,b.y+b.radius);
+  }
+  if(Number.isFinite(bounds.minX)){
+   target.fit(bounds,viewport.width,viewport.height,Math.min(36,viewport.width*.08,viewport.height*.08));
+   target.scale=Math.min(1.3,target.scale);
+   target.center((bounds.minX+bounds.maxX)/2,(bounds.minY+bounds.maxY)/2,viewport.width,viewport.height);
+   return target;
+  }
+ }
  target.scale=Math.min(1.3,viewport.width/430,viewport.height/350);
  const parent=scene?.byId.get('parent');
  target.center(parent?.x??0,parent?.y??0,viewport.width,viewport.height);return target;
