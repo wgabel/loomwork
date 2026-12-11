@@ -1,0 +1,141 @@
+import {SpatialIndex} from './spatial.js';
+import {FIXED_STEP_MS} from './bounded-motion-clock.js';
+
+const H=FIXED_STEP_MS/1000,EPS=1e-7;
+const defaults={stiffness:196,damping:16,maxSpeed:240,maxAcceleration:3600,stableSteps:12,maxSteps:600,maxChecks:2000000};
+const finite=Number.isFinite;
+function limited(x,y,max){
+ const length=Math.hypot(x,y);
+ return length>max?{x:x/length*max,y:y/length*max}:{x,y};
+}
+function settingsFor(config){
+ const settings={...defaults,...config};
+ for(const key of Object.keys(settings)){
+  if(!(key in defaults)||!finite(settings[key])||settings[key]<=0)throw new Error('Invalid island dynamics option: '+key);
+ }
+ for(const key of ['stableSteps','maxSteps','maxChecks'])if(!Number.isSafeInteger(settings[key]))throw new Error('Invalid island dynamics budget: '+key);
+ if(Math.sqrt(settings.stiffness)*H>.5||settings.damping*H>1)throw new Error('Unstable fixed-step island dynamics settings');
+ return settings;
+}
+
+/** Pure, bounded island contact solver. Inputs are already-computed
+ * full reservation disks, not individual nodes or animated radii.
+ * Seed IDs identify the operation's affected territory; disconnected
+ * pre-existing overlaps are reported instead of globally rearranged.
+ * Preferred anchors are harder to move, not immovable. Fixed bodies
+ * never move. Callers may carry velocities and painted centers into a
+ * replacement solver; membership/reveal/persistence are separate.
+ *
+ * Only settled snapshots certify full disk clearance (within EPS).
+ * Running snapshots can contain reservation overlaps and MUST NOT
+ * authorize child reveal. No RAF, DOM, wall clock or domain mutation.
+ */
+export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,config={}}={}){
+ if(!finite(gap)||gap<0||gap>1e12)throw new Error('Invalid island gap');
+ const settings=settingsFor(config),ids=new Set();
+ const bodies=input.map(b=>{
+  if(typeof b.id!=='string'||!b.id||ids.has(b.id)||![b.x,b.y,b.radius,b.vx??0,b.vy??0].every(finite)||b.radius<0||Math.max(Math.abs(b.x),Math.abs(b.y),b.radius)>1e12)throw new Error('Invalid island body');
+  ids.add(b.id);
+  const fixed=Boolean(b.fixed),v=fixed?{x:0,y:0}:limited(b.vx??0,b.vy??0,settings.maxSpeed);
+  return {id:b.id,x:b.x,y:b.y,radius:b.radius,fixed,vx:v.x,vy:v.y};
+ });
+ const active=new Set(seedIds),preferred=new Set(preferredIds);
+ for(const id of [...active,...preferred])if(!ids.has(id))throw new Error('Unknown island id: '+id);
+ for(const b of bodies)if(b.vx||b.vy)active.add(b.id);
+ let status='running',ticks=0,checks=0,stable=0,contacts=[],conflicts=[],maxSpeed=0;
+
+ // The stationary index contains immutable seed positions. Once an
+ // island wakes, query its live position instead of its stale entry.
+ // Full initial/final audits certify clearance; intermediate ticks
+ // inspect only contacts involving the affected bodies.
+ const order=new Map(bodies.map((b,i)=>[b.id,i]));
+ const stationary=new SpatialIndex(bodies.map(b=>({...b})));
+ function inspect(all=false){
+  const movingBodies=[...active].map(id=>bodies[order.get(id)]);
+  const moving=new SpatialIndex(movingBodies);
+  const sources=all?bodies:movingBodies,found=[];
+  for(const a of sources){
+   const box={minX:a.x,maxX:a.x,minY:a.y,maxY:a.y};
+   const near=[...stationary.query(box,a.radius+stationary.maxRadius+gap).filter(b=>!active.has(b.id)),
+    ...moving.query(box,a.radius+moving.maxRadius+gap)];
+   for(const candidate of near){
+    if(candidate.id===a.id)continue;
+    const ia=order.get(a.id),ib=order.get(candidate.id);
+    if((all||active.has(candidate.id))&&ia>ib)continue;
+    if(++checks>settings.maxChecks){status='budget-exhausted';conflicts=[{ids:[],kind:'contact-budget'}];return found;}
+    const left=bodies[Math.min(ia,ib)],right=bodies[Math.max(ia,ib)];
+    const reach=left.radius+right.radius+gap,dx=right.x-left.x,dy=right.y-left.y;
+    const distance=Math.hypot(dx,dy),depth=reach-distance;
+    if(depth>EPS)found.push({a:left,b:right,depth,nx:distance>EPS?dx/distance:1,ny:distance>EPS?dy/distance:0});
+   }
+  }
+  return found;
+ }
+ const conflict=(c,kind)=>({ids:[c.a.id,c.b.id],kind,depth:c.depth});
+ function classify(all=false){
+  contacts=inspect(all);
+  if(status!=='running')return;
+  const fixed=contacts.filter(c=>c.a.fixed&&c.b.fixed);
+  if(fixed.length){status='blocked';conflicts=fixed.map(c=>conflict(c,'fixed-overlap'));return;}
+  // Contact graph reachability is linear in observed contacts; wake only
+  // islands touched by the current operation or its propagated wave.
+  const neighbors=new Map();
+  function add(a,b){if(!neighbors.has(a))neighbors.set(a,[]);neighbors.get(a).push(b);}
+  for(const c of contacts){add(c.a.id,c.b.id);add(c.b.id,c.a.id);}
+  const queue=[...active];
+  for(let i=0;i<queue.length;i++)for(const id of neighbors.get(queue[i])??[]){
+   if(!active.has(id)){active.add(id);queue.push(id);}
+  }
+  const unrelated=contacts.filter(c=>!active.has(c.a.id));
+  if(unrelated.length){status='blocked';conflicts=unrelated.map(c=>conflict(c,'unrelated-overlap'));}
+ }
+ const speed=()=>bodies.reduce((max,b)=>Math.max(max,Math.hypot(b.vx,b.vy)),0);
+ maxSpeed=speed();classify(true);
+ if(status==='running'&&!contacts.length&&maxSpeed===0)status='settled';
+ function step(dt){
+  if(status!=='running')return status;
+  if(!finite(dt)||Math.abs(dt-H)>1e-9)throw new Error('Expected fixed 1/60 second island step');
+  ticks++;
+  const forces=new Map();
+  function offer(b,x,y){
+   if(b.fixed)return;
+   const f=forces.get(b.id)??{x:0,y:0};f.x+=x;f.y+=y;forces.set(b.id,f);
+  }
+  const mobility=b=>b.fixed?0:preferred.has(b.id) ? .15 : 1;
+  for(const c of contacts){
+   const wa=mobility(c.a),wb=mobility(c.b),total=wa+wb;
+   // Small separation cushion lets the damped velocity carry the body
+   // through the clearance boundary instead of approaching asymptotically.
+   const force=settings.stiffness*(c.depth+.5);
+   offer(c.a,-c.nx*force*wa/total,-c.ny*force*wa/total);
+   offer(c.b,c.nx*force*wb/total,c.ny*force*wb/total);
+  }
+  for(const b of bodies){
+   if(b.fixed||!active.has(b.id))continue;
+   const f=forces.get(b.id)??{x:0,y:0};
+   const a=limited(f.x-settings.damping*b.vx,f.y-settings.damping*b.vy,settings.maxAcceleration);
+   const v=limited(b.vx+a.x*H,b.vy+a.y*H,settings.maxSpeed);
+   b.vx=v.x;b.vy=v.y;b.x+=b.vx*H;b.y+=b.vy*H;
+  }
+  maxSpeed=speed();classify();
+  if(status!=='running')return status;
+  stable=!contacts.length&&maxSpeed<=.05?stable+1:0;
+  if(stable>=settings.stableSteps){
+   classify(true);
+   if(status!=='running')return status;
+   if(contacts.length){stable=0;return status;}
+   for(const b of bodies){b.vx=0;b.vy=0;}
+   maxSpeed=0;status='settled';
+  }else if(ticks>=settings.maxSteps){
+   status='budget-exhausted';conflicts=contacts.map(c=>conflict(c,'unresolved-clearance'));
+   conflicts.push({ids:[],kind:'step-budget'});
+  }
+  return status;
+ }
+ function snapshot(){
+  return {status,ticks,contactChecks:checks,wokenBodies:active.size,maxSpeed,
+   maxResidual:contacts.reduce((max,c)=>Math.max(max,c.depth),0),
+   conflicts:conflicts.map(c=>({...c,ids:[...c.ids]})),bodies:bodies.map(b=>({...b}))};
+ }
+ return {get status(){return status;},step,snapshot};
+}
