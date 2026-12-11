@@ -9,9 +9,10 @@
 <header class="lab-header">
  <div><h1>Layout laboratory</h1><p>Incremental disclosure · synthetic data · endpoint modes reserve sibling territories</p></div>
  <div class="lab-controls">
-  <label for="scenario">Scenario</label><select id="scenario"><option value="free">Free space</option><option value="collision">Obstructing branch</option><option value="pinned">Pinned obstacle</option><option value="dense">Dense neighborhood</option><option value="nested">Nested expansion</option><option value="islands">Overlapping sibling islands</option><option value="1000">1,000 visible nodes</option><option value="10000">10,000 visible nodes</option></select>
+  <label for="scenario">Scenario</label><select id="scenario"><option value="free">Free space</option><option value="collision">Obstructing branch</option><option value="pinned">Pinned obstacle</option><option value="dense">Dense neighborhood</option><option value="nested">Nested expansion</option><option value="islands">Overlapping sibling islands</option><option value="1000">1,000 visible nodes</option><option value="10000">10,000 visible nodes</option><option value="playground">Multi-branch playground</option></select>
   <label for="layout-policy">Child layout</label><select id="layout-policy"><option value="radial">Radial</option><option value="horizontal">Horizontal</option><option value="vertical">Vertical</option></select>
-  <label for="motion-strategy">Solver &amp; motion</label><select id="motion-strategy"><option value="smoothstep">Incremental + smoothstep</option><option value="endpoint-pd">Incremental + damped PD</option><option value="live-pd">Live local PD</option><option value="island-force">Island forces · staged reveal</option></select>
+  <label for="motion-strategy">Solver &amp; motion</label><select id="motion-strategy"><option value="smoothstep">Incremental + smoothstep</option><option value="endpoint-pd">Incremental + damped PD</option><option value="live-pd">Live local PD</option><option value="island-force">Island forces · preallocated</option><option value="island-dynamic">Island forces · on-demand repulsion</option></select>
+  <span id="branch-controls" hidden><label for="branch-target">Branch</label> <select id="branch-target"></select></span>
   <button id="disclose">Expand</button><button id="reset">Reset</button><button id="fit">Fit</button>
  </div>
 </header>
@@ -25,6 +26,6 @@
  <div><span>Max time steps/frame</span><strong id="motion-steps">—</strong></div>
 </section>
 <main class="lab-stage"><canvas id="lab-canvas" tabindex="0" aria-label="Synthetic graph. Pan, pinch or use arrow keys and plus or minus to zoom. Expand or collapse using the button above."></canvas></main>
-<footer class="lab-footer"><div class="lab-solver"><strong id="solver-state">—</strong><span id="solver-detail">—</span></div><div>Child layout changes and switching island mode reset the fixture. Island mode reserves known branch space before expansion. Pan or pinch; Fit is explicit.</div></footer>
+<footer class="lab-footer"><div class="lab-solver"><strong id="solver-state">—</strong><span id="solver-detail">—</span></div><div>Child layout changes and switching island mode reset the fixture. Preallocated reserves hidden space; on-demand repulsion grows islands as branches open. Select a branch or double-click it to toggle. Pan or pinch; Fit is explicit.</div></footer>
 <script type="module" src="./lab.js"></script>
 </body></html>
