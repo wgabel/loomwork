@@ -6,7 +6,9 @@ import {packIslandScene,auditIslandLayout,createStructuralIslandPlan,projectStru
 import {buildIslandRegistry} from '../src/canvas/island-registry.js';
 import {fixture,sceneFor} from '../src/layout-lab/fixtures.js';
 
-const pose=n=>[n.x,n.y,n.radius,n.opacity??1];
+// Signed zero is the same painted coordinate. Keep exact comparisons
+// for every nonzero value (including subpixel motion).
+const pose=n=>[n.x===0?0:n.x,n.y===0?0:n.y,n.radius,n.opacity??1];
 const capture=s=>new Map(s.nodes.map(n=>[n.id,pose(n)]));
 const visible=s=>s.nodes.filter(n=>(n.opacity??1)>0);
 function setup(name='collision',mode='radial',scale=1,reserved=false){
