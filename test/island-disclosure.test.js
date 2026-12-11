@@ -111,3 +111,11 @@ test('dense and nested disclosure resolve contacts while distant landmarks stay 
    assert.ok(Math.hypot(a.x-b.x,a.y-b.y)+1e-6>=a.radius+b.radius+16,a.id+' overlaps '+b.id);
  }
 });
+
+test('sparse 10k disclosure does not relocate contextual sibling branches',()=>{
+ const f=fixture('10000'),before=sceneFor(f,false),end=run(createIslandDisclosure(before,sceneFor(f,true)));
+ assert.equal(end.status,'settled');
+ assert.equal(end.ticks,0);
+ assert.ok(end.contactChecks<200000);
+ for(const n of before.nodes)assert.deepEqual(xy(end.endpoint.byId.get(n.id)),xy(n));
+});
