@@ -2,10 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {NodePhysics} from '../src/canvas/node-physics.js';
 
-test("drag translates every unpinned descendant, including below a pinned ancestor",()=>{
+test("drag propagates only along unpinned paths",()=>{
  const e=new NodePhysics();e.replace([{id:"r",x:0,y:0,radius:32,depth:0},{id:"p",parentId:"r",x:150,y:0,radius:26,depth:1},{id:"c",parentId:"p",x:246,y:0,radius:26,depth:2},{id:"g",parentId:"c",x:342,y:0,radius:19,depth:3},{id:"s",parentId:"r",x:0,y:150,radius:19,depth:1}]);
  assert.equal(e.isPinned("r"),false);e.pin("c");assert.equal(e.beginDrag("p"),true);e.dragBy(30,40);
- assert.deepEqual(e.position("p"),{x:180,y:40});assert.deepEqual(e.position("c"),{x:246,y:0});assert.deepEqual(e.position("g"),{x:372,y:40});
+ assert.deepEqual(e.position("p"),{x:180,y:40});assert.deepEqual(e.position("c"),{x:246,y:0});assert.deepEqual(e.position("g"),{x:342,y:0});
  assert.deepEqual(e.position("s"),{x:0,y:150});e.endDrag();
 });
 
@@ -43,4 +43,47 @@ test("generated drag and physics sequences preserve pins and finite positions",(
  e.endDrag();for(let j=0;j<20;j++)e.step();assert.deepEqual(e.position("3"),p);assert.deepEqual(e.position("7"),q);
  assert.ok(e.snapshot().every(n=>Number.isFinite(n.x)&&Number.isFinite(n.y)&&Number.isFinite(n.vx)&&Number.isFinite(n.vy)));
  }
+});
+
+test("pinned child of root shields its three children from direct drag but not collisions",()=>{
+ const e=new NodePhysics();
+ e.replace([
+  {id:"root",x:0,y:0,radius:32,depth:0},
+  {id:"x",parentId:"root",x:150,y:0,radius:26,depth:1},
+  {id:"a",parentId:"x",x:246,y:0,radius:19,depth:2},
+  {id:"b",parentId:"x",x:150,y:96,radius:19,depth:2},
+  {id:"c",parentId:"x",x:150,y:-96,radius:19,depth:2},
+  {id:"free",parentId:"root",x:-150,y:0,radius:26,depth:1}
+ ]);
+ e.pin("x");
+ const ids=["x","a","b","c"],before=ids.map(id=>e.position(id));
+ assert.equal(e.beginDrag("root"),true);
+ e.dragBy(246,0);
+ assert.deepEqual(ids.map(id=>e.position(id)),before);
+ assert.deepEqual(e.position("root"),{x:246,y:0});
+ assert.deepEqual(e.position("free"),{x:96,y:0});
+ e.step();
+ assert.deepEqual(e.position("root"),{x:246,y:0});
+ assert.deepEqual(e.position("x"),before[0]);
+ assert.ok(Math.hypot(e.position("a").x-246,e.position("a").y)>0);
+ assert.equal(e.isPinned("a"),false);
+ e.endDrag();
+});
+
+test("unpin restores ancestor propagation and descendants can be dragged independently",()=>{
+ const e=new NodePhysics();
+ e.replace([
+  {id:"root",x:0,y:0,radius:32,depth:0},
+  {id:"x",parentId:"root",x:150,y:0,radius:26,depth:1},
+  {id:"a",parentId:"x",x:246,y:0,radius:19,depth:2},
+  {id:"g",parentId:"a",x:342,y:0,radius:19,depth:3}
+ ]);
+ e.pin("x");e.beginDrag("a");e.dragBy(10,20);e.endDrag();
+ assert.deepEqual(e.position("x"),{x:150,y:0});
+ assert.deepEqual(e.position("g"),{x:352,y:20});
+ e.beginDrag("root");e.dragBy(10,20);
+ assert.deepEqual(e.position("g"),{x:352,y:20});
+ e.unpin("x");e.dragBy(10,20);e.endDrag();
+ assert.deepEqual(e.position("x"),{x:160,y:20});
+ assert.deepEqual(e.position("g"),{x:362,y:40});
 });

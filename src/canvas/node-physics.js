@@ -29,11 +29,12 @@ export class NodePhysics {
  endDrag(){this.#drag=null;}
  dragBy(dx,dy){
   if(!this.#drag||![dx,dy].every(Number.isFinite))return;
-  const root=this.#byId.get(this.#drag),descendants=new Set([root.id]);
+  const root=this.#byId.get(this.#drag),reachable=new Set([root.id]);
   for(const n of this.#nodes){
-   if(n.id!==root.id&&!descendants.has(n.parentId))continue;
-   descendants.add(n.id);
+   if(n.id!==root.id&&!reachable.has(n.parentId))continue;
+   // A pin stops inherited translation, not spring/contact dynamics.
    if(this.isPinned(n.id))continue;
+   reachable.add(n.id);
    n.x+=dx;n.y+=dy;
    if(n===root)n.vx=n.vy=0;else{n.vx*=.3;n.vy*=.3;}
   }
