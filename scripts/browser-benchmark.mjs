@@ -38,6 +38,9 @@ try{
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   // These regressions intentionally use controlled solver fixtures.
+   await lab.selectOption('#motion-strategy','smoothstep');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    for(const [scenario,moved] of [['free',0],['collision',2],['pinned',null],['dense',null],['nested',null],['islands',3],['1000',0],['10000',0]]){
     await lab.selectOption('#scenario',scenario);
@@ -63,6 +66,9 @@ try{
   const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   // These regressions intentionally use controlled solver fixtures.
+   await lab.selectOption('#motion-strategy','smoothstep');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    await lab.selectOption('#scenario','islands');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -110,6 +116,9 @@ try{
   const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   // These regressions intentionally use controlled solver fixtures.
+   await lab.selectOption('#motion-strategy','smoothstep');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    await lab.selectOption('#scenario','collision');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -138,6 +147,9 @@ try{
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   // These regressions intentionally use controlled solver fixtures.
+   await lab.selectOption('#motion-strategy','smoothstep');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    await lab.selectOption('#scenario','collision');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
@@ -192,6 +204,9 @@ try{
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   // These regressions intentionally use controlled solver fixtures.
+   await lab.selectOption('#motion-strategy','smoothstep');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    await lab.selectOption('#motion-strategy','island-force');
    await lab.selectOption('#scenario','dense');
@@ -247,6 +262,9 @@ try{
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   // These regressions intentionally use controlled solver fixtures.
+   await lab.selectOption('#motion-strategy','smoothstep');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    await lab.selectOption('#motion-strategy','island-force');
    await lab.selectOption('#scenario','nested');
@@ -313,6 +331,9 @@ try{
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   // These regressions intentionally use controlled solver fixtures.
+   await lab.selectOption('#motion-strategy','smoothstep');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    await lab.selectOption('#motion-strategy','island-dynamic');
    await lab.selectOption('#scenario','nested');
@@ -352,12 +373,59 @@ try{
    assert.deepEqual(labErrors,[]);
   }finally{await lab.close();}
  }
+ // Integration smoke test: the default laboratory uses real Workspace
+ // records, production projections and shared Structure scene preparation.
+ // Inspect the actual scene supplied to CanvasRenderer, not fixture coordinates.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   assert.equal(await lab.locator('#motion-strategy').inputValue(),'structure-islands');
+   await lab.evaluate(async()=>{
+    const {CanvasRenderer}=await import('/src/canvas/renderer.js');
+    const original=CanvasRenderer.prototype.draw;
+    CanvasRenderer.prototype.draw=function(scene,...args){
+     window.sharedStructureFrame={nodes:scene.nodes.filter(n=>(n.opacity??1)>0).map(n=>({id:n.id,x:n.x,y:n.y,radius:n.radius,pinned:Boolean(n.pinned)})),
+      edges:scene.edges.filter(e=>(e.from.opacity??1)>0&&(e.to.opacity??1)>0).map(e=>[e.from.id,e.to.id])};
+     return original.call(this,scene,...args);
+    };
+   });
+   const idle=()=>lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   await lab.selectOption('#scenario','pinned');await idle();
+   const frame=await lab.evaluate(()=>window.sharedStructureFrame);
+   assert.ok(frame.edges.some(([a,b])=>a==='root'&&b==='neighbor'));
+   assert.ok(!frame.edges.some(([a,b])=>a==='parent'&&b==='neighbor'));
+   const byId=new Map(frame.nodes.map(n=>[n.id,n]));
+   assert.equal(byId.get('root').radius,32);
+   assert.equal(byId.get('parent').radius,22);
+   assert.equal(byId.get('neighbor').pinned,true);
+   const root=byId.get('root'),neighbor=byId.get('neighbor'),parent=byId.get('parent');
+   const dx=neighbor.x-root.x,dy=neighbor.y-root.y;
+   const t=((parent.x-root.x)*dx+(parent.y-root.y)*dy)/(dx*dx+dy*dy);
+   assert.ok(t<=0||t>=1||Math.hypot(parent.x-root.x-t*dx,parent.y-root.y-t*dy)>=parent.radius,'parent obscures the neighbor hierarchy');
+   await lab.selectOption('#scenario','free');await idle();
+   const control=lab.locator('#disclose');
+   if(mobile)await control.tap();else await control.click();
+   await idle();assert.equal(await lab.locator('#solver-state').textContent(),'settled');
+   assert.equal(await lab.locator('#visible').textContent(),'6');
+   await lab.selectOption('#motion-strategy','structure');await idle();
+   assert.equal(await lab.locator('#visible').textContent(),'3');
+   if(mobile)await control.tap();else await control.click();
+   await idle();assert.equal(await lab.locator('#visible').textContent(),'6');
+   assert.deepEqual(labErrors,[]);
+  }finally{await lab.close();}
+ }
  // All four strategies consume identical directional child-placement rules
  // in the unobstructed fixture; reduced motion still completes logical work.
  for(const mobile of [false,true]){
   const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'reduce'});
   try{
    await lab.goto(url+'/src/layout-lab/index.html');
+   // These regressions intentionally use controlled solver fixtures.
+   await lab.selectOption('#motion-strategy','smoothstep');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
    for(const mode of ['horizontal','vertical','radial'])for(const strategy of ['smoothstep','endpoint-pd','live-pd','island-force']){
     await lab.selectOption('#layout-policy',mode);await lab.selectOption('#motion-strategy',strategy);
