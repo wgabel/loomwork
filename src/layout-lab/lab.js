@@ -105,6 +105,7 @@ function metrics(elapsed=0){
  byId('disclose').setAttribute('aria-expanded',String(expanded));
 }
 function reset(){
+ const started=performance.now();
  expanded=false;liveBefore=null;islandIntent=false;
  strictFixture=byId('motion-strategy').value==='island-force';
  f=fixture(byId('scenario').value,{island:strictFixture});
@@ -114,12 +115,13 @@ function reset(){
   const packed=createStructuralIslandPlan(sceneFor(f,true),{mode:byId('layout-policy').value});
   if(!packed.plan){
    byId('solver-state').textContent='blocked';byId('solver-detail').textContent=packed.conflicts.map(c=>c.kind).join(', ');
-   byId('conflicts').textContent=String(packed.conflicts.length);return;
+   byId('conflicts').textContent=String(packed.conflicts.length);byId('disclose').disabled=true;return;
   }
   structuralPlan=packed.plan;
   scene=projectStructuralIslandPlan(structuralPlan,raw);
  }else scene=raw;
- metrics();present(scene,localView());
+ byId('disclose').disabled=false;
+ metrics(strictFixture?performance.now()-started:0);present(scene,localView());
 }
 function disclose(){
  const before=scene,t=performance.now(),mode=byId('layout-policy').value;
