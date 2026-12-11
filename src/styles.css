@@ -469,3 +469,20 @@ canvas.dragging { cursor:grabbing; }
 @media(prefers-reduced-motion:reduce){.note-image-frame img{transition:none}}
 
 @media(max-width:600px){.note-block-row textarea{font-size:16px}}
+
+
+/* Full-resolution reading is explicitly invoked from a ready preview. */
+.note-image-open{position:absolute;bottom:4px;right:4px;visibility:hidden;min-height:44px;background:var(--surface-panel)}
+.note-image-frame[data-state=ready] .note-image-open{visibility:visible}
+.screenshot-viewer{box-sizing:border-box;width:min(94vw,1400px);height:min(90dvh,1000px);max-width:94vw;max-height:90dvh;padding:8px;border:1px solid var(--border-control);border-radius:8px;background:var(--surface-panel);color:var(--text-primary);overflow:hidden}
+.screenshot-viewer[open]{display:flex;flex-direction:column;gap:6px}
+.screenshot-viewer::backdrop{background:#080b12bb}
+.screenshot-viewer-heading{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.screenshot-viewer-heading span{flex:1;min-width:80px;font-size:12px}
+.screenshot-viewer-heading button{min-height:44px}
+.screenshot-viewer-stage{flex:1;min-width:0;min-height:0;overflow:scroll;overscroll-behavior:contain;background:var(--surface-canvas);padding:8px;box-sizing:border-box}
+.screenshot-viewer-stage img{display:block;max-width:none;max-height:none;object-fit:contain;flex:none;margin:auto}
+.note-export-controls{min-width:0;border-top:1px solid var(--border-subtle);padding-top:6px}
+.note-export-actions{display:flex;gap:4px;flex-wrap:wrap}
+.note-export-actions select,.note-export-actions button{flex:1;min-width:0;min-height:44px}
+.note-export-controls [role=status]:empty{display:none}

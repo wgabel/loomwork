@@ -1,5 +1,6 @@
 import {element,button} from './dom.js';
-import {pngMetadata,maxImageBytes} from '../domain/note-image.js';
+import {openScreenshotViewer} from './screenshot-viewer.js';
+import {pngMetadata,maxImageBytes,encodeImageData} from '../domain/note-image.js';
 
 const lifetimes=new WeakMap();
 /** Only an opened contextual reader/editor activates media. Hidden form
@@ -26,16 +27,12 @@ export async function capturePng(file,id){
   }finally{bitmap.close();}
   return {block:{type:'image',id,...metadata,alt:''},bytes};
 }
-export function encodeScreenshot(bytes){
-  let binary='';
-  for(let offset=0;offset<bytes.length;offset+=8192)binary+=String.fromCharCode(...bytes.subarray(offset,offset+8192));
-  return btoa(binary);
-}
+export const encodeScreenshot=encodeImageData;
 
 /** Retain decoded image data only while the bounded preview intersects the
  * visible scroll surface. An async completion cannot revive a released URL. */
 class NoteMedia {
-  #items=new Map();#observer=null;#active=false;#onActive;
+  #items=new Map();#observer=null;#active=false;#onActive;#viewer=null;
   constructor(onActive){this.#onActive=onActive;}
   preview(block,load){
     const frame=element('div',undefined,'note-image-frame');
@@ -43,8 +40,9 @@ class NoteMedia {
     frame.dataset.state='idle';
     const img=element('img');img.alt=block.alt||'Screenshot';img.decoding='async';
     const status=button('Load screenshot',()=>this.#load(item),'note-image-status quiet');
-    const item={frame,img,status,block,load,token:0,url:null,loading:false,visible:false};
-    frame.append(img,status);this.#items.set(frame,item);
+    const open=button('View original',()=>this.#open(item),'note-image-open quiet');
+    const item={frame,img,status,open,block,load,token:0,url:null,loading:false,visible:false};
+    frame.append(img,status,open);this.#items.set(frame,item);
     if(this.#active)this.#observer.observe(frame);
     return frame;
   }
@@ -54,7 +52,7 @@ class NoteMedia {
       for(const entry of entries){
         const item=this.#items.get(entry.target);if(!item)continue;
         item.visible=entry.isIntersecting;
-        if(item.visible)this.#load(item);else this.#unload(item);
+        if(item.visible)this.#load(item);else if(this.#viewer?.item!==item)this.#unload(item);
       }
     },{rootMargin:'64px'});
     for(const frame of this.#items.keys())this.#observer.observe(frame);
@@ -62,13 +60,21 @@ class NoteMedia {
   }
   deactivate(){
     if(!this.#active)return;
-    this.#active=false;this.#observer.disconnect();this.#observer=null;
+    this.#active=false;this.#viewer?.control.close(true);this.#observer.disconnect();this.#observer=null;
     for(const item of this.#items.values()){item.visible=false;this.#unload(item);}
     this.#onActive(false);
   }
   remove(frame){
     const item=this.#items.get(frame);if(!item)return;
+    if(this.#viewer?.item===item)this.#viewer.control.close(true);
     this.#observer?.unobserve(frame);this.#unload(item);this.#items.delete(frame);
+  }
+  #open(item){
+    if(!this.#active||this.#viewer||!item.url||item.frame.dataset.state!=='ready')return;
+    const control=openScreenshotViewer({url:item.url,block:{...item.block,alt:item.img.alt},trigger:item.open,onClosed:()=>{
+      this.#viewer=null;if(!item.visible||!this.#active)this.#unload(item);
+    }});
+    this.#viewer={item,control};
   }
   #unload(item){
     item.token++;item.loading=false;

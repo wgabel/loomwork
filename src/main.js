@@ -597,10 +597,11 @@ dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:()=>b
 // A canvas/treegrid consumes its own Escape; other shell controls may clear
 // the active selection without sending a second request or stealing input.
 document.addEventListener('keydown',event=>{
+  if(event.target?.closest?.('dialog[data-screenshot-viewer]'))return;
   if(event.key==='Escape'&&(contextToolbar.editing||contextToolbar.editorTransitioning)){event.preventDefault();event.stopImmediatePropagation();closeContextEditor();}
 },true);
 document.addEventListener('keydown',event=>{
-  if(event.key!=='Escape'||event.defaultPrevented||event.target?.closest?.('input,textarea,select,[contenteditable=true]'))return;
+  if(event.key!=='Escape'||event.defaultPrevented||event.target?.closest?.('input,textarea,select,[contenteditable=true],dialog[data-screenshot-viewer]'))return;
   if(byId('atlas-stage').dataset.layer==='companies')deselectStructure();else atlas.deselect();
   event.preventDefault();
 });

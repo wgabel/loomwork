@@ -81,3 +81,15 @@ export function pngMetadata(bytes){
   if(!ended)fail();
   return {mime:'image/png',width,height,byteLength:bytes.length};
 }
+
+
+/** Portable transport encoding; shared by browser capture and note export. */
+export function encodeImageData(bytes){
+  const chunks=[];let chunk='';
+  for(let i=0;i<bytes.length;i+=3){
+    const a=bytes[i],b=bytes[i+1]??0,c=bytes[i+2]??0;
+    chunk+=alphabet[a>>2]+alphabet[((a&3)<<4)|(b>>4)]+(i+1<bytes.length?alphabet[((b&15)<<2)|(c>>6)]:'=')+(i+2<bytes.length?alphabet[c&63]:'=');
+    if(chunk.length>=8192){chunks.push(chunk);chunk='';}
+  }
+  chunks.push(chunk);return chunks.join('');
+}
