@@ -119,8 +119,8 @@ export class IslandMotion {
  report(scene,status=this.stats.status,conflicts=this.stats.conflicts){
   scene.relaxation={...this.stats,status,conflicts,phase:this.stage};return scene;
  }
- result(scene,done,steps=0,discardedMs=0){
-  this.current=scene;return {scene,index:done?undefined:this.morph?.index,done,steps,discardedMs};
+ result(scene,done,steps=0,discardedMs=0,progress=done?1:0){
+  this.current=scene;return {scene,index:done?undefined:this.morph?.index,done,steps,discardedMs,progress};
  }
  fail(kind){
   this.stats.status='blocked';this.stats.conflicts=[...this.stats.conflicts,{ids:[],kind}];
@@ -137,7 +137,7 @@ export class IslandMotion {
     return {scene:this.report(scene,'running'),index:undefined,done:false,steps:f.steps,discardedMs:f.discardedMs};
    }
    if(f.done){this.stats.status='settled';return this.result(this.report(scene,'settled'),true,f.steps,f.discardedMs);}
-   return this.result(this.report(scene,'running'),false,f.steps,f.discardedMs);
+   return this.result(this.report(scene,'running'),false,f.steps,f.discardedMs,this.stage==='reveal'?f.progress:0);
   }
   const start=this.now();let count=0;
   const f=this.clock.advance(now,dt=>{
