@@ -88,3 +88,20 @@ test('external visible roots and empty scenes have deterministic independent own
  assert.deepEqual(r.bodies.map(b=>[b.id,b.memberIds,b.parentBodyId]),[['a',['a','b'],null],['c',['c'],null]]);
  assert.deepEqual(buildIslandRegistry(scene([])).bodies,[]);
 });
+
+test('explicit contextual branch reservations preserve exclusive ownership and do not detach pins',()=>{
+ const s=scene([node('r',null,0,0),node('a','r',100,0),node('b','r',0,100,{pinned:true}),node('c','r',-100,0)]);
+ const base=buildIslandRegistry(s);
+ assert.deepEqual(base.bodies[0].memberIds,['r','a','b','c']);
+ const reg=buildIslandRegistry(s,{contextualIds:['a','b']});
+ assert.deepEqual(reg.bodies.map(b=>[b.id,b.memberIds,b.parentBodyId,b.fixed,b.detached]),[
+  ['r',['r','c'],null,false,false],['a',['a'],'r',false,false],['b',['b'],'r',true,false]
+ ]);
+ const next=translateIslandScene(s,reg,new Map([['a',{x:10,y:15}]]));
+ assert.equal(next.byId.get('a').parentId,'r');
+ assert.equal(next.byId.get('a').x,110);
+ assert.equal(next.byId.get('b').x,0);
+ assert.equal(next.byId.get('c').x,-100);
+ assert.throws(()=>buildIslandRegistry(s,{contextualIds:['missing']}));
+ assert.deepEqual(buildIslandRegistry(s),base);
+});

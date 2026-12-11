@@ -72,12 +72,14 @@ test('detached pinned bodies remain fixed and are not exempt from their own fami
  assert.deepEqual(xy(end.endpoint.byId.get('pin')),xy(pin));
  assert.ok(end.endpoint.byId.get('p').x<0);
 });
-test('contextual ancestor envelopes never silently authorize a foreign marker in the new territory',()=>{
+test('contextual sibling makes room without moving the remote root',()=>{
  const root=disk('root',null,-300,0),p=disk('p','root',0,0),sibling=disk('s','root',45,0);
  const previous=scene([root,p,sibling]),target=scene([root,p,sibling,disk('a','p',0,0),disk('b','p',0,0)]);
  const end=run(createIslandDisclosure(previous,target));
- assert.equal(end.status,'blocked');assert.equal(end.endpoint,null);
- assert.ok(end.conflicts.some(c=>c.kind==='foreign-marker-territory'||c.kind==='marker-overlap'));
+ assert.equal(end.status,'settled');assert.ok(end.endpoint);
+ assert.deepEqual(xy(end.endpoint.byId.get('root')),xy(root));
+ assert.ok(Math.hypot(end.endpoint.byId.get('s').x-sibling.x,end.endpoint.byId.get('s').y-sibling.y)>0);
+ assert.equal(end.conflicts.length,0);
 });
 test('fixed reservation conflicts preserve survivor geometry and withhold endpoint',()=>{
  const root=disk('root',null,-300,0),p=disk('p','root',0,0,18,{pinned:true}),q=disk('q','root',70,0,12,{pinned:true}),qc=disk('qc','q',110,0);
@@ -98,11 +100,22 @@ test('certified snapshots cannot mutate subsequent endpoint poses',()=>{
  first.endpoint.byId.get('parent').x=999;
  assert.equal(a.snapshot().endpoint.byId.get('parent').x,x);
 });
-test('existing dense and nested fixtures with unresolved contextual contacts withhold endpoints',()=>{
+test('dense and nested disclosure resolve contacts while distant landmarks stay stationary',()=>{
  for(const name of ['dense','nested']){
-  const f=fixture(name),end=run(createIslandDisclosure(sceneFor(f,false),sceneFor(f,true)));
-  assert.equal(end.status,'blocked');
-  assert.equal(end.endpoint,null);
-  assert.ok(end.conflicts.length>0);
+  const f=fixture(name),before=sceneFor(f,false),end=run(createIslandDisclosure(before,sceneFor(f,true)));
+  assert.equal(end.status,'settled',name);
+  assert.ok(end.endpoint);assert.equal(end.conflicts.length,0);
+  assert.deepEqual(xy(end.endpoint.byId.get('distant')),xy(before.byId.get('distant')));
+  assert.deepEqual(xy(end.endpoint.byId.get('root')),xy(before.byId.get('root')));
+  for(const a of end.endpoint.nodes)for(const b of end.endpoint.nodes)if(a.id!==b.id)
+   assert.ok(Math.hypot(a.x-b.x,a.y-b.y)+1e-6>=a.radius+b.radius+16,a.id+' overlaps '+b.id);
  }
+});
+
+test('sparse 10k disclosure does not relocate contextual sibling branches',()=>{
+ const f=fixture('10000'),before=sceneFor(f,false),end=run(createIslandDisclosure(before,sceneFor(f,true)));
+ assert.equal(end.status,'settled');
+ assert.equal(end.ticks,0);
+ assert.ok(end.contactChecks<200000);
+ for(const n of before.nodes)assert.deepEqual(xy(end.endpoint.byId.get(n.id)),xy(n));
 });
