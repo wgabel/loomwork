@@ -8,9 +8,11 @@ import {packIslandScene,createStructuralIslandPlan,projectStructuralIslandPlan} 
 import {displayedBaseline} from '../canvas/live-disclosure-motion.js';
 import {readCanvasTheme} from '../presentation/theme.js';
 import {fixture,sceneFor,initialExpanded} from './fixtures.js';
+import {drawIslandOverlay} from './island-overlay.js';
 
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
-const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
+const theme=readCanvasTheme(document.documentElement);
+const renderer=new CanvasRenderer(canvas,theme);
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false,structuralPlan=null,openBranches=new Set(),selectedId='parent',resetStrategy=null;
 const dynamic=()=>byId('motion-strategy').value==='island-dynamic';
@@ -40,6 +42,8 @@ canvas.dataset.transition='idle';
 function draw(now){
  viewport.motion.advance(now);
  if(viewport.scene)renderer.draw(viewport.scene,viewport.index,camera,dynamic()?selectedId:'parent',{now,reducedMotion:motion.matches});
+ if(viewport.scene&&islandMode()&&byId('island-outlines').checked&&(!transition.active||islandIntent))
+  drawIslandOverlay(canvas,viewport.scene,camera,theme,{plan:structuralPlan,selectedId:dynamic()?selectedId:'parent'});
  if(transition.active&&liveBefore&&viewport.scene?.relaxation&&now-lastMetrics>=150){
   lastMetrics=now;scene=transition.target;metrics(solveMs);
  }
@@ -126,7 +130,7 @@ function reset(){
  const started=performance.now();
  expanded=false;liveBefore=null;islandIntent=false;
  strictFixture=islandMode();resetStrategy=byId('motion-strategy').value;
- byId('branch-controls').hidden=!dynamic();selectedId='parent';
+ byId('branch-controls').hidden=!dynamic();byId('outline-controls').hidden=!strictFixture;selectedId='parent';
  f=fixture(byId('scenario').value,{island:strictFixture});
  openBranches=initialExpanded(f);
  const raw=sceneFor(f,dynamic()?openBranches:false);
@@ -185,6 +189,7 @@ byId('layout-policy').addEventListener('change',reset);
 byId('reset').addEventListener('click',reset);
 byId('fit').addEventListener('click',fit);
 byId('disclose').addEventListener('click',disclose);
+byId('island-outlines').addEventListener('change',invalidate);
 byId('branch-target').addEventListener('change',e=>selectBranch(e.target.value));
 bindCanvas(canvas,{camera,invalidate,pick:(point,{touch})=>{
  if(!dynamic())return null;
