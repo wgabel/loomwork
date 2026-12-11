@@ -1790,8 +1790,8 @@ try{
    canvas.dataset.transition==='idle'&&canvas.dataset.cameraTransition==='idle'&&
    document.querySelector('#folder-table').hidden;
  });
- const painted=()=>mobile.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
- await painted();
+ const pinchPainted=()=>mobile.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ await pinchPainted();
  const cdp=await mobile.context().newCDPSession(mobile);
  try{
   const rect=await mobile.locator('#canvas').boundingBox(),cx=rect.x+rect.width/2,cy=rect.y+rect.height/2;
@@ -1802,9 +1802,9 @@ try{
   assert.ok(await mobile.evaluate(points=>points.every(p=>document.elementFromPoint(p.x,p.y)?.id==='canvas'),touchPoints),'pinch contacts must hit the Structure canvas');
   const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
   await touch('touchStart',touchPoints);
-  await painted();
+  await pinchPainted();
   await touch('touchMove',[{x:cx-60,y:cy,id:1},{x:cx+60,y:cy,id:2}]);
-  await painted();
+  await pinchPainted();
   await touch('touchEnd',[]);
   try{
    await mobile.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before*1.5,beforeZoom);
