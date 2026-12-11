@@ -34,10 +34,15 @@ function settingsFor(config){
 export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,config={},constrained=()=>true}={}){
  if(typeof constrained!=='function')throw new Error('Invalid island constraint');
  if(!finite(gap)||gap<0||gap>1e12)throw new Error('Invalid island gap');
- const settings=settingsFor(config),ids=new Set();
+ const settings=settingsFor(config),ids=new Set(),occupied=new Map();
  const bodies=input.map(b=>{
   if(typeof b.id!=='string'||!b.id||ids.has(b.id)||![b.x,b.y,b.radius,b.vx??0,b.vy??0].every(finite)||b.radius<0||Math.max(Math.abs(b.x),Math.abs(b.y),b.radius)>1e12)throw new Error('Invalid island body');
   ids.add(b.id);
+  if(b.occupied){
+   const o=b.occupied;
+   if(![o.x,o.y,o.radius].every(finite)||o.radius<0)throw new Error('Invalid occupied island disk');
+   occupied.set(b.id,{dx:o.x-b.x,dy:o.y-b.y,radius:o.radius});
+  }
   const fixed=Boolean(b.fixed),v=fixed?{x:0,y:0}:limited(b.vx??0,b.vy??0,settings.maxSpeed);
   return {id:b.id,x:b.x,y:b.y,radius:b.radius,fixed,vx:v.x,vy:v.y};
  });
@@ -95,6 +100,64 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
  const speed=()=>bodies.reduce((max,b)=>Math.max(max,Math.hypot(b.vx,b.vy)),0);
  maxSpeed=speed();classify(true);
  if(status==='running'&&!contacts.length&&maxSpeed===0)status='settled';
+ // Full target reservations drive the soft forces. Already painted
+ // members have a smaller, offset occupied disk. Project proposed travel
+ // onto non-penetrating contact half-spaces before committing any pose.
+ // For a relative linear sweep, maintaining the separating projection on
+ // the initial normal is a sufficient clearance condition. Existing
+ // overlap cannot deepen. Fixed bodies have zero mobility.
+ function guardTravel(travel){
+  if(!occupied.size||!travel.size)return true;
+  const maxTravel=settings.maxSpeed*H;
+  const disks=[];
+  for(const b of bodies){
+   const o=occupied.get(b.id);
+   if(o)disks.push({id:b.id,x:b.x+o.dx,y:b.y+o.dy,radius:o.radius});
+  }
+  const index=new SpatialIndex(disks),byId=new Map(disks.map(d=>[d.id,d]));
+  const pairs=[],seen=new Set(),queue=[...travel.keys()],queued=new Set(queue);
+  const zero={x:0,y:0};
+  const get=id=>travel.get(id)??zero;
+  const mobility=id=>bodies[order.get(id)].fixed?0:preferred.has(id)?.15:1;
+  for(let i=0;i<queue.length;i++){
+   const a=byId.get(queue[i]);if(!a)continue;
+   for(const b of index.query({minX:a.x,maxX:a.x,minY:a.y,maxY:a.y},a.radius+index.maxRadius+2*maxTravel+.001)){
+    if(a.id===b.id)continue;
+    const ia=order.get(a.id),ib=order.get(b.id),key=Math.min(ia,ib)+':'+Math.max(ia,ib);
+    if(seen.has(key))continue;seen.add(key);
+    if(++checks>settings.maxChecks){status='budget-exhausted';conflicts=[{ids:[],kind:'occupied-contact-budget'}];return false;}
+    if(!constrained(bodies[Math.min(ia,ib)].id,bodies[Math.max(ia,ib)].id))continue;
+    const dx=b.x-a.x,dy=b.y-a.y,d=Math.hypot(dx,dy),reach=a.radius+b.radius+.0001;
+    if(d>reach+2*maxTravel)continue;
+    const wa=mobility(a.id),wb=mobility(b.id);
+    if(!wa&&!wb)continue;
+    pairs.push({a:a.id,b:b.id,nx:d>EPS?dx/d:1,ny:d>EPS?dy/d:0,slack:Math.max(0,d-reach),wa,wb});
+    if(!queued.has(b.id)){queued.add(b.id);queue.push(b.id);}
+   }
+  }
+  const relative=p=>{const a=get(p.a),b=get(p.b);return (b.x-a.x)*p.nx+(b.y-a.y)*p.ny;};
+  for(let iteration=0;iteration<24;iteration++){
+   let adjusted=false;
+   for(const p of pairs){
+    const deficit=-p.slack-relative(p);
+    if(deficit<=1e-10)continue;
+    const a=get(p.a),b=get(p.b),total=p.wa+p.wb;
+    if(p.wa)travel.set(p.a,limited(a.x-p.nx*deficit*p.wa/total,a.y-p.ny*deficit*p.wa/total,maxTravel));
+    if(p.wb)travel.set(p.b,limited(b.x+p.nx*deficit*p.wb/total,b.y+p.ny*deficit*p.wb/total,maxTravel));
+    adjusted=true;
+   }
+   if(!adjusted)break;
+  }
+  // If the bounded projection did not converge, shorten the entire
+  // proposed step to a certified fraction rather than permit penetration.
+  let fraction=1;
+  for(const p of pairs){
+   const closing=-relative(p);
+   if(closing>p.slack+1e-8)fraction=Math.min(fraction,p.slack/closing);
+  }
+  if(fraction<1)for(const d of travel.values()){d.x*=fraction;d.y*=fraction;}
+  return true;
+ }
  function step(dt){
   if(status!=='running')return status;
   if(!finite(dt)||Math.abs(dt-H)>1e-9)throw new Error('Expected fixed 1/60 second island step');
@@ -113,12 +176,19 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
    offer(c.a,-c.nx*force*wa/total,-c.ny*force*wa/total);
    offer(c.b,c.nx*force*wb/total,c.ny*force*wb/total);
   }
+  const travel=new Map();
   for(const b of bodies){
    if(b.fixed||!active.has(b.id))continue;
    const f=forces.get(b.id)??{x:0,y:0};
    const a=limited(f.x-settings.damping*b.vx,f.y-settings.damping*b.vy,settings.maxAcceleration);
    const v=limited(b.vx+a.x*H,b.vy+a.y*H,settings.maxSpeed);
-   b.vx=v.x;b.vy=v.y;b.x+=b.vx*H;b.y+=b.vy*H;
+   travel.set(b.id,{x:v.x*H,y:v.y*H});
+  }
+  if(!guardTravel(travel))return status;
+  for(const [id,d] of travel){
+   const b=bodies[order.get(id)];
+   b.vx=d.x/H;b.vy=d.y/H;b.x+=d.x;b.y+=d.y;
+   if(d.x||d.y)active.add(id);
   }
   maxSpeed=speed();classify();
   if(status!=='running')return status;

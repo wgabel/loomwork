@@ -2,7 +2,7 @@ import {createDemo,createPartnerDemo} from './infrastructure/demo.js';
 import {WorkspaceSession} from './application/workspace.js';
 import {isSpatialProjection} from './canvas/projections.js';
 import {ProjectionTransition} from './canvas/morph.js';
-import {StructureScenes} from './canvas/structure-scenes.js';
+import {StructureScenes,structureMotionStrategy} from './canvas/structure-scenes.js';
 import {withGeometry} from './canvas/disclosure-geometry.js';
 import {OrganizationClient} from './application/organization-client.js';
 import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
@@ -353,7 +353,7 @@ function animateProjection(reason,anchorId=null,options={}){
   // Local spatial operations use the chosen damped endpoint response.
   // Bulk and cross-projection morphs retain their bounded-duration reference
   // timing: the coordinate systems may be radically different.
-  const strategy=spatial()&&!['view','expand-all','collapse-all','overview','organization-added'].includes(reason)&&options.action!=='reset-all'?'endpoint-pd':'bounded-smoothstep';
+  const strategy=structureMotionStrategy(view(),reason,options);
   transition.start(to,target,{duration:reducedMotion.matches?0:450,strategy,onComplete:metrics=>{
     updatePanels();canvas.dataset.transition='idle';
     if(view()==='folder')showFolder();

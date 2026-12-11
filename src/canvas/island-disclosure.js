@@ -1,4 +1,5 @@
 import {buildIslandRegistry,translateIslandScene} from './island-registry.js';
+import {enclosingDisk} from './island-reservation.js';
 import {createIslandDynamics} from './island-dynamics.js';
 import {placeChildren,withGeometry} from './disclosure-geometry.js';
 import {auditIslandLayout,projectStructuralIslandPlan} from './island-placement.js';
@@ -113,7 +114,11 @@ export function createIslandDisclosure(previous,target,{mode='radial',gap=16,pad
  }
  // All distinct bodies collide, including parent/child bodies. Keep
  // root/leaf families rigid; do not decompose them into local obstacles.
- const solver=createIslandDynamics(registry.bodies,{seedIds:[...seeds],preferredIds:[...preferred],gap,config});
+ const inputs=registry.bodies.map(b=>{
+  const members=b.memberIds.map(id=>previous.byId.get(id)).filter(Boolean);
+  return members.length?{...b,occupied:enclosingDisk(members[0],members.slice(1))}:b;
+ });
+ const solver=createIslandDynamics(inputs,{seedIds:[...seeds],preferredIds:[...preferred],gap,config});
  let endpoint=null,endpointConflicts=[],audited=false;
  function project(s){
   const deltas=new Map(s.bodies.map(b=>{const origin=bodies.get(b.id);return [b.id,{x:b.x-origin.x,y:b.y-origin.y}];}));

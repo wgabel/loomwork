@@ -2,6 +2,7 @@ import {project,isSpatialProjection} from './projections.js';
 import {incrementalDisclosure} from './incremental-disclosure.js';
 import {anchor,withGeometry,pointBounds} from './disclosure-geometry.js';
 import {SpatialIndex} from './spatial.js';
+import {packIslandScene} from './island-placement.js';
 
 const sameParent=(a,b)=>(a.parentId??null)===(b.parentId??null);
 const pinMap=prefs=>new Map(prefs.snapshot().map(p=>[p.id,p]));
@@ -48,6 +49,14 @@ function compatible(previous,cold){
  return true;
 }
 
+/** Shared transition policy for Structure hosts. Island disclosure is an
+ * explicit experimental policy; the deployed app retains endpoint PD. */
+export function structureMotionStrategy(view,reason,{action,islands=false}={}){
+ const local=isSpatialProjection(view)&&!['view','expand-all','collapse-all','overview','organization-added'].includes(reason)&&action!=='reset-all';
+ if(islands&&local&&['branch','focus'].includes(reason))return 'island-force';
+ return local?'endpoint-pd':'bounded-smoothstep';
+}
+
 /** Logical target history, scoped to a workspace and spatial projection.
  * Never cache a borrowed morph frame or a mutable pointer-drag preview.
  * Cold algorithms remain the deliberate bulk/reset/topology fallback.
@@ -55,10 +64,17 @@ function compatible(previous,cold){
 export class StructureScenes {
  #workspace=null;#views=new Map();
  clear(){this.#workspace=null;this.#views.clear();}
- build(workspace,view,reason='update',{rowHeight=36,action,id,rejectTerritory=false}={}){
+ build(workspace,view,reason='update',{rowHeight=36,action,id,rejectTerritory=false,islands=false,mode='radial'}={}){
   if(this.#workspace!==workspace){this.clear();this.#workspace=workspace;}
   const cold=project(workspace,view,{rowHeight});
   if(!isSpatialProjection(view))return cold;
+  if(islands){
+   // The live island transition plans from the actual displayed scene.
+   // Do not feed it a second incremental endpoint or cache a morph frame.
+   if(['branch','focus'].includes(reason))return cold;
+   const result=packIslandScene(cold,{mode,branchSlots:true});
+   return result.scene;
+  }
   const pins=pinMap(workspace.layoutFor(view)),cached=this.#views.get(view);
   const previous=cached?.scene;
   let scene=cold;
