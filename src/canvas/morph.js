@@ -194,7 +194,7 @@ export class ProjectionTransition {
     if(session.previous!==null)session.intervals.push(now-session.previous);
     session.previous=now;
     this.viewport.setScene(frame.scene,frame.done?undefined:frame.index);
-    if(!session.manualCamera&&frame.done)interpolateCameraPose(this.viewport.camera,session.fromPose,session.target,1);
+    if(!session.manualCamera)interpolateCameraPose(this.viewport.camera,session.fromPose,session.target,frame.progress??0);
     this.draw(now);session.cpu.push(this.now()-tick);
     if(!frame.done)return true;
     this.#session=null;
