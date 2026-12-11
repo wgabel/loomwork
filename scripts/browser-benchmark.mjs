@@ -130,8 +130,8 @@ try{
    if(process.env.LOOMWORK_SCREENSHOTS)await lab.screenshot({path:join(process.env.LOOMWORK_SCREENSHOTS,'layout-lab-motion-'+(mobile?'mobile':'desktop')+'.png')});
   }finally{await lab.close();}
  }
- // Stall-safe endpoint, live PD and staged island forces: sample actual marker draw positions at fixed camera.
- for(const strategy of ['endpoint-pd','live-pd','island-force'])for(const mobile of [false,true]){
+ // Stall-safe endpoint and live PD: sample actual marker draw positions at fixed camera.
+ for(const strategy of ['endpoint-pd','live-pd'])for(const mobile of [false,true]){
   const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
   const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
   try{
@@ -143,7 +143,7 @@ try{
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
    await lab.evaluate(()=>{
     const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc;
-    window.pdSamples=[];window.pdStalled=false;window.firstIslandEntry=null;
+    window.pdSamples=[];window.pdStalled=false;
     ctx.arc=function(x,y,r,...rest){
      if(Math.abs(r-12)<1e-5&&x>=0&&x<200&&Math.abs(y)<200){
       const m=this.getTransform();window.pdSamples.push([m.a*x+m.e,m.d*y+m.f]);
@@ -151,12 +151,6 @@ try{
        window.pdStalled=true;const stop=performance.now()+500;while(performance.now()<stop){}
       }
      }
-     // The collision fixture's entering radial children have nonzero
-     // world Y, unlike its existing local markers. Record the first
-     // painted child and the corresponding survivor sample.
-     const m=this.getTransform();
-     if(window.firstIslandEntry===null&&m.e!==0&&r>0&&r<=10.00001&&Math.abs(x)<100&&Math.abs(y)>20&&Math.abs(y)<120)
-      window.firstIslandEntry=window.pdSamples.length;
      return arc.call(this,x,y,r,...rest);
     };
    });
@@ -168,13 +162,7 @@ try{
    for(let i=1;i<points.length;i++)assert.ok(Math.hypot(points[i][0]-points[i-1][0],points[i][1]-points[i-1][1])<=12.01,'post-stall marker jump');
    assert.ok(parseFloat(await lab.locator('#motion-time').textContent())>400,'excess time must be discarded');
    assert.ok(Number(await lab.locator('#motion-steps').textContent())<=2);
-   if(strategy==='island-force'){
-    const first=await lab.evaluate(()=>window.firstIslandEntry);
-    assert.ok(first>1,'island must move before a child is painted');
-    const at=points[Math.min(first-1,points.length-1)];
-    for(const p of points.slice(first))assert.ok(Math.hypot(p[0]-at[0],p[1]-at[1])<=.26,'survivor moved during staged reveal');
-   }
-   if(['live-pd','island-force'].includes(strategy)){
+   if(strategy==='live-pd'){
     assert.equal(await lab.locator('#solver-state').textContent(),'settled');
     assert.equal(await lab.locator('#conflicts').textContent(),'0');
     // Interrupt successive reversals while their exiting markers are
@@ -194,7 +182,7 @@ try{
    assert.deepEqual(labErrors,[]);
   }finally{await lab.close();}
  }
- // Strict dense island layout: sample actual world-space canvas markers
+ // Structural dense island layout: sample actual world-space canvas markers
  // after reset and after expansion. Parent/child envelopes must be
  // disjoint even though the graph still connects their anchors.
  for(const mobile of [false,true]){
@@ -245,7 +233,75 @@ try{
    assert.equal(await lab.locator('#solver-state').textContent(),'settled');
    const after=assertIslands(await get(),3);
    for(const a of before.offsets)assert.ok(after.offsets.some(b=>Math.hypot(a[0]-b[0],a[1]-b[1])<1e-5),'root leaf island split during expansion');
-   assert.ok(Math.hypot(after.r.x-before.r.x,after.r.y-before.r.y)>1,'root island should translate as one body');
+   assert.ok(Math.hypot(after.r.x-before.r.x,after.r.y-before.r.y)<1e-5,'preallocated island should not move');
+   assert.equal(await lab.locator('#moved').textContent(),'0');
+   assert.deepEqual(labErrors,[]);
+  }finally{await lab.close();}
+ }
+ // Nested branches use their preallocated independent slots from the
+ // initial frame. Compare actual marker centers with the measured plan.
+ for(const mobile of [false,true]){
+  const lab=await browser.newPage({viewport:mobile?{width:412,height:860}:{width:1100,height:800},deviceScaleFactor:1,hasTouch:mobile,isMobile:mobile,reducedMotion:'no-preference'});
+  const labErrors=[];lab.on('pageerror',e=>labErrors.push(e.message));
+  try{
+   await lab.goto(url+'/src/layout-lab/index.html');
+   await lab.waitForFunction(()=>document.querySelector('#visible').textContent==='3');
+   await lab.selectOption('#motion-strategy','island-force');
+   await lab.selectOption('#scenario','nested');
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   const expected=await lab.evaluate(async()=>{
+    const {fixture,sceneFor}=await import('./fixtures.js');
+    const {createStructuralIslandPlan}=await import('../canvas/island-placement.js');
+    const f=fixture('nested',{island:true}),plan=createStructuralIslandPlan(sceneFor(f,true)).plan;
+    const ids=new Set(f.records.map(n=>n.id));
+    return {closed:plan.scene.nodes.filter(n=>ids.has(n.id)&&n.id!=='distant'),open:plan.scene.nodes.filter(n=>n.id!=='distant')};
+   });
+   await lab.evaluate(()=>{
+    const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc,fill=ctx.fillRect;
+    window.nestedMarkers=[];window.nestedFrames=[];window.nestedStalled=false;window.captureNested=false;
+    ctx.fillRect=function(x,y,w,h){
+     if(x===0&&y===0&&w===canvas.clientWidth&&h===canvas.clientHeight){
+      if(window.captureNested&&window.nestedMarkers.length)window.nestedFrames.push(window.nestedMarkers);
+      window.nestedMarkers=[];
+     }
+     return fill.call(this,x,y,w,h);
+    };
+    ctx.arc=function(x,y,r,...rest){
+     const m=this.getTransform();
+     if(m.e!==0||m.f!==0){
+      window.nestedMarkers.push({x,y,r});
+      if(window.captureNested&&!window.nestedStalled&&r>2&&r<7){
+       window.nestedStalled=true;const stop=performance.now()+500;while(performance.now()<stop){}
+      }
+     }
+     return arc.call(this,x,y,r,...rest);
+    };
+   });
+   await lab.locator('#reset').click();
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle'&&window.nestedMarkers.length>=4);
+   const get=()=>lab.evaluate(()=>window.nestedMarkers);
+   const match=(markers,n)=>markers.some(m=>Math.hypot(n.x-m.x,n.y-m.y)<1e-5&&Math.abs(n.radius-m.r)<1e-5);
+   const before=await get();
+   for(const n of expected.closed)assert.ok(match(before,n),'incorrect collapsed branch placement: '+n.id);
+   await lab.evaluate(()=>{window.captureNested=true;});
+   const control=lab.locator('#disclose');if(mobile)await control.tap();else await control.click();
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   assert.equal(await lab.locator('#solver-state').textContent(),'settled');
+   assert.equal(await lab.locator('#moved').textContent(),'0');
+   assert.equal(await lab.locator('#visible').textContent(),'10');
+   const after=await get();
+   for(const n of expected.open)assert.ok(match(after,n),'incorrect reserved reveal position: '+n.id);
+   const frames=await lab.evaluate(()=>{window.captureNested=false;return window.nestedFrames;});
+   assert.ok(frames.length>4,'reserved reveal must paint intermediate frames');
+   for(const frame of frames)for(const n of expected.closed)assert.ok(match(frame,n),'survivor moved during reserved reveal: '+n.id);
+   await lab.evaluate(async()=>{
+    const control=document.querySelector('#disclose');
+    for(let i=0;i<5;i++){control.click();await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));}
+   });
+   await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
+   assert.equal(await lab.locator('#visible').textContent(),'5');
+   assert.equal(await control.textContent(),'Expand');
+   for(const n of expected.closed)assert.ok(match(await get(),n));
    assert.deepEqual(labErrors,[]);
   }finally{await lab.close();}
  }
