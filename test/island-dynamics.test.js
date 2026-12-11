@@ -133,3 +133,26 @@ test('occupied territory is protected throughout contact propagation, not only a
  assert.equal(byId(s.snapshot(),'far').x,600);
  assert.ok(byId(s.snapshot(),'c').x>152);
 });
+
+test('occupied contact indexing scales with moving islands, not the entire scene each tick',()=>{
+ const local=[disk('grow',0,0,90,{fixed:true}),disk('a',70,0),disk('b',111,0),disk('c',152,0)];
+ // The growing reservation has an offset occupied center. The safety
+ // index must use that occupied center rather than the reservation center.
+ for(const b of local)b.occupied={x:b.x+(b.id==='grow'?-10:0),y:b.y,radius:b.id==='grow'?10:b.radius};
+ const reference=run(createIslandDynamics(local,{seedIds:['grow'],gap:16}));
+ assert.equal(reference.status,'settled');
+ const remote=Array.from({length:10000},(_,i)=>disk('remote-'+i,1000+i%100*80,1000+Math.floor(i/100)*80,8));
+ for(const b of remote)b.occupied={x:b.x,y:b.y,radius:b.radius};
+ const all=[...local,...remote],solver=createIslandDynamics(all,{seedIds:['grow'],gap:16});
+ const result=run(solver);
+ assert.equal(result.status,'settled');assert.equal(result.wokenBodies,4);
+ assert.deepEqual(result.bodies.slice(0,4),reference.bodies);
+ assert.equal(result.ticks,reference.ticks);
+ assert.ok(result.occupiedIndexedEntries>=all.length,'count initial occupied index inserts');
+ assert.ok(result.occupiedIndexedEntries<=all.length+4*result.ticks,'only active occupied bodies may be reindexed');
+ assert.ok(result.contactChecks<20000);
+ for(let i=4;i<all.length;i++){
+  assert.equal(result.bodies[i].x,all[i].x);assert.equal(result.bodies[i].y,all[i].y);
+  assert.equal(result.bodies[i].vx,0);assert.equal(result.bodies[i].vy,0);
+ }
+});
