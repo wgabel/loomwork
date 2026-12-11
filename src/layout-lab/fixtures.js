@@ -2,9 +2,12 @@
  * cold-layout algorithms. Nodes are in parent-before-child order. */
 const node=(id,parentId,x,y,radius=10,pinned=false)=>({id,parentId,name:id,kind:'node',x,y,radius,pinned,root:parentId===null,color:id==='parent'?'#9db8ff':'#7088bf'});
 export const scenarios=['free','collision','pinned','dense','nested','islands','1000','10000'];
-export function fixture(name,{count=3,angle=0}={}){
+export function fixture(name,{count=3,angle=0,island=false}={}){
  const root=node('root',null,-150*Math.cos(angle),-150*Math.sin(angle),20),parent=node('parent','root',0,0,18);
- const records=[root,parent,node('distant','root',350,500,12)];
+ // The strict island scenarios use a genuinely unrelated distant island.
+ // Legacy solvers retain their original controlled marker fixtures.
+ const far=name==='10000'?6000:name==='1000'?2500:500;
+ const records=[root,parent,node('distant',island?null:'root',island?far:350,far,12)];
  if(['collision','pinned','nested'].includes(name)){
   records.push(node('neighbor','root',64,0,12,name==='pinned'),node('neighbor-child','neighbor',110,0,8));
  }
@@ -18,7 +21,7 @@ export function fixture(name,{count=3,angle=0}={}){
  }
  if(name==='1000'||name==='10000'){
   const remaining=Number(name)-records.length;
-  for(let i=0;i<remaining;i++)records.push(node('distant-'+i,'root',500+(i%100)*48,700+Math.floor(i/100)*48,8));
+  for(let i=0;i<remaining;i++)records.push(node('distant-'+i,island?'distant':'root',500+(i%100)*48,700+Math.floor(i/100)*48,8));
  }
  const entering=Array.from({length:count},(_,i)=>node('child-'+i,'parent',0,0,10));
  if(name==='nested')entering.push(node('grandchild-0','child-1',0,0,8),node('grandchild-1','child-1',0,0,8));
