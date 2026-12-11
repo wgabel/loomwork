@@ -11,7 +11,7 @@ import {fixture,sceneFor} from './fixtures.js';
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
 const renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity;
+let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false;
 const viewport=new ViewportRuntime(camera,{draw:now=>{
  if(document.hidden)return false;
  const active=transition.active?transition.advance(now):(draw(now),false);
@@ -22,7 +22,9 @@ const transition=new ProjectionTransition(viewport,{draw,onComplete:report=>{
  byId('motion-time').textContent=report.discardedMs===undefined?'—':report.discardedMs.toFixed(1)+' ms';
  byId('motion-steps').textContent=report.maxSteps===undefined?'—':String(report.maxSteps);
  if(report.relaxation){
-  scene=viewport.scene;metrics(solveMs);
+  scene=viewport.scene;
+  if(islandIntent&&report.relaxation.status!=='settled')expanded=f.entering.every(n=>scene.byId.has(n.id)&&(scene.byId.get(n.id).opacity??1)>0);
+  metrics(solveMs);
   byId('solver-state').textContent=report.relaxation.status;
   byId('solver-detail').textContent=report.relaxation.ticks+' ticks · '+report.relaxation.maxResidual.toFixed(3)+' residual · '+(report.p95CpuMs??0).toFixed(2)+' ms p95 update/draw';
  }
@@ -55,9 +57,9 @@ function present(target,cameraTarget={...camera},options={}){
  canvas.dataset.transition='running';
  byId('motion-time').textContent='—';byId('motion-steps').textContent='—';
  const selected=byId('motion-strategy').value;
- const strategy=options.previous?'live-pd':selected==='live-pd'?'endpoint-pd':selected;
+ const strategy=options.previous?'live-pd':['live-pd','island-force'].includes(selected)?'endpoint-pd':selected;
  transition.start(target,cameraTarget,{duration:motion.matches?0:450,strategy,...options});
- if(options.previous)scene=transition.target;
+ if(options.previous||options.strategy==='island-force')scene=transition.target;
  invalidate();
 }
 function metrics(elapsed=0){
@@ -71,7 +73,7 @@ function metrics(elapsed=0){
    d.maxDisplacement=Math.max(d.maxDisplacement,distance);
   }
   byId('solver-state').textContent=transition.active?'running':scene.relaxation.status;
-  byId('solver-detail').textContent=scene.relaxation.activeGroups+' active · '+scene.relaxation.ticks+' ticks · '+scene.relaxation.maxResidual.toFixed(3)+' residual';
+  byId('solver-detail').textContent=(scene.relaxation.phase?scene.relaxation.phase+' · ':'')+scene.relaxation.activeGroups+' active · '+scene.relaxation.ticks+' ticks · '+scene.relaxation.maxResidual.toFixed(3)+' residual';
  }else{
   byId('solver-state').textContent='—';byId('solver-detail').textContent='—';
  }
@@ -79,19 +81,24 @@ function metrics(elapsed=0){
  byId('distance').textContent=d.maxDisplacement.toFixed(2);
  byId('conflicts').textContent=String(d.conflicts.length);
  byId('time').textContent=elapsed.toFixed(2)+' ms';
- byId('visible').textContent=String(scene.nodes.length);
+ byId('visible').textContent=String(scene.nodes.filter(n=>(n.opacity??1)>0).length);
  byId('disclose').textContent=expanded?'Collapse':'Expand';
  byId('disclose').setAttribute('aria-expanded',String(expanded));
 }
 function reset(){
- expanded=false;liveBefore=null;f=fixture(byId('scenario').value);scene=sceneFor(f,false);
+ expanded=false;liveBefore=null;islandIntent=false;f=fixture(byId('scenario').value);scene=sceneFor(f,false);
  metrics();present(scene,localView());
 }
 function disclose(){
  const before=scene,t=performance.now(),mode=byId('layout-policy').value;
  const wasLive=Boolean(liveBefore);expanded=!expanded;
  const target=sceneFor(f,expanded);
- if(byId('motion-strategy').value==='live-pd'){
+ islandIntent=byId('motion-strategy').value==='island-force';
+ if(islandIntent){
+  liveBefore=displayedBaseline(viewport.scene,viewport.scene);lastMetrics=-Infinity;
+  present(target,{...camera},{strategy:'island-force',mode});
+  solveMs=performance.now()-t;metrics(solveMs);
+ }else if(byId('motion-strategy').value==='live-pd'){
   // Semantic previous scene supplies membership; the visible frame
   // supplies survivor positions. In-flight exits are not physical bodies.
   liveBefore=displayedBaseline(before,viewport.scene);lastMetrics=-Infinity;
