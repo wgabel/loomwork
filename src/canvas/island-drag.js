@@ -1,63 +1,61 @@
-import {BranchDrag,placementFor} from './manual-layout.js';
+import {placementFor} from './manual-layout.js';
 import {buildIslandRegistry} from './island-registry.js';
-import {auditIslandLayout} from './island-placement.js';
-import {withGeometry,translate} from './disclosure-geometry.js';
+import {withGeometry,translate,collision} from './disclosure-geometry.js';
+import {SpatialIndex} from './spatial.js';
+import {pushReservations,makeIslandRoom,applyIslandPush} from './island-push.js';
 
-/** The same manual drag preview as Structure, with island ownership and
- * an audited release. Only an island anchor moves its attached family;
- * dragging a leaf moves that marker. Separate branch islands stay put.
- * Pointer preview is temporary; the returned endpoint alone is committed.
+/** Direct manipulation: the pointer is the kinematic driver, never a
+ * request for a later drop correction. Each move propagates contact
+ * displacement through the current scene; untouched islands keep their
+ * exact positions. A true leaf can leave its home and become independent.
+ * A branch anchor carries its rigid attached leaf family.
  */
 export class IslandDrag {
- constructor(scene,org,id,single=false){
+ constructor(scene,org,id){
   this.original=scene;this.org=org;this.id=id;
-  const registry=buildIslandRegistry(scene);
-  const owner=registry.ownerByNode.get(id),body=registry.bodies.find(b=>b.id===owner);
-  if(!body)throw new Error('Unknown drag node');
-  this.home=registry.bodies.find(b=>b.id===org.get(id).parentId);
   this.isLeaf=org.childrenOf(id).length===0&&org.get(id).parentId!==null;
   this.scene=withGeometry(scene,scene.nodes.map(n=>({...n})));
-  this.ids=new Set(!single&&id===owner&&!this.isLeaf?body.memberIds:[id]);
-  this.drag=new BranchDrag(this.scene,org,id,single,this.scene.nodes.filter(n=>this.ids.has(n.id)));
-  this.index=this.drag.index;
+  this.index=new SpatialIndex(this.scene.nodes);
+  this.dx=0;this.dy=0;
  }
- preview(dx,dy){this.drag.preview(dx,dy);}
- cancel(){this.drag.cancel();}
- get dx(){return this.drag.dx;}
- get dy(){return this.drag.dy;}
- finish(){
-  const requested={x:this.dx,y:this.dy};
-  // Keep the drop preview available as the animation's actual start.
-  // Search a bounded nearest-free correction without moving other islands.
-  const offsets=[{x:0,y:0}];
-  for(const distance of [16,32,64,96,144])for(let i=0;i<8;i++){
-   const a=i*Math.PI/4;offsets.push({x:distance*Math.cos(a),y:distance*Math.sin(a)});
-  }
-  for(const offset of offsets){
-   const dx=requested.x+offset.x,dy=requested.y+offset.y;
-   const nodes=this.original.nodes.map(n=>{
+ preview(dx,dy){
+  const x=dx-this.dx,y=dy-this.dy;
+  if(!x&&!y)return;
+  this.dx=dx;this.dy=dy;
+  const registry=buildIslandRegistry(this.scene),owner=registry.ownerByNode.get(this.id);
+  if(owner===this.id){
+   // A rigid island sweeps through the whole pointer displacement.
+   // The contact pass moves bodies ahead before the driver can cross them.
+   this.scene=applyIslandPush(this.scene,registry,pushReservations(registry.bodies,owner,{x,y},{drive:Math.hypot(x,y)}));
+   const n=this.scene.byId.get(this.id);n.pinned=true;n.worldPinned=true;
+  }else{
+   // A leaf changes the home reservation while inside it. Once outside,
+   // or when it meets a sibling, detach and treat it as its own driver.
+   const home=registry.bodies.find(b=>b.id===owner);
+   const nodes=this.scene.nodes.map(n=>{
     const copy={...n};
-    if(this.ids.has(n.id))translate(copy,dx,dy);
     if(n.id===this.id){
-     copy.pinned=true;copy.worldPinned=true;
-     if(this.isLeaf){
-      const h=this.home,r=copy.footprintRadius??copy.radius;
-      if(!h||Math.hypot(copy.x-h.x,copy.y-h.y)+r>h.radius+1e-6)copy.detached=true;
-      else delete copy.detached;
-     }
+     translate(copy,x,y);copy.pinned=true;copy.worldPinned=true;
+     const r=copy.footprintRadius??copy.radius;
+     if(Math.hypot(copy.x-home.x,copy.y-home.y)+r>home.radius+1e-6||
+      home.memberIds.some(id=>id!==this.id&&collision({...copy,radius:r},this.scene.byId.get(id),16)))copy.detached=true;
     }
     return copy;
    });
-   const endpoint=withGeometry(this.original,nodes);
-   const bodies=buildIslandRegistry(endpoint).bodies;
-   if(auditIslandLayout(endpoint,bodies).length)continue;
-   const placements=nodes.filter(n=>this.ids.has(n.id)&&n.pinned).map(n=>({
-    ...placementFor(endpoint,this.org,n),
-    world:{x:n.x,y:n.y},...(n.detached?{detached:true}:{})
-   }));
-   return {scene:endpoint,placements,accepted:true};
+   const proposed=withGeometry(this.scene,nodes),next=buildIslandRegistry(proposed),driver=next.ownerByNode.get(this.id);
+   this.scene=applyIslandPush(proposed,next,makeIslandRoom(next.bodies,driver));
   }
-  return {scene:this.original,placements:[],accepted:false};
+  this.index=new SpatialIndex(this.scene.nodes);
+ }
+ cancel(){
+  this.scene=this.original;this.index=new SpatialIndex(this.scene.nodes);this.dx=0;this.dy=0;
+ }
+ finish(){
+  const placements=this.scene.nodes.filter(n=>{
+   const old=this.original.byId.get(n.id);
+   return n.pinned&&(n.id===this.id||n.x!==old.x||n.y!==old.y);
+  }).map(n=>({...placementFor(this.scene,this.org,n),world:{x:n.x,y:n.y},...(n.detached?{detached:true}:{})}));
+  return {scene:this.scene,placements,accepted:true};
  }
 }
 
