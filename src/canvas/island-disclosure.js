@@ -103,7 +103,14 @@ export function createIslandDisclosure(previous,target,{mode='radial',gap=16,pad
  if(!['radial','horizontal','vertical'].includes(mode))throw new Error('Unknown island disclosure mode');
  if(!Number.isFinite(gap)||gap<0)throw new Error('Invalid island disclosure gap');
  const detached=new Set(detachedIds);
- const planned=prepare(previous,target,mode,gap,detached),registry=buildIslandRegistry(planned.scene,{padding,detachedIds:detached});
+ const planned=prepare(previous,target,mode,gap,detached);
+ // A contextual ancestor's broad envelope can cover remote siblings and
+ // swallow a growing descendant. During disclosure represent its direct
+ // branches as separate reservations rather than move the whole family.
+ const growing=new Set([...planned.entering].map(id=>planned.parents.get(id))),contextParents=new Set();
+ for(const id of growing)for(let p=planned.parents.get(id);p!==undefined;p=planned.parents.get(p))if(!growing.has(p))contextParents.add(p);
+ const contextual=new Set(planned.scene.nodes.filter(n=>contextParents.has(planned.parents.get(n.id))).map(n=>n.id));
+ const registry=buildIslandRegistry(planned.scene,{padding,detachedIds:detached,contextualIds:contextual});
  const bodies=new Map(registry.bodies.map(b=>[b.id,b])),constrained=territoryConstraint(planned.parents);
  const seeds=new Set(),preferred=new Set();
  for(const id of planned.entering){
@@ -112,7 +119,9 @@ export function createIslandDisclosure(previous,target,{mode='radial',gap=16,pad
   seeds.add(parentBody);preferred.add(parentBody);
  }
  const solver=createIslandDynamics(registry.bodies,{seedIds:[...seeds],preferredIds:[...preferred],gap,config,
-  constrained:(a,b)=>bodies.get(a).detached||bodies.get(b).detached||constrained({id:a,territory:true},{id:b,territory:true})});
+  constrained:(a,b)=>bodies.get(a).detached||bodies.get(b).detached||
+   (contextParents.has(a)||contextParents.has(b)||growing.has(a)&&growing.has(b))||
+   constrained({id:a,territory:true},{id:b,territory:true})});
  let endpoint=null,endpointConflicts=[],audited=false;
  function project(s){
   const deltas=new Map(s.bodies.map(b=>{const origin=bodies.get(b.id);return [b.id,{x:b.x-origin.x,y:b.y-origin.y}];}));
