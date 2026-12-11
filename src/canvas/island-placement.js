@@ -1,6 +1,7 @@
 import {buildIslandRegistry,translateIslandScene} from './island-registry.js';
 import {placeChildren,withGeometry,translate,blocked,firstFree,collision,pointBounds} from './disclosure-geometry.js';
 import {SpatialIndex} from './spatial.js';
+import {preferredChildSlots} from './child-slots.js';
 
 const footprint=n=>({...n,radius:n.footprintRadius??n.radius});
 const TAU=2*Math.PI;
@@ -52,7 +53,7 @@ function compactLeaves(parent,children,gap){
  * deterministic nearest free translation on sampled rays otherwise.
  * Pins are placed first and cannot be displaced.
  */
-export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedIds=[],maxChecks=2000000}={}){
+export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedIds=[],maxChecks=2000000,branchSlots=false}={}){
  if(!['radial','horizontal','vertical'].includes(mode)||!Number.isFinite(gap)||gap<0||!Number.isSafeInteger(maxChecks)||maxChecks<1)throw new Error('Invalid island placement options');
  const initial=buildIslandRegistry(input,{padding,detachedIds}),nodes=new Map(input.nodes.map(n=>[n.id,{...n}]));
  for(const body of initial.bodies){
@@ -69,7 +70,23 @@ export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedId
  const spend=()=>++checks<=maxChecks;
  const fail=kind=>({status:'blocked',scene:null,conflicts:[...conflicts,{ids:[],kind}],checks});
  const ordered=[...registry.bodies.filter(b=>b.fixed),...registry.bodies.filter(b=>!b.fixed)];
- for(const body of ordered){
+ const children=new Map(),slots=new Map();
+ if(branchSlots)for(const b of registry.bodies){
+  if(b.parentBodyId===null)continue;
+  if(!children.has(b.parentBodyId))children.set(b.parentBodyId,[]);
+  children.get(b.parentBodyId).push(b);
+ }
+ for(const original of ordered){
+  let body=original;
+  const context=settled.get(body.parentBodyId);
+  if(branchSlots&&!body.fixed&&context){
+   if(!slots.has(context.id)){
+    const ancestor=settled.get(context.parentBodyId);
+    slots.set(context.id,new Map(preferredChildSlots({parent:context,ancestor,children:children.get(context.id),gap,mode}).map(n=>[n.id,n])));
+   }
+   const slot=slots.get(context.id).get(body.id);
+   body={...body,x:slot.x,y:slot.y};
+  }
   let overlaps=false;
   for(const other of placed.query(pointBounds(body),body.radius+placed.maxRadius+gap)){
    if(!spend())return fail('placement-budget');
@@ -97,7 +114,7 @@ export function packIslandScene(input,{mode='radial',gap=16,padding=0,detachedId
    if(!Number.isFinite(best))return fail('placement-blocked');
   }
   const pose={...body,x:body.x+dx,y:body.y+dy};
-  placed.add(pose);settled.set(body.id,pose);deltas.set(body.id,{x:dx,y:dy});
+  placed.add(pose);settled.set(body.id,pose);deltas.set(body.id,{x:pose.x-original.x,y:pose.y-original.y});
  }
  const scene=translateIslandScene(packed,registry,deltas);
  const violations=auditIslandLayout(scene,[...settled.values()],gap,maxChecks);
