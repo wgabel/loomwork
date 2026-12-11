@@ -73,12 +73,13 @@ test('generated trees preserve ownership, containment, offsets, pin positions an
  }
 });
 
-test('collapse and re-expansion change ownership without changing surviving coordinates',()=>{
- const full=nested(),collapsed=scene(full.nodes.filter(n=>n.id!=='e'));
+test('known branch ownership stays stable across collapse and re-expansion',()=>{
+ const full=nested();full.byId.get('c').childCount=1;
+ const collapsed=scene(full.nodes.filter(n=>n.id!=='e'));
  const a=buildIslandRegistry(full),b=buildIslandRegistry(collapsed);
  assert.equal(a.ownerByNode.get('c'),'c');
- assert.equal(b.ownerByNode.get('c'),'a');
- assert.equal(b.bodies.some(x=>x.id==='c'),false);
+ assert.equal(b.ownerByNode.get('c'),'c');
+ assert.deepEqual(b.bodies.find(x=>x.id==='c').memberIds,['c']);
  assert.deepEqual(buildIslandRegistry(full),a);
  for(const n of collapsed.nodes)assert.deepEqual(n,full.byId.get(n.id));
 });
@@ -89,19 +90,18 @@ test('external visible roots and empty scenes have deterministic independent own
  assert.deepEqual(buildIslandRegistry(scene([])).bodies,[]);
 });
 
-test('explicit contextual branch reservations preserve exclusive ownership and do not detach pins',()=>{
- const s=scene([node('r',null,0,0),node('a','r',100,0),node('b','r',0,100,{pinned:true}),node('c','r',-100,0)]);
+test('only true leaves join the root family; known branches and detached pins remain independent',()=>{
+ const s=scene([node('r',null,0,0),node('a','r',100,0,{childCount:3,collapsed:true}),node('b','r',0,100,{pinned:true}),node('c','r',-100,0)]);
  const base=buildIslandRegistry(s);
- assert.deepEqual(base.bodies[0].memberIds,['r','a','b','c']);
- const reg=buildIslandRegistry(s,{contextualIds:['a','b']});
+ assert.deepEqual(base.bodies.map(b=>[b.id,b.memberIds,b.fixed]),[['r',['r','b','c'],true],['a',['a'],false]]);
+ const reg=buildIslandRegistry(s,{detachedIds:['b']});
  assert.deepEqual(reg.bodies.map(b=>[b.id,b.memberIds,b.parentBodyId,b.fixed,b.detached]),[
-  ['r',['r','c'],null,false,false],['a',['a'],'r',false,false],['b',['b'],'r',true,false]
+  ['r',['r','c'],null,false,false],['a',['a'],'r',false,false],['b',['b'],'r',true,true]
  ]);
  const next=translateIslandScene(s,reg,new Map([['a',{x:10,y:15}]]));
  assert.equal(next.byId.get('a').parentId,'r');
  assert.equal(next.byId.get('a').x,110);
  assert.equal(next.byId.get('b').x,0);
  assert.equal(next.byId.get('c').x,-100);
- assert.throws(()=>buildIslandRegistry(s,{contextualIds:['missing']}));
  assert.deepEqual(buildIslandRegistry(s),base);
 });
