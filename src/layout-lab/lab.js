@@ -24,6 +24,7 @@ const viewport=new ViewportRuntime(camera,{draw:now=>{
 const transition=new ProjectionTransition(viewport,{draw,onComplete:report=>{
  canvas.dataset.transition='idle';resetting=false;
  target=viewport.scene;
+ if(report.relaxation?.status==='settled')persistMovedPins(target);
  if(report.relaxation?.status==='blocked'){
   // Keep the accepted, actually displayed disclosure state after a failed solve.
   const opened=new Set(target.edges.filter(e=>(e.from.opacity??1)>0&&(e.to.opacity??1)>0).map(e=>e.from.id));
@@ -35,6 +36,15 @@ const transition=new ProjectionTransition(viewport,{draw,onComplete:report=>{
 }});
 canvas.dataset.transition='idle';
 function status(message=''){byId('lab-status').textContent=message;}
+function persistMovedPins(scene){
+ const prefs=workspace.layoutFor(VIEW);
+ for(const n of scene.nodes){
+  if(!n.pinned)continue;
+  const pin=prefs.get(n.id,n.parentId??null);
+  if(!pin?.world)continue;
+  prefs.set({...pin,world:{x:n.x,y:n.y},detached:Boolean(n.detached)});
+ }
+}
 function sync(){
  const node=target?.byId.get(workspace?.selectedId);
  const disclose=byId('disclose');
@@ -103,15 +113,13 @@ function beginDrag(candidate){
   drag.cancel();viewport.setScene(drag.original);target=drag.original;sync();invalidate();
  };
  return {
-  move:(dx,dy)=>drag.preview(dx,dy),
+  move:(dx,dy)=>{drag.preview(dx,dy);viewport.setScene(drag.scene,drag.index);},
   cancel:restore,
   finish:()=>{
    if(Math.hypot(drag.dx,drag.dy)*camera.scale<4){restore();return;}
    const result=drag.finish();
    for(const pin of result.placements)workspace.layoutFor(VIEW).set(pin);
-   if(!result.accepted)status('No clear drop position. Try moving the node farther away.');
-   // Start the correction from the displayed drop, never a new cold layout.
-   present(result.scene,structureMotionStrategy(VIEW,'layout',OPTIONS));
+   target=result.scene;viewport.setScene(result.scene,drag.index);sync();invalidate();
   }
  };
 }
