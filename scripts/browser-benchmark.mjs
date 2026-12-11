@@ -1781,16 +1781,39 @@ try{
   await mobile.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  }
  // Exercise the real pointer adapter using CDP touch events (two-finger gesture).
+ // Counts are populated synchronously during rebuild, whereas the zoom output
+ // is published by drawNow on the next frame. Wait for a completed paint
+ // after reload rather than comparing against the HTML's initial 100%.
+ await mobile.waitForFunction(()=>{
+  const canvas=document.querySelector('#canvas');
+  return document.querySelector('#atlas-stage').dataset.layer==='companies'&&
+   canvas.dataset.transition==='idle'&&canvas.dataset.cameraTransition==='idle'&&
+   document.querySelector('#folder-table').hidden;
+ });
+ const painted=()=>mobile.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+ await painted();
  const cdp=await mobile.context().newCDPSession(mobile);
- const rect=await mobile.locator('#canvas').boundingBox(),cx=rect.x+rect.width/2,cy=rect.y+rect.height/2;
- const beforeZoom=parseFloat(await mobile.locator('#zoom').textContent());
- const touch=(type,touchPoints)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints});
- await touch('touchStart',[{x:cx-30,y:cy,id:1},{x:cx+30,y:cy,id:2}]);
- await touch('touchMove',[{x:cx-60,y:cy,id:1},{x:cx+60,y:cy,id:2}]);
- await touch('touchEnd',[]);
- await mobile.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before*1.5,beforeZoom);
- assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
- await cdp.detach();await mobile.close();
+ try{
+  const rect=await mobile.locator('#canvas').boundingBox(),cx=rect.x+rect.width/2,cy=rect.y+rect.height/2;
+  const beforeZoom=parseFloat(await mobile.locator('#zoom').textContent());
+  assert.ok(Number.isFinite(beforeZoom)&&beforeZoom>0&&beforeZoom<=300,'pinch baseline must allow a twofold zoom: '+beforeZoom);
+  // Check that neither initial contact is intercepted by an overlay.
+  const touchPoints=[{x:cx-30,y:cy,id:1},{x:cx+30,y:cy,id:2}];
+  assert.ok(await mobile.evaluate(points=>points.every(p=>document.elementFromPoint(p.x,p.y)?.id==='canvas'),touchPoints),'pinch contacts must hit the Structure canvas');
+  const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+  await touch('touchStart',touchPoints);
+  await painted();
+  await touch('touchMove',[{x:cx-60,y:cy,id:1},{x:cx+60,y:cy,id:2}]);
+  await painted();
+  await touch('touchEnd',[]);
+  try{
+   await mobile.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before*1.5,beforeZoom);
+  }catch(error){
+   const afterZoom=await mobile.locator('#zoom').textContent();
+   throw new Error('Production pinch did not increase zoom: before='+beforeZoom+'%, after='+afterZoom,{cause:error});
+  }
+  assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
+ }finally{await cdp.detach();await mobile.close();}
  // Large editable fixture: real domain commands over intercepted HTTP,
  // separate from the real SQLite save scenario above.
  const largeLinkPage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
