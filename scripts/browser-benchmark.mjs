@@ -14,6 +14,8 @@ import {buildProjectMap,buildHistoryMap} from '../src/canvas/atlas-layout.js';
 import {exampleHistory} from '../src/infrastructure/history-example.js';
 import {focusCamera} from '../src/canvas/atlas-focus.js';
 import {Camera} from '../src/canvas/camera.js';
+import {fixture as islandFixture,sceneFor as islandSceneFor} from '../src/layout-lab/fixtures.js';
+import {createStructuralIslandPlan} from '../src/canvas/island-placement.js';
 import {Workspace} from '../src/application/workspace.js';
 import {project} from '../src/canvas/projections.js';
 import {LayoutPreferences} from '../src/application/layout-preferences.js';
@@ -249,13 +251,9 @@ try{
    await lab.selectOption('#motion-strategy','island-force');
    await lab.selectOption('#scenario','nested');
    await lab.waitForFunction(()=>document.querySelector('#lab-canvas').dataset.transition==='idle');
-   const expected=await lab.evaluate(async()=>{
-    const {fixture,sceneFor}=await import('./fixtures.js');
-    const {createStructuralIslandPlan}=await import('../canvas/island-placement.js');
-    const f=fixture('nested',{island:true}),plan=createStructuralIslandPlan(sceneFor(f,true)).plan;
-    const ids=new Set(f.records.map(n=>n.id));
-    return {closed:plan.scene.nodes.filter(n=>ids.has(n.id)&&n.id!=='distant'),open:plan.scene.nodes.filter(n=>n.id!=='distant')};
-   });
+   const f=islandFixture('nested',{island:true}),plan=createStructuralIslandPlan(islandSceneFor(f,true)).plan;
+   const ids=new Set(f.records.map(n=>n.id));
+   const expected={closed:plan.scene.nodes.filter(n=>ids.has(n.id)&&n.id!=='distant'),open:plan.scene.nodes.filter(n=>n.id!=='distant')};
    await lab.evaluate(()=>{
     const canvas=document.querySelector('#lab-canvas'),ctx=canvas.getContext('2d'),arc=ctx.arc,fill=ctx.fillRect;
     window.nestedMarkers=[];window.nestedFrames=[];window.nestedStalled=false;window.captureNested=false;
@@ -293,6 +291,9 @@ try{
    for(const n of expected.open)assert.ok(match(after,n),'incorrect reserved reveal position: '+n.id);
    const frames=await lab.evaluate(()=>{window.captureNested=false;return window.nestedFrames;});
    assert.ok(frames.length>4,'reserved reveal must paint intermediate frames');
+   assert.equal(await lab.evaluate(()=>window.nestedStalled),true,'exercise a real reveal frame stall');
+   assert.ok(parseFloat(await lab.locator('#motion-time').textContent())>400);
+   assert.ok(Number(await lab.locator('#motion-steps').textContent())<=2);
    for(const frame of frames)for(const n of expected.closed)assert.ok(match(frame,n),'survivor moved during reserved reveal: '+n.id);
    await lab.evaluate(async()=>{
     const control=document.querySelector('#disclose');
