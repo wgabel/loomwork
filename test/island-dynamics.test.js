@@ -150,7 +150,7 @@ test('occupied contact indexing scales with moving islands, not the entire scene
  assert.equal(result.ticks,reference.ticks);
  assert.ok(result.occupiedIndexedEntries>=all.length,'count initial occupied index inserts');
  assert.ok(result.occupiedIndexedEntries<=all.length+4*result.ticks,'only active occupied bodies may be reindexed');
- assert.ok(result.contactChecks<20000);
+ assert.ok(result.contactChecks<100000); // Includes both full reservation audits.
  for(let i=4;i<all.length;i++){
   assert.equal(result.bodies[i].x,all[i].x);assert.equal(result.bodies[i].y,all[i].y);
   assert.equal(result.bodies[i].vx,0);assert.equal(result.bodies[i].vy,0);
