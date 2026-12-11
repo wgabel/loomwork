@@ -19,7 +19,7 @@ test('real workspace disclosure and rendering scene use the force engine',()=>{
  force.dragBy(30,40);
  assert.deepEqual(xy(force.scene().byId.get('design')),fixed);
  const moved=force.scene().byId.get('ux');
- assert.ok(Math.abs(moved.x-child.x-30)<1e-8&&Math.abs(moved.y-child.y-40)<1e-8);
+ assert.deepEqual(xy(moved),child);
  force.endDrag();force.settle();
  assert.deepEqual(xy(force.scene().byId.get('design')),fixed);
  assert.equal(force.scene().byId.get('design').pinned,true);
