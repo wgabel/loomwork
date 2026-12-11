@@ -3,6 +3,7 @@ import {enclosingDisk} from './island-reservation.js';
 import {createIslandDynamics} from './island-dynamics.js';
 import {placeChildren,withGeometry} from './disclosure-geometry.js';
 import {auditIslandLayout,projectStructuralIslandPlan} from './island-placement.js';
+import {makeIslandRoom,applyIslandPush} from './island-push.js';
 
 const footprint=n=>({...n,radius:n.footprintRadius??n.radius});
 const parentsOf=s=>new Map(s.edges.map(e=>[e.to.id,e.from.id]));
@@ -90,6 +91,38 @@ function reservedDisclosure(previous,target){
   enteringIds:[...entering],conflicts:conflicts.map(c=>({...c,ids:[...c.ids]})),
   ticks:0,contactChecks:0,maxResidual:0
  })};
+}
+
+/** Resolve a valid disclosure even when the soft contact solver is
+ * blocked by manual pins or an unsuitable sweep. Start at the actual
+ * displayed survivors, keep the expanding owner anchored, and use the
+ * same unbounded contact propagation as pointer dragging. Existing
+ * occupied disks and the full future envelopes constrain the same
+ * parallel displacement, so the presentation can safely follow it.
+ */
+export function createRoomDisclosure(previous,target,{mode='radial',gap=16,padding=0,detachedIds=[]}={}){
+ const detached=new Set([...detachedIds,...target.nodes.filter(n=>n.pinned&&n.detached).map(n=>n.id)]);
+ const parents=parentsOf(target);
+ // A previously hidden world-pinned leaf is an independent obstacle on
+ // reopening, not a local slot that can overlap the moved home anchor.
+ for(const n of target.nodes)if(!previous.byId.has(n.id)&&n.worldPinned&&n.pinned&&n.childCount===0&&parents.has(n.id))detached.add(n.id);
+ const prepared=prepare(previous,target,mode,gap,detached);
+ const planned=withGeometry(prepared.scene,prepared.scene.nodes.map(n=>detached.has(n.id)?{...n,detached:true}:n));
+ const registry=buildIslandRegistry(planned,{padding,detachedIds:detached});
+ const bodies=registry.bodies.map(b=>{
+  const members=b.memberIds.map(id=>previous.byId.get(id)).filter(Boolean);
+  return members.length?{...b,occupied:enclosingDisk(members[0],members.slice(1))}:b;
+ });
+ const entering=prepared.entering,first=entering.values().next().value;
+ const pivot=registry.ownerByNode.get(parents.get(first))??bodies[0]?.id;
+ const shifts=pivot?makeIslandRoom(bodies,pivot,{gap}):new Map();
+ const endpoint=applyIslandPush(planned,registry,shifts);
+ const final=buildIslandRegistry(endpoint,{padding,detachedIds:detached}).bodies;
+ const conflicts=auditIslandLayout(endpoint,final,gap);
+ const status=conflicts.length?'blocked':'settled';
+ const result={status,visible:visibleOnly(endpoint,entering),endpoint:conflicts.length?null:endpoint,
+  bodies:final.map(b=>({...b,vx:0,vy:0})),enteringIds:[...entering],conflicts,ticks:0,contactChecks:0,maxResidual:0};
+ return {status,step:()=>status,snapshot:()=>result};
 }
 
 /** Headless bridge from disclosure intent to island reservations. Running
