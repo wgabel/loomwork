@@ -46,9 +46,10 @@ export function sceneFor(f,expanded){
   const show=n.parentId===null||visible.has(n.parentId)&&expanded.has(n.parentId);
   if(show)visible.add(n.id);return show;
  }):[...f.records,...(expanded?f.entering:[])]).map(n=>({...n}));
- const byId=new Map(nodes.map(n=>[n.id,n])),counts=new Map();
+ const byId=new Map(nodes.map(n=>[n.id,n])),counts=new Map(),shownCounts=new Map();
+ for(const n of nodes)shownCounts.set(n.parentId,(shownCounts.get(n.parentId)??0)+1);
  for(const n of [...f.records,...f.entering])counts.set(n.parentId,(counts.get(n.parentId)??0)+1);
- for(const n of nodes){n.childCount=counts.get(n.id)??0;n.collapsed=explicit?n.childCount>0&&!expanded.has(n.id):n.id==='parent'&&!expanded;n.depth=n.root?0:n.parentId==='root'?1:2;}
+ for(const n of nodes){n.childCount=counts.get(n.id)??0;n.collapsed=n.childCount>(shownCounts.get(n.id)??0);n.depth=n.root?0:n.parentId==='root'?1:2;}
  const edges=nodes.filter(n=>n.parentId!==null).map(to=>{
   const from=byId.get(to.parentId);
   return {from,to,minX:Math.min(from.x,to.x),minY:Math.min(from.y,to.y),maxX:Math.max(from.x,to.x),maxY:Math.max(from.y,to.y)};
