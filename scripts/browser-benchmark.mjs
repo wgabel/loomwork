@@ -1242,6 +1242,10 @@ try{
  await toolbar.locator('[name=external-name]').fill('External browser vendor');
  await toolbar.getByRole('button',{name:'Add root node',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='External browser vendor'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ // A new root may be placed at the edge of the force layout. Verify that
+ // the real menu button remains actionable without forcing the click.
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
+ await toolbar.getByRole('button',{name:'More selected entity actions'}).click({trial:true});
  await openSecondary(page,'relationships','[name=collaboration-target]');
  await toolbar.getByLabel('Find link target',{exact:true}).fill('');
  await toolbar.locator('[name=collaboration-target]').selectOption('d-0-t-0');

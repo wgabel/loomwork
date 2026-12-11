@@ -363,7 +363,14 @@ function animateProjection(reason,anchorId=null,options={}){
     if(saved)restorePose(target,saved);
     else if(contextFocus)target=contextCamera(to,session.workspace.selectedId)??target;
   }
-  if(reason==='focus'&&spatial()&&contextSelected){const n=to.byId.get(session.workspace.selectedId);if(n){target=accommodateSelection(target,n);contextCorrectionPending=true;}}
+  // Force layout may move the selected marker on every geometry change,
+  // not just explicit focus. Reserve room for its contextual actions at
+  // the destination before animating. Keep the requested zoom unchanged.
+  if(spatial()&&contextSelected&&byId('atlas-stage').dataset.layer==='companies'&&
+     ['focus','organization-added','update','branch','layout','expand-all','collapse-all'].includes(reason)){
+    const n=to.byId.get(session.workspace.selectedId);
+    if(n){target=accommodateSelection(target,n);contextCorrectionPending=true;}
+  }
   if(explorationId!==null&&spatial()){
     const n=to.byId.get(explorationId);
     if(n){target.scale=Math.max(target.scale,3.2);target=accommodateSelection(target,n,{focus:true});contextCorrectionPending=true;}
