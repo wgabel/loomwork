@@ -9,14 +9,23 @@ import {displayedBaseline} from '../canvas/live-disclosure-motion.js';
 import {readCanvasTheme} from '../presentation/theme.js';
 import {fixture,sceneFor,initialExpanded} from './fixtures.js';
 import {drawIslandOverlay} from './island-overlay.js';
+import {StructureScenes,structureMotionStrategy} from '../canvas/structure-scenes.js';
+import {createLaboratoryWorkspace} from './workspace-fixtures.js';
 
 const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new Camera();
 const theme=readCanvasTheme(document.documentElement);
 const renderer=new CanvasRenderer(canvas,theme);
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false,structuralPlan=null,openBranches=new Set(),selectedId='parent',resetStrategy=null,resetting=false,resetFailed=false;
-const dynamic=()=>byId('motion-strategy').value==='island-dynamic';
-const islandMode=()=>dynamic()||byId('motion-strategy').value==='island-force';
+let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false,structuralPlan=null,openBranches=new Set(),selectedId='parent',resetStrategy=null,resetting=false,resetFailed=false,workspace=null,intentScene=null;
+const structureScenes=new StructureScenes();
+const strategyChoice=()=>byId('motion-strategy').value;
+const integrated=()=>['structure','structure-islands'].includes(strategyChoice());
+const candidate=()=>strategyChoice()==='structure-islands';
+const dynamic=()=>integrated()||strategyChoice()==='island-dynamic';
+const islandMode=()=>candidate()||['island-dynamic','island-force'].includes(strategyChoice());
+const structureView=()=>byId('structure-view').value;
+const branchScene=()=>integrated()?intentScene:sceneFor(f,openBranches);
+const branchOpen=id=>integrated()?!workspace?.isCollapsed(id):openBranches.has(id);
 const viewport=new ViewportRuntime(camera,{draw:now=>{
  if(document.hidden)return false;
  const active=transition.active?transition.advance(now):(draw(now),false);
@@ -30,13 +39,23 @@ const transition=new ProjectionTransition(viewport,{draw,onComplete:report=>{
  if(report.relaxation){
   scene=viewport.scene;
   if(islandIntent&&report.relaxation.status!=='settled'){
-   if(dynamic())openBranches=new Set(scene.edges.filter(e=>(e.from.opacity??1)>0&&(e.to.opacity??1)>0).map(e=>e.from.id));
+   if(integrated()){
+    // Reconcile visible navigation only after an experimental blocked solve.
+    // Hidden descendants retain their remembered disclosure state.
+    const opened=new Set(scene.edges.filter(e=>(e.from.opacity??1)>0&&(e.to.opacity??1)>0).map(e=>e.from.id));
+    for(const n of scene.nodes)if(n.childCount>0&&(n.opacity??1)>0&&workspace.isCollapsed(n.id)===opened.has(n.id))workspace.toggle(n.id);
+    intentScene=scene;
+   }else if(dynamic())openBranches=new Set(scene.edges.filter(e=>(e.from.opacity??1)>0&&(e.to.opacity??1)>0).map(e=>e.from.id));
    else expanded=f.entering.every(n=>scene.byId.has(n.id)&&(scene.byId.get(n.id).opacity??1)>0);
   }
   if(dynamic())syncBranchControl();
   metrics(solveMs);
   byId('solver-state').textContent=report.relaxation.status;
   byId('solver-detail').textContent=report.relaxation.ticks+' ticks · '+report.relaxation.maxResidual.toFixed(3)+' residual · '+(report.p95CpuMs??0).toFixed(2)+' ms p95 update/draw';
+ }else if(integrated()){
+  scene=viewport.scene;metrics(solveMs);
+  byId('solver-state').textContent=scene.disclosure?.conflicts?.length?'blocked':'settled';
+  byId('solver-detail').textContent=(report.p95CpuMs??0).toFixed(2)+' ms p95 update/draw';
  }
 }});
 canvas.dataset.transition='idle';
@@ -58,6 +77,20 @@ function fit(){
 }
 function localView(){
  const target=new Camera();
+ if(integrated()&&workspace){
+  const org=workspace.organization,bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
+  for(const n of scene.nodes){
+   if(org.rootOf(n.id)!==org.rootId)continue;
+   bounds.minX=Math.min(bounds.minX,n.x-n.radius);bounds.minY=Math.min(bounds.minY,n.y-n.radius);
+   bounds.maxX=Math.max(bounds.maxX,n.x+n.radius);bounds.maxY=Math.max(bounds.maxY,n.y+n.radius);
+  }
+  if(Number.isFinite(bounds.minX)){
+   target.fit(bounds,viewport.width,viewport.height,Math.min(64,viewport.width*.12,viewport.height*.12));
+   target.scale=Math.min(1.3,target.scale);
+   target.center((bounds.minX+bounds.maxX)/2,(bounds.minY+bounds.maxY)/2,viewport.width,viewport.height);
+   return target;
+  }
+ }
  if(structuralPlan){
   // Fit the connected local family, including hidden slots, without the
   // unrelated remote stress island shrinking the area under examination.
@@ -87,7 +120,7 @@ function present(target,cameraTarget={...camera},options={}){
  canvas.dataset.transition='running';
  byId('motion-time').textContent='—';byId('motion-steps').textContent='—';
  const selected=byId('motion-strategy').value;
- const strategy=options.previous?'live-pd':['live-pd','island-force','island-dynamic'].includes(selected)?'endpoint-pd':selected;
+ const strategy=options.previous?'live-pd':integrated()?structureMotionStrategy(structureView(),'initial'):['live-pd','island-force','island-dynamic'].includes(selected)?'endpoint-pd':selected;
  transition.start(target,cameraTarget,{duration:motion.matches?0:450,strategy,...options});
  if(options.previous||options.strategy==='island-force')scene=transition.target;
  invalidate();
@@ -112,20 +145,21 @@ function metrics(elapsed=0){
  byId('conflicts').textContent=String(d.conflicts.length);
  byId('time').textContent=elapsed.toFixed(2)+' ms';
  byId('visible').textContent=String(scene.nodes.filter(n=>(n.opacity??1)>0).length);
- const isOpen=dynamic()?openBranches.has(selectedId):expanded;
+ const isOpen=dynamic()?branchOpen(selectedId):expanded;
  byId('disclose').textContent=isOpen?'Collapse':'Expand';
  byId('disclose').setAttribute('aria-expanded',String(isOpen));
 }
 function syncBranchControl(){
  const control=byId('branch-target');
- const target=sceneFor(f,openBranches),branches=target.nodes.filter(n=>n.childCount>0);
+ const target=branchScene(),branches=(target?.nodes??[]).filter(n=>n.childCount>0);
  if(!branches.some(n=>n.id===selectedId))selectedId=branches[0]?.id??null;
  control.replaceChildren(...branches.map(n=>new Option(n.name,n.id)));
+ if(integrated()&&selectedId)workspace.select(selectedId);
  control.value=selectedId??'';byId('disclose').disabled=!selectedId||resetting||resetFailed;
 }
 function selectBranch(id){
- if(!dynamic()||resetting||resetFailed||!sceneFor(f,openBranches).byId.get(id)?.childCount)return null;
- selectedId=id;syncBranchControl();metrics(solveMs);invalidate();return id;
+ if(!dynamic()||resetting||resetFailed||!branchScene()?.byId.get(id)?.childCount)return null;
+ selectedId=id;if(integrated())workspace.select(id);syncBranchControl();metrics(solveMs);invalidate();return id;
 }
 function reset(){
  const started=performance.now();
@@ -133,11 +167,18 @@ function reset(){
  expanded=false;liveBefore=null;islandIntent=false;
  strictFixture=islandMode();resetStrategy=byId('motion-strategy').value;
  byId('branch-controls').hidden=!dynamic();byId('outline-controls').hidden=!strictFixture;selectedId='parent';
+ byId('structure-controls').hidden=!integrated();byId('layout-controls').hidden=integrated()&&!candidate();
+ workspace=null;intentScene=null;structureScenes.clear();
  f=fixture(byId('scenario').value,{island:strictFixture});
  openBranches=initialExpanded(f);
  const raw=sceneFor(f,dynamic()?openBranches:false);
  structuralPlan=null;
- if(dynamic()){
+ if(integrated()){
+  workspace=createLaboratoryWorkspace(byId('scenario').value);
+  scene=structureScenes.build(workspace,structureView(),'initial',{islands:candidate(),mode:byId('layout-policy').value});
+  if(!scene){byId('solver-state').textContent='blocked';byId('solver-detail').textContent='Shared island placement could not certify this initial layout.';byId('conflicts').textContent='1';resetFailed=true;byId('disclose').disabled=true;return;}
+  intentScene=scene;
+ }else if(dynamic()){
   const packed=packIslandScene(raw,{mode:byId('layout-policy').value});
   if(!packed.scene){byId('solver-state').textContent='blocked';byId('solver-detail').textContent=packed.conflicts.map(c=>c.kind).join(', ');byId('conflicts').textContent=String(packed.conflicts.length);resetFailed=true;byId('disclose').disabled=true;return;}
   scene=packed.scene;
@@ -152,10 +193,31 @@ function reset(){
  }else scene=raw;
  resetting=dynamic()&&Boolean(viewport.scene);byId('branch-target').disabled=resetting;
  byId('disclose').disabled=resetting;if(dynamic())syncBranchControl();
- metrics(strictFixture?performance.now()-started:0);present(scene,localView());
+ solveMs=strictFixture||integrated()?performance.now()-started:0;
+ metrics(solveMs);present(scene,localView());
+}
+function discloseShared(){
+ if(!selectedId)return;
+ const t=performance.now(),view=structureView(),mode=byId('layout-policy').value,islands=candidate();
+ let target;
+ const accepted=workspace.toggle(selectedId,()=>{
+  target=structureScenes.build(workspace,view,'branch',{islands,mode,rejectTerritory:true});
+  return Boolean(target);
+ });
+ if(!accepted){
+  byId('solver-state').textContent='blocked';byId('solver-detail').textContent='Shared Structure rejected the disclosure.';return;
+ }
+ intentScene=target;syncBranchControl();
+ islandIntent=islands;
+ liveBefore=islands?displayedBaseline(viewport.scene,viewport.scene):null;
+ lastMetrics=-Infinity;
+ if(!islands)scene=target;
+ present(target,{...camera},{strategy:structureMotionStrategy(view,'branch',{islands}),mode});
+ solveMs=performance.now()-t;metrics(solveMs);
 }
 function disclose(){
  if(resetting||resetFailed)return;
+ if(integrated()){discloseShared();return;}
  const before=scene,t=performance.now(),mode=byId('layout-policy').value;
  const wasLive=Boolean(liveBefore);
  if(dynamic()){
@@ -186,10 +248,12 @@ byId('scenario').addEventListener('change',reset);
 // Crossing into/out of island mode changes initial ownership and geometry.
 // Rebuild the closed fixture through the existing animated reset path.
 byId('motion-strategy').addEventListener('change',()=>{
- if(islandMode()!==strictFixture||(strictFixture&&resetStrategy!==byId('motion-strategy').value))reset();
+ const previousIntegrated=['structure','structure-islands'].includes(resetStrategy);
+ if(integrated()||previousIntegrated||islandMode()!==strictFixture||(strictFixture&&resetStrategy!==strategyChoice()))reset();
 });
 // Other strategy choices apply on the next disclosure.
 byId('layout-policy').addEventListener('change',reset);
+byId('structure-view').addEventListener('change',reset);
 byId('reset').addEventListener('click',reset);
 byId('fit').addEventListener('click',fit);
 byId('disclose').addEventListener('click',disclose);
@@ -197,7 +261,7 @@ byId('island-outlines').addEventListener('change',invalidate);
 byId('branch-target').addEventListener('change',e=>selectBranch(e.target.value));
 bindCanvas(canvas,{camera,invalidate,pick:(point,{touch})=>{
  if(!dynamic())return null;
- const n=viewport.pick(point,{touch,target:sceneFor(f,openBranches),eligible:n=>n.childCount>0});
+ const n=viewport.pick(point,{touch,target:branchScene(),eligible:n=>n.childCount>0});
  return n&&selectBranch(n.id);
 },focus:id=>{if(dynamic()&&selectBranch(id))disclose();},beginManipulation:()=>{
  viewport.motion.cancel();transition.releaseCamera();
