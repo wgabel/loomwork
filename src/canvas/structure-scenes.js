@@ -73,7 +73,7 @@ export class StructureScenes {
    // The live island transition plans from the actual displayed scene.
    // Do not feed it a second incremental endpoint or cache a morph frame.
    const pinned=applyIslandPins(cold,workspace.layoutFor(view));
-   if(['branch','focus'].includes(reason))return pinned;
+   if(['branch','focus'].includes(reason))return {...pinned,islandPush:true};
    const result=packIslandScene(pinned,{mode,branchSlots:true});
    return result.scene;
   }
