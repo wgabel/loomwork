@@ -14,7 +14,7 @@ const byId=id=>document.getElementById(id),canvas=byId('lab-canvas'),camera=new 
 const theme=readCanvasTheme(document.documentElement);
 const renderer=new CanvasRenderer(canvas,theme);
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false,structuralPlan=null,openBranches=new Set(),selectedId='parent',resetStrategy=null;
+let f,scene,expanded=false,liveBefore=null,solveMs=0,lastMetrics=-Infinity,islandIntent=false,strictFixture=false,structuralPlan=null,openBranches=new Set(),selectedId='parent',resetStrategy=null,resetting=false,resetFailed=false;
 const dynamic=()=>byId('motion-strategy').value==='island-dynamic';
 const islandMode=()=>dynamic()||byId('motion-strategy').value==='island-force';
 const viewport=new ViewportRuntime(camera,{draw:now=>{
@@ -24,6 +24,7 @@ const viewport=new ViewportRuntime(camera,{draw:now=>{
 }});
 const transition=new ProjectionTransition(viewport,{draw,onComplete:report=>{
  canvas.dataset.transition='idle';
+ if(resetting){resetting=false;byId('branch-target').disabled=false;if(dynamic())syncBranchControl();}
  byId('motion-time').textContent=report.discardedMs===undefined?'—':report.discardedMs.toFixed(1)+' ms';
  byId('motion-steps').textContent=report.maxSteps===undefined?'—':String(report.maxSteps);
  if(report.relaxation){
@@ -120,14 +121,15 @@ function syncBranchControl(){
  const target=sceneFor(f,openBranches),branches=target.nodes.filter(n=>n.childCount>0);
  if(!branches.some(n=>n.id===selectedId))selectedId=branches[0]?.id??null;
  control.replaceChildren(...branches.map(n=>new Option(n.name,n.id)));
- control.value=selectedId??'';byId('disclose').disabled=!selectedId;
+ control.value=selectedId??'';byId('disclose').disabled=!selectedId||resetting||resetFailed;
 }
 function selectBranch(id){
- if(!dynamic()||!sceneFor(f,openBranches).byId.get(id)?.childCount)return null;
+ if(!dynamic()||resetting||resetFailed||!sceneFor(f,openBranches).byId.get(id)?.childCount)return null;
  selectedId=id;syncBranchControl();metrics(solveMs);invalidate();return id;
 }
 function reset(){
  const started=performance.now();
+ resetting=false;resetFailed=false;
  expanded=false;liveBefore=null;islandIntent=false;
  strictFixture=islandMode();resetStrategy=byId('motion-strategy').value;
  byId('branch-controls').hidden=!dynamic();byId('outline-controls').hidden=!strictFixture;selectedId='parent';
@@ -137,21 +139,23 @@ function reset(){
  structuralPlan=null;
  if(dynamic()){
   const packed=packIslandScene(raw,{mode:byId('layout-policy').value});
-  if(!packed.scene){byId('solver-state').textContent='blocked';byId('solver-detail').textContent=packed.conflicts.map(c=>c.kind).join(', ');byId('conflicts').textContent=String(packed.conflicts.length);byId('disclose').disabled=true;return;}
+  if(!packed.scene){byId('solver-state').textContent='blocked';byId('solver-detail').textContent=packed.conflicts.map(c=>c.kind).join(', ');byId('conflicts').textContent=String(packed.conflicts.length);resetFailed=true;byId('disclose').disabled=true;return;}
   scene=packed.scene;
  }else if(strictFixture){
   const packed=createStructuralIslandPlan(sceneFor(f,true),{mode:byId('layout-policy').value});
   if(!packed.plan){
    byId('solver-state').textContent='blocked';byId('solver-detail').textContent=packed.conflicts.map(c=>c.kind).join(', ');
-   byId('conflicts').textContent=String(packed.conflicts.length);byId('disclose').disabled=true;return;
+   byId('conflicts').textContent=String(packed.conflicts.length);resetFailed=true;byId('disclose').disabled=true;return;
   }
   structuralPlan=packed.plan;
   scene=projectStructuralIslandPlan(structuralPlan,raw);
  }else scene=raw;
- byId('disclose').disabled=false;if(dynamic())syncBranchControl();
+ resetting=dynamic()&&Boolean(viewport.scene);byId('branch-target').disabled=resetting;
+ byId('disclose').disabled=resetting;if(dynamic())syncBranchControl();
  metrics(strictFixture?performance.now()-started:0);present(scene,localView());
 }
 function disclose(){
+ if(resetting||resetFailed)return;
  const before=scene,t=performance.now(),mode=byId('layout-policy').value;
  const wasLive=Boolean(liveBefore);
  if(dynamic()){
