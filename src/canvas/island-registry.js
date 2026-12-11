@@ -8,7 +8,7 @@ import {translate,withGeometry} from './disclosure-geometry.js';
  * Detached classification is an input from the spatial placement policy,
  * never a mutation of the model's containment edges.
  */
-export function buildIslandRegistry(scene,{padding=0,detachedIds=[]}={}){
+export function buildIslandRegistry(scene,{padding=0,detachedIds=[],contextualIds=[]}={}){
  if(!Number.isFinite(padding)||padding<0)throw new Error('Invalid island padding');
  const byId=new Map(),order=new Map(),parents=new Map(),hasChildren=new Set();
  for(const n of scene.nodes){
@@ -19,12 +19,13 @@ export function buildIslandRegistry(scene,{padding=0,detachedIds=[]}={}){
   if(!byId.has(from.id)||!byId.has(to.id)||parents.has(to.id)||order.get(from.id)>=order.get(to.id))throw new Error('Expected single parent-before-child island hierarchy');
   parents.set(to.id,from.id);hasChildren.add(from.id);
  }
- const detached=new Set(detachedIds);
+ const detached=new Set(detachedIds),contextual=new Set(contextualIds);
+ for(const id of contextual)if(!byId.has(id))throw new Error('Unknown contextual island: '+id);
  for(const id of detached)if(!parents.has(id)||!byId.get(id)?.pinned)throw new Error('Detached island must be a visible pinned child');
  const ownerByNode=new Map(),families=new Map();
  for(const n of scene.nodes){
   const parent=parents.get(n.id);
-  const own=parent===undefined||hasChildren.has(n.id)||detached.has(n.id);
+  const own=parent===undefined||hasChildren.has(n.id)||detached.has(n.id)||contextual.has(n.id);
   const id=own?n.id:ownerByNode.get(parent);
   ownerByNode.set(n.id,id);
   if(!families.has(id))families.set(id,[]);
