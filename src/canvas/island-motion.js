@@ -61,7 +61,7 @@ function entryOrigins(endpoint,bodies,visible){
   if(p&&home&&owner.get(p.id)===home&&Math.hypot(p.x-home.x,p.y-home.y)<=home.radius+EPS){
    const reach=Math.hypot(n.x-p.x,n.y-p.y)+(n.footprintRadius??n.radius)+index.maxRadius;
    const near=index.query({minX:p.x,maxX:p.x,minY:p.y,maxY:p.y},reach);
-   if(near.every(b=>b.id===home.id||sweepClear({...p,radius:0},footprint(n),b,b)&&Math.hypot(p.x-b.x,p.y-b.y)>=b.radius-EPS))origin=p;
+   if(near.every(b=>b.id===home.id||sweepClear({...p,radius:0},footprint(n),b,b)&&Math.hypot(p.x-b.x,p.y-b.y)>=b.radius+footprint(n).radius-EPS))origin=p;
   }
   origins.set(n.id,origin);
  }
@@ -78,8 +78,11 @@ export class IslandMotion {
   this.Morph=Morph;this.mode=mode;this.now=now;this.target=target;this.detachedIds=detachedIds;
   this.current=freeze(from);this.clock=new BoundedMotionClock();
   this.stats={status:'running',ticks:0,maxResidual:0,conflicts:[],activeGroups:0};
-  this.survivors=subset(this.current,this.current.nodes.filter(n=>opacity(n)>0&&target.byId.has(n.id)));
-  const exiting=this.current.nodes.some(n=>opacity(n)>0&&!target.byId.has(n.id));
+  // A partially revealed marker is not a certified full-size survivor.
+  // Clear it from its actual painted pose before replanning on reversal.
+  // This avoids freezing a child at an unsafe intermediate local slot.
+  this.survivors=subset(this.current,this.current.nodes.filter(n=>opacity(n)===1&&target.byId.has(n.id)&&n.radius===target.byId.get(n.id).radius));
+  const exiting=this.current.nodes.some(n=>opacity(n)>0&&!this.survivors.byId.has(n.id));
   if(exiting)this.beginMorph('exit',this.current,this.survivors,{inPlaceExits:true});
   else this.beginSolve();
  }
