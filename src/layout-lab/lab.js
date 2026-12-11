@@ -116,7 +116,7 @@ function localView(){
  * ProjectionTransition always starts from the actual displayed viewport scene. */
 function present(target,cameraTarget={...camera},options={}){
  viewport.motion.cancel();
- if(!viewport.scene){viewport.setScene(target);Object.assign(camera,cameraTarget);invalidate();return;}
+ if(!viewport.scene){viewport.setScene(target);Object.assign(camera,cameraTarget);invalidate();if(integrated())byId('solver-state').textContent='settled';return;}
  canvas.dataset.transition='running';
  byId('motion-time').textContent='—';byId('motion-steps').textContent='—';
  const selected=byId('motion-strategy').value;
@@ -169,10 +169,12 @@ function reset(){
  byId('branch-controls').hidden=!dynamic();byId('outline-controls').hidden=!strictFixture;selectedId='parent';
  byId('structure-controls').hidden=!integrated();byId('layout-controls').hidden=integrated()&&!candidate();
  workspace=null;intentScene=null;structureScenes.clear();
- f=fixture(byId('scenario').value,{island:strictFixture});
- openBranches=initialExpanded(f);
- const raw=sceneFor(f,dynamic()?openBranches:false);
  structuralPlan=null;
+ // Integrated modes do not construct a coordinate-based fixture scene.
+ // Only the isolated experiments consume its marker templates.
+ f=integrated()?null:fixture(byId('scenario').value,{island:strictFixture});
+ openBranches=f?initialExpanded(f):new Set();
+ const raw=f?sceneFor(f,dynamic()?openBranches:false):null;
  if(integrated()){
   workspace=createLaboratoryWorkspace(byId('scenario').value);
   scene=structureScenes.build(workspace,structureView(),'initial',{islands:candidate(),mode:byId('layout-policy').value});
