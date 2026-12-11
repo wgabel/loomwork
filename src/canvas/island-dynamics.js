@@ -1,4 +1,5 @@
 import {SpatialIndex} from './spatial.js';
+import {blocked,firstFree} from './disclosure-geometry.js';
 import {FIXED_STEP_MS} from './bounded-motion-clock.js';
 
 const H=FIXED_STEP_MS/1000,EPS=1e-7;
@@ -49,6 +50,8 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
  const active=new Set(seedIds),preferred=new Set(preferredIds);
  for(const id of [...active,...preferred])if(!ids.has(id))throw new Error('Unknown island id: '+id);
  for(const b of bodies)if(b.vx||b.vy)active.add(b.id);
+ let stalled=0,escape=null;
+ const attempted=new Set();
  let status='running',ticks=0,checks=0,stable=0,contacts=[],conflicts=[],maxSpeed=0,occupiedIndexedEntries=0;
 
  // The stationary index contains immutable seed positions. Once an
@@ -175,10 +178,45 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
   if(fraction<1)for(const d of travel.values()){d.x*=fraction;d.y*=fraction;}
   return true;
  }
+ // If fixed obstacles balance contact forces, the expanding island can
+ // remain stationary despite a clear escape route for its painted disk.
+ // Sample deterministic straight rays to a free *full reservation*.
+ // Reject rays crossing any occupied disk. Keep fixed pins fixed, count
+ // the search against the same budget, and use normal bounded integration
+ // and occupied-contact projection to follow the selected direction.
+ function findEscape(){
+  for(const id of preferred){
+   const b=bodies[order.get(id)],paint=occupiedPose(b);
+   if(b.fixed||!paint||attempted.has(id)||!contacts.some(c=>(c.a===b&&c.b.fixed)||(c.b===b&&c.a.fixed)))continue;
+   attempted.add(id);
+   let best=null;
+   for(let i=0;i<32;i++){
+    const angle=i*Math.PI/16,u={x:Math.cos(angle),y:Math.sin(angle)},intervals=[],paintIntervals=[];
+    for(const other of bodies){
+     if(other===b||!constrained(b.id,other.id))continue;
+     if(++checks>settings.maxChecks){status='budget-exhausted';conflicts=[{ids:[],kind:'escape-contact-budget'}];return null;}
+     const full=blocked(b,u,b.radius,other,gap+2);
+     if(full)intervals.push(full);
+     const o=occupiedPose(other);
+     if(o){const hit=blocked(paint,u,paint.radius,o,.001);if(hit)paintIntervals.push(hit);}
+    }
+    const distance=firstFree(intervals,0);
+    if(!Number.isFinite(distance)||distance<=EPS||paintIntervals.some(([lo,hi])=>lo<distance&&hi>0))continue;
+    if(!best||distance<best.distance-EPS)best={id,x:b.x+u.x*distance,y:b.y+u.y*distance,distance};
+   }
+   if(best)return best;
+  }
+  return null;
+ }
  function step(dt){
   if(status!=='running')return status;
   if(!finite(dt)||Math.abs(dt-H)>1e-9)throw new Error('Expected fixed 1/60 second island step');
   ticks++;
+  stalled=contacts.length&&maxSpeed<=.05?stalled+1:0;
+  if(!escape&&stalled>=12){
+   escape=findEscape();
+   if(status!=='running')return status;
+  }
   const forces=new Map();
   function offer(b,x,y){
    if(b.fixed)return;
@@ -197,7 +235,15 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
   for(const b of bodies){
    if(b.fixed||!active.has(b.id))continue;
    const f=forces.get(b.id)??{x:0,y:0};
-   const a=limited(f.x-settings.damping*b.vx,f.y-settings.damping*b.vy,settings.maxAcceleration);
+   let a=limited(f.x-settings.damping*b.vx,f.y-settings.damping*b.vy,settings.maxAcceleration);
+   if(escape?.id===b.id){
+    const dx=escape.x-b.x,dy=escape.y-b.y,distance=Math.hypot(dx,dy);
+    if(distance<=.05&&Math.hypot(b.vx,b.vy)<=.5)escape=null;
+    else {
+     const desired=limited(dx*8,dy*8,settings.maxSpeed);
+     a=limited((desired.x-b.vx)/H,(desired.y-b.vy)/H,settings.maxAcceleration);
+    }
+   }
    const v=limited(b.vx+a.x*H,b.vy+a.y*H,settings.maxSpeed);
    travel.set(b.id,{x:v.x*H,y:v.y*H});
   }
