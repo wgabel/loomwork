@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loomwork · Node physics laboratory</title>
+<link rel="stylesheet" href="../styles.css"><link rel="stylesheet" href="../layout-lab/lab.css">
+</head>
+<body class="layout-lab">
+<header class="lab-header">
+ <h1>Node physics</h1>
+ <div class="lab-actions">
+  <button id="disclose" hidden>Expand</button>
+  <button id="pin" disabled>Pin</button>
+  <button id="fit">Fit</button>
+  <button id="reset">Reset</button>
+ </div>
+</header>
+<main class="lab-stage">
+ <canvas id="lab-canvas" tabindex="0" aria-label="Node physics laboratory. Drag a node to move it and its free descendants. Double-click to expand or collapse. Right-click or use Pin to lock or unlock a node. Touch and hold to drag."></canvas>
+ <p id="lab-status" role="status" aria-live="polite"></p>
+</main>
+<script type="module" src="./lab.js"></script>
+</body></html>
