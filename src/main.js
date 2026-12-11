@@ -371,7 +371,7 @@ function animateProjection(reason,anchorId=null,options={}){
   }
   // Only the shared force engine determines spatial destinations. The
   // existing morph explains disclosure, exits and projection switches.
-  const strategy='bounded-smoothstep';
+  const strategy=spatial()&&!['view','expand-all','collapse-all','overview','organization-added'].includes(reason)&&options.action!=='reset-all'?'endpoint-pd':'bounded-smoothstep';
   transition.start(to,target,{duration:reducedMotion.matches?0:450,strategy,onComplete:metrics=>{
     updatePanels();canvas.dataset.transition='idle';
     if(view()==='folder')showFolder();
@@ -450,7 +450,7 @@ function beginLayoutDrag(candidate){
     cancel:release,
     finish:()=>{
       release();
-      if(Math.hypot(x,y)*camera.scale>=4)animateProjection('layout',null,{action:'drag',id:candidate.id});
+      if(Math.hypot(x,y)*camera.scale>=4)animateProjection('layout',null,{action:'drag',id:candidate.id,keepPhysics:true});
     }
   };
 }
@@ -515,7 +515,11 @@ function focus(id) {
 }
 function toggle(id) {
   if(!closeContextEditor({restoreFocus:false}))return;
-  if(session.workspace.toggle(id))animateProjection('branch',id);
+  if(session.workspace.toggle(id)){
+    const w=session.workspace,selected=w.selectedId;
+    if(selected&&w.isCollapsed(id)&&w.organization.pathTo(selected).some(n=>n.id===id))w.select(id);
+    animateProjection('branch',id);
+  }
 }
 function updatePanels(targetScene=viewport.scene) {
   const org=session.workspace.organization;
