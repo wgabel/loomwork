@@ -101,3 +101,15 @@ test('generated two-body contacts settle with finite bounded steps and immutable
   assert.equal(byId(s.snapshot(),'a').x,x);assert.equal(byId(s.snapshot(),'a').y,y);
  }
 });
+
+test('sparse 10k-island scene settles locally without repeatedly auditing distant pairs',()=>{
+ const bodies=[disk('grow',0,0,40,{fixed:true}),disk('near',45,0)];
+ for(let i=0;i<10000;i++)bodies.push(disk('far-'+i,600+(i%100)*80,600+Math.floor(i/100)*80,8));
+ const end=run(createIslandDynamics(bodies,{seedIds:['grow'],gap:4}));
+ assert.equal(end.status,'settled');
+ assert.ok(end.contactChecks<10000);
+ assert.equal(end.wokenBodies,2);
+ for(let i=2;i<bodies.length;i++){
+  assert.equal(end.bodies[i].x,bodies[i].x);assert.equal(end.bodies[i].y,bodies[i].y);
+ }
+});
