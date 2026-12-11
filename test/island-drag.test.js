@@ -49,15 +49,18 @@ test('dragging an island anchor translates only its own family, not a separate n
  assert.deepEqual(result.placements.map(p=>p.id),['p']);
  assert.equal(result.scene.byId.get('p').worldPinned,true);
 });
-test('drag cancellation restores preview and an overlapping drop is corrected without moving a fixed obstacle',()=>{
+test('drag cancellation restores preview and a pinned obstacle yields to the pointer before release',()=>{
  const {org,scene}=fixture([marker('r',null,0,0,{childCount:2}),marker('a','r',64,0),
   marker('p','r',200,0,{childCount:1,pinned:true})]);
  const d=new IslandDrag(scene,org,'a');d.preview(136,0);d.cancel();
  assert.deepEqual(xy(d.scene.byId.get('a')),[64,0]);
- d.preview(136,0);const result=d.finish();
+ d.preview(136,0);
+ assert.deepEqual(xy(d.scene.byId.get('a')),[200,0]);
+ assert.ok(Math.hypot(d.scene.byId.get('p').x-200,d.scene.byId.get('p').y)>0,'neighbor moves before pointer release');
+ const result=d.finish();
  assert.equal(result.accepted,true);clear(result.scene);
- assert.deepEqual(xy(result.scene.byId.get('p')),[200,0]);
- assert.notDeepEqual(xy(result.scene.byId.get('a')),[200,0]);
+ assert.deepEqual(xy(result.scene.byId.get('a')),[200,0]);
+ assert.ok(result.placements.some(p=>p.id==='p'),'update displaced manual pin');
  assert.deepEqual(xy(scene.byId.get('a')),[64,0]);
 });
 test('world pin preferences restore detached membership and position after a hidden leaf is reopened',()=>{
@@ -87,4 +90,23 @@ test('initial branch connections do not cross root leaf markers in the multi-bra
    assert.ok(Math.hypot(n.x-root.x-t*dx,n.y-root.y-t*dy)>=n.radius-1e-6);
   }
  }
+});
+
+test('dragging a rigid branch pushes a chain of neighboring islands before release without tunneling',()=>{
+ const {org,scene}=fixture([marker('r',null,-300,0,{childCount:3}),marker('a','r',0,0,{childCount:1}),
+  marker('leaf','a',0,50),marker('b','r',150,25,{childCount:1,pinned:true}),marker('c','r',210,25,{childCount:1}),
+  marker('far',null,0,500)]);
+ clear(scene);
+ const d=new IslandDrag(scene,org,'a');
+ d.preview(300,0);clear(d.scene);
+ assert.deepEqual(xy(d.scene.byId.get('a')),[300,0]);
+ assert.deepEqual(xy(d.scene.byId.get('leaf')),[300,50]);
+ assert.ok(d.scene.byId.get('b').x>300,'driver cannot pass through a contacted island');
+ assert.ok(d.scene.byId.get('c').x>d.scene.byId.get('b').x);
+ assert.deepEqual(xy(d.scene.byId.get('far')),[0,500]);
+ const b=d.scene.byId.get('b').x;
+ d.preview(100,0);clear(d.scene);
+ assert.deepEqual(xy(d.scene.byId.get('a')),[100,0]);
+ assert.equal(d.scene.byId.get('b').x,b,'moving away must not pull the displaced island back');
+ d.cancel();assert.deepEqual(d.scene.nodes,scene.nodes);
 });
