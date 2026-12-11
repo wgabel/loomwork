@@ -99,14 +99,15 @@ export class IslandMotion {
   const baseline=subset(this.target,nodes);
   // Collapse only changes membership and disclosure styling; no physics.
   if(nodes.length===this.target.nodes.length){
-   this.endpoint=baseline;this.beginMorph('reveal',this.survivors,baseline,{});return;
+   this.endpoint=baseline;this.goal=baseline;this.stage='complete';return;
   }
   const ids=new Set(this.target.nodes.map(n=>n.id));
   this.adapter=createIslandDisclosure(baseline,this.target,{mode:this.mode,detachedIds:this.detachedIds.filter(id=>ids.has(id))});
   this.logical=this.adapter.snapshot();this.last=this.logical;
   this.bodyOwners=new Map();
   for(const b of this.logical.bodies)for(const id of b.memberIds)this.bodyOwners.set(id,b.id);
-  this.stage='move';this.clock.reset();this.morph=new this.Morph(this.survivors,this.paint(this.logical.visible));
+  this.stage='move';this.clock.reset();this.survivorIds=new Set(this.survivors.nodes.map(n=>n.id));
+  this.morph=new this.Morph(this.survivors,this.paint(this.logical.visible));
  }
  paint(scene){
   return withGeometry(scene,scene.nodes.map(n=>{
@@ -124,12 +125,13 @@ export class IslandMotion {
  }
  fail(kind){
   this.stats.status='blocked';this.stats.conflicts=[...this.stats.conflicts,{ids:[],kind}];
-  return this.result(this.report(freeze(this.current),'blocked'),true);
+  return this.result(this.report(freeze(this.current),'blocked'),true,0,0,0);
  }
  updateStats(s){
   this.stats={status:s.status,ticks:s.ticks,maxResidual:s.maxResidual,conflicts:s.conflicts,activeGroups:s.status==='running'?s.bodies.filter(b=>b.vx||b.vy).length:0};
  }
  advance(now,scale){
+  if(this.stage==='complete')return this.result(this.report(this.goal,'settled'),true);
   if(this.stage==='exit'||this.stage==='reveal'){
    const f=this.pd.advance(now,scale),scene=this.morph.sample(f.progress);
    if(f.done&&this.stage==='exit'){
@@ -152,7 +154,7 @@ export class IslandMotion {
    return movingClear(occupied(s.bodies,a),occupied(s.bodies,b));
   };
   const ready=this.morph.sampleLive({logical,previous,alpha:terminal?1:f.alpha,reveal:1,ready:terminal,
-   capPx:12*Math.min(1,f.admittedMs/FIXED_STEP_MS)},scale,new Set(this.survivors.nodes.map(n=>n.id)),validate);
+   capPx:12*Math.min(1,f.admittedMs/FIXED_STEP_MS)},scale,this.survivorIds,validate);
   if(this.morph.liveConflict)return this.fail('unsafe-painted-sweep');
   if(ready&&s.endpoint){
    this.endpoint=s.endpoint;this.survivors=freeze(logical);
