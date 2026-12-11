@@ -14,7 +14,7 @@ const parentsOf=s=>new Map(s.edges.map(e=>[e.to.id,e.from.id]));
  * retain their displayed world position; entering pin templates must
  * already supply the intended world pose.
  */
-function prepare(previous,target,mode,gap){
+function prepare(previous,target,mode,gap,detached){
  const parents=parentsOf(target),oldParents=parentsOf(previous),nodes=new Map(),entering=new Set(),pending=new Map(),siblings=new Map();
  for(const n of target.nodes){
   const old=previous.byId.get(n.id),parent=parents.get(n.id);
@@ -41,8 +41,12 @@ function prepare(previous,target,mode,gap){
   const children=pending.get(template.id);if(!children?.length)continue;
   const parent=nodes.get(template.id),ancestor=nodes.get(parents.get(template.id));
   if(!parent)throw new Error('Expected parent-before-child disclosure scene');
-  const fixed=[parent,...(ancestor?[ancestor]:[]),...(siblings.get(parent.id)??[])].map(footprint);
-  const local=placeChildren(footprint(parent),ancestor&&footprint(ancestor),children.map(footprint),parent,fixed,gap,mode);
+  const fixed=[parent,...(ancestor?[ancestor]:[]),...(siblings.get(parent.id)??[]).filter(n=>!detached.has(n.id))].map(footprint);
+  // Detached pins are independent world-space obstacles, not local
+  // slot constraints. Their reservation is handled by the global solver.
+  const attached=children.filter(n=>!detached.has(n.id));
+  for(const n of children)if(detached.has(n.id))nodes.set(n.id,{...n});
+  const local=placeChildren(footprint(parent),ancestor&&footprint(ancestor),attached.map(footprint),parent,fixed,gap,mode);
   const original=new Map(children.map(n=>[n.id,n]));
   for(const n of local.nodes)nodes.set(n.id,{...n,radius:original.get(n.id).radius});
  }
@@ -97,7 +101,9 @@ function visibleOnly(scene,entering){
  */
 export function createIslandDisclosure(previous,target,{mode='radial',gap=16,padding=0,detachedIds=[],config={}}={}){
  if(!['radial','horizontal','vertical'].includes(mode))throw new Error('Unknown island disclosure mode');
- const planned=prepare(previous,target,mode,gap),registry=buildIslandRegistry(planned.scene,{padding,detachedIds});
+ if(!Number.isFinite(gap)||gap<0)throw new Error('Invalid island disclosure gap');
+ const detached=new Set(detachedIds);
+ const planned=prepare(previous,target,mode,gap,detached),registry=buildIslandRegistry(planned.scene,{padding,detachedIds:detached});
  const bodies=new Map(registry.bodies.map(b=>[b.id,b])),constrained=territoryConstraint(planned.parents);
  const seeds=new Set(),preferred=new Set();
  for(const id of planned.entering){
@@ -126,7 +132,7 @@ export function createIslandDisclosure(previous,target,{mode='radial',gap=16,pad
   snapshot(){
    const s=solver.snapshot();
    return {status:status(),visible:visibleOnly(project(s),planned.entering),
-    endpoint,bodies:s.bodies,enteringIds:[...planned.entering],
+    endpoint:endpoint&&withGeometry(endpoint,endpoint.nodes.map(n=>({...n}))),bodies:s.bodies,enteringIds:[...planned.entering],
     conflicts:[...s.conflicts,...endpointConflicts],ticks:s.ticks,contactChecks:s.contactChecks,maxResidual:s.maxResidual};
   }};
 }
