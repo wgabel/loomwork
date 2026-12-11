@@ -10,7 +10,13 @@ export async function verifyExplorationLab(browser,url){
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     try{
       await page.goto(url+'/src/labs/exploration.html');
-      const idle=()=>page.waitForFunction(()=>document.querySelector('#lab-stage').dataset.transition==='idle');
+      // Event handlers schedule draw() for the next RAF. Until that draw,
+      // the stage still advertises the previous idle state. Cross a paint
+      // boundary before polling, including after synchronous form submits.
+      const idle=async()=>{
+        await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+        await page.waitForFunction(()=>document.querySelector('#lab-stage').dataset.transition==='idle');
+      };
       await idle();await page.selectOption('#scenario','crowded');await idle();
       const sample=async selector=>page.evaluate(async selector=>{
         const stage=document.querySelector('#lab-stage'),shell=document.querySelector('#shell'),node=document.querySelector('[data-id=eng]');
@@ -98,7 +104,10 @@ export async function verifyExplorationLab(browser,url){
       await page.locator('#edit input').fill('Engineering revised');
       const shellAfter=await page.locator('#shell').boundingBox();
       assert.ok(Math.abs(shellBefore.x-shellAfter.x)<2&&Math.abs(shellBefore.y-shellAfter.y)<2,'editor stays in same shell');
-      await page.getByRole('button',{name:'Save',exact:true}).click();await idle();
+      await page.getByRole('button',{name:'Save',exact:true}).click();
+      // Assert the actual committed name, not merely an old idle flag.
+      await page.waitForFunction(()=>document.querySelector('[data-id=eng]').getAttribute('aria-label')==='Engineering revised');
+      await idle();
       assert.equal(await page.locator('[data-id=eng]').getAttribute('aria-label'),'Engineering revised');
       const closing=await sample('#action-toggle');protectedNode(closing);
       assert.ok(closing.some(f=>f.visible&&f.opacity>0&&f.opacity<1),'actual intermediate exit');
