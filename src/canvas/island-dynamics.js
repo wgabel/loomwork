@@ -26,11 +26,13 @@ function settingsFor(config){
  * never move. Callers may carry velocities and painted centers into a
  * replacement solver; membership/reveal/persistence are separate.
  *
- * Only settled snapshots certify full disk clearance (within EPS).
+ * Optional constrained(aId,bId) is a stable symmetric pair policy.
+ * Only settled snapshots certify constrained disk clearance (within EPS).
  * Running snapshots can contain reservation overlaps and MUST NOT
  * authorize child reveal. No RAF, DOM, wall clock or domain mutation.
  */
-export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,config={}}={}){
+export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,config={},constrained=()=>true}={}){
+ if(typeof constrained!=='function')throw new Error('Invalid island constraint');
  if(!finite(gap)||gap<0||gap>1e12)throw new Error('Invalid island gap');
  const settings=settingsFor(config),ids=new Set();
  const bodies=input.map(b=>{
@@ -64,6 +66,7 @@ export function createIslandDynamics(input,{seedIds=[],preferredIds=[],gap=0,con
     if((all||active.has(candidate.id))&&ia>ib)continue;
     if(++checks>settings.maxChecks){status='budget-exhausted';conflicts=[{ids:[],kind:'contact-budget'}];return found;}
     const left=bodies[Math.min(ia,ib)],right=bodies[Math.max(ia,ib)];
+    if(!constrained(left.id,right.id))continue;
     const reach=left.radius+right.radius+gap,dx=right.x-left.x,dy=right.y-left.y;
     const distance=Math.hypot(dx,dy),depth=reach-distance;
     if(depth>EPS)found.push({a:left,b:right,depth,nx:distance>EPS?dx/distance:1,ny:distance>EPS?dy/distance:0});
