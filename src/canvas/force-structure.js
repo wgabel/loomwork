@@ -8,13 +8,13 @@ import {withGeometry} from './scene-geometry.js';
  */
 export class ForceStructure {
  #physics=new NodePhysics(); #target=null;
- constructor(workspace,view='radial'){this.workspace=workspace;this.view=view;this.refresh();}
+ constructor(workspace,view='radial',{markerSize=n=>({radius:n.root?32:n.childCount?26:19})}={}){this.workspace=workspace;this.view=view;this.markerSize=markerSize;this.refresh();}
  get preferences(){return this.workspace.layoutFor(this.view);}
  get size(){return this.#target.nodes.length;}
  refresh({bulk=false,resetIds=new Set()}={}){
   this.#target=project(this.workspace,this.view,{manualLayout:false});
   this.#physics.setPins(this.preferences.snapshot().filter(p=>p.world));
-  this.#physics.replace(this.#target.nodes.map(n=>({...n,focusRadius:n.radius,radius:n.root?32:n.childCount?26:19})),
+  this.#physics.replace(this.#target.nodes.map(n=>({...n,focusRadius:n.radius,...this.markerSize(n,this.workspace.organization)})),
    {spawnNear:!bulk&&this.#target.nodes.length<=256,resetIds});
  }
  adoptDisplayed(scene){if(scene)this.#physics.adoptDisplayed(scene.nodes);}
