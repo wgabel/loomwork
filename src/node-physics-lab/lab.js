@@ -6,6 +6,7 @@ import {structureMarkerRadius} from '../canvas/labels.js';
 import {ForceStructure} from '../canvas/force-structure.js';
 import {readCanvasTheme} from '../presentation/theme.js';
 import {createPhysicsWorkspace} from './fixture.js';
+import {descendantMarkerSize} from './descendant-marker-size.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('lab-canvas'),camera=new Camera();
@@ -31,7 +32,7 @@ function sync(){
  pin.disabled=!n;
  pin.textContent=n&&structure.isPinned(id)?'Unpin':'Pin';
  pin.setAttribute('aria-pressed',String(Boolean(n&&structure.isPinned(id))));
- byId('lab-status').textContent=n?.pinned?n.name+' · Pinned':'';
+ byId('lab-status').textContent=n?n.name+' · '+workspace.organization.descendantCount(id)+' descendants'+(n.pinned?' · Pinned':''):'';
 }
 function changed({settle=false}={}){
  if(settle&&motion.matches)structure.settle();
@@ -47,7 +48,7 @@ function fit(){
 }
 function reset(){
  dragBinding?.cancelDrag();viewport.motion.cancel();
- workspace=createPhysicsWorkspace();structure=new ForceStructure(workspace);
+ workspace=createPhysicsWorkspace();structure=new ForceStructure(workspace,'radial',{markerSize:(node,org)=>descendantMarkerSize(org.descendantCount(node.id))});
  structure.settle();renderer.resetLabels();changed();fit();
 }
 function select(id){

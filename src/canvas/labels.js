@@ -48,7 +48,7 @@ export function structureDisclosure(scene,selectedId,active,hoveredId=null){
 /** Screen-space cap protects visual hierarchy without changing packing or
  * world coordinates. Use the same geometry for labels, rendering and picking. */
 export function structureMarkerRadius(node,scale,table=0){
-  const cap=node.root?34:node.depth===1?26:node.depth===2?19:12;
+  const cap=node.markerCap??(node.root?34:node.depth===1?26:node.depth===2?19:12);
   const natural=node.radius*scale,spatial=Math.min(cap,natural);
   return Math.max(2*(node.opacity??1),spatial+(natural-spatial)*table);
 }
