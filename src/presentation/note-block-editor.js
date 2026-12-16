@@ -17,10 +17,9 @@ function animateRow(row,enter,onDone=()=>{}){
 
 /** Native text editing, no HTML parsing. New bytes are draft-only until
  * EditorSession commits the existing history command. */
-export function noteBlockEditor({document,noteId,loadImage,view,save,compact=false}){
+export function noteBlockEditor({document,noteId,loadImage,view,save}){
   const draft=new NoteDraft(document),root=element('section',undefined,'note-block-editor');
   const heading=element('div',undefined,'note-block-heading');
-  if(!compact)heading.append(element('span','Notes'));
   const picker=element('input');picker.type='file';picker.accept='image/png';picker.multiple=true;picker.hidden=true;
   const list=element('div',undefined,'note-block-list');
   const rows=new Map();
@@ -32,10 +31,11 @@ export function noteBlockEditor({document,noteId,loadImage,view,save,compact=fal
     active=value;
     if(!value){epoch++;endCapture();}
   });
-  const choose=register(button('Add image',()=>picker.click(),'quiet'));
+  const choose=register(button(undefined,()=>picker.click(),'quiet manuscript-attachment'));
+  const icon=element('span','▧','manuscript-attachment-icon');icon.setAttribute('aria-hidden','true');
+  choose.append(icon,element('span','Insert screenshot'));choose.setAttribute('aria-label','Insert PNG screenshot');choose.title='Insert PNG screenshot or paste into the text';
   register(picker);heading.append(choose,picker);
-  if(compact)root.append(list,heading);
-  else root.append(heading,element('p','Paste a PNG screenshot into the text, or choose an image.','muted note-paste-hint'),list);
+  root.append(list,heading);
 
   function endCapture(){
     if(!pending)return;
@@ -83,7 +83,7 @@ export function noteBlockEditor({document,noteId,loadImage,view,save,compact=fal
     if(part.type==='text'){
       const input=register(element('textarea'));input.name='history-content';input.rows=4;
       input.value=part.text;input.setAttribute('aria-label','Notes text');
-      if(compact)input.placeholder='Write a note…';
+      input.placeholder='Write a note…';
       input.addEventListener('focus',()=>{lastText=part;});
       input.addEventListener('input',()=>{draft.setText(part,input.value);view.updateDirty();});
       input.addEventListener('paste',event=>{
@@ -98,13 +98,15 @@ export function noteBlockEditor({document,noteId,loadImage,view,save,compact=fal
     const preview=media.preview(block,()=>part.bytes?Promise.resolve({mime:block.mime,bytes:part.bytes}):loadImage(noteId,block.id));
     const alt=register(element('input'));alt.type='text';alt.maxLength=500;alt.value=block.alt;alt.placeholder='Describe screenshot (optional)';alt.setAttribute('aria-label','Screenshot description');
     alt.addEventListener('input',()=>{draft.setAlt(block.id,alt.value);preview.querySelector('img').alt=alt.value||'Screenshot';view.updateDirty();});
-    const remove=register(button('Remove image',()=>{
+    const remove=register(button('×',()=>{
       if(save.disabled||!draft.remove(block.id))return;
       row.inert=true;unregister(alt);unregister(remove);rows.delete(part);view.updateDirty();
       animateRow(row,false,()=>{media.remove(preview);row.remove();});
       const next=lastText&&rows.get(lastText)?.input;if(next)next.focus({preventScroll:true});
     },'quiet'));
-    row.append(preview,alt,remove);rows.set(part,{row});return row;
+    remove.setAttribute('aria-label','Remove image');remove.title='Remove screenshot';
+    const caption=element('div',undefined,'manuscript-image-caption');caption.append(alt,remove);
+    row.append(preview,caption);rows.set(part,{row});return row;
   }
   for(const part of draft.parts){list.append(mount(part));if(part.type==='text')lastText=part;}
   picker.addEventListener('change',()=>{

@@ -1,5 +1,5 @@
 import {button,element,field} from './dom.js';
-import {contextReferenceLabel,searchContextReferences} from '../application/atlas-query.js';
+import {contextEntity,contextReferenceLabel,searchContextReferences} from '../application/atlas-query.js';
 import {noteDocument,noteText} from '../domain/note-document.js';
 import {noteBlockEditor} from './note-block-editor.js';
 import {historyKinds} from '../domain/history.js';
@@ -10,96 +10,126 @@ export function localHistoryTime(timestamp){
   return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+pad(d.getHours())+':'+pad(d.getMinutes())+':'+pad(d.getSeconds());
 }
 
-/** One form for capture and editing; reference identity never depends on display
- * name. Only a bounded search result and selected references are mounted. */
-export function historyEditor({organization,entry,initialReferences=[],view,session,onSaved,onCancel,loadImage=async()=>null}){
+/** Same command builder for all capture and edit entry points. */
+export function manuscriptCommand({entry=null,id,title='',timestamp,kind='note',document,attachments=[],references=[]}){
+  const firstLine=noteText(document).split(/\r?\n/).map(line=>line.trim()).find(Boolean);
+  const automatic=firstLine?.slice(0,200).replace(/[\uD800-\uDBFF]$/,'').trimEnd()||
+    (document.blocks.some(block=>block.type==='image')?'Screenshot note':'');
+  const name=title.trim()?title:automatic;
+  if(!name)return null;
+  return {type:entry?'history-update':'history-add',id,title:name,timestamp,kind,document,
+    ...(attachments.length?{attachments}:{}),references};
+}
+const kindLabel={note:'Note',meeting:'Meeting',decision:'Decision'};
+const typeLabel={node:'Node',project:'Project',ticket:'Task'};
+const dateLabel=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'});
+const timeLabel=new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',hour12:false});
+function referenceMark(type){
+  const mark=element('span',undefined,'manuscript-reference-mark');mark.dataset.type=type;
+  mark.setAttribute('aria-hidden','true');return mark;
+}
+
+/** One document-first form; metadata disclosure never replaces the draft. */
+export function historyEditor({organization,entry=null,initialReferences=[],view,session,onSaved,loadImage=async()=>null}){
   const original=entry??{title:'',content:'',kind:'note',timestamp:new Date().toISOString(),references:initialReferences};
-  const form=element('form',undefined,'inspector-form');
-  const title=element('input');title.name='history-title';title.required=true;title.maxLength=200;title.value=original.title;
-  const time=element('input');time.type='datetime-local';time.step='1';time.name='history-time';time.required=true;time.value=localHistoryTime(original.timestamp);
+  const form=element('form',undefined,'inspector-form manuscript-form');
+  const paper=element('div',undefined,'manuscript-paper');
+  const title=element('input',undefined,'manuscript-title');title.name='history-title';title.maxLength=200;title.value=original.title;
+  title.placeholder='Title (optional)';title.setAttribute('aria-label','Note title');title.disabled=!view.writable;
+  const time=element('input');time.type='datetime-local';time.step='1';time.name='history-time';time.value=localHistoryTime(original.timestamp);time.disabled=!view.writable;
   const initialTime=time.value;
-  const kind=element('select');kind.name='history-kind';
-  for(const value of historyKinds){const option=element('option',value);option.value=value;kind.append(option);}kind.value=original.kind;
-  const save=element('button',entry?'Save changes':'Save entry');save.type='submit';
+  const kind=element('select');kind.name='history-kind';kind.disabled=!view.writable;
+  for(const value of historyKinds){const option=element('option',kindLabel[value]);option.value=value;kind.append(option);}kind.value=original.kind;
+  const save=element('button','Save','primary');save.type='submit';save.disabled=!view.writable;
   const note=noteBlockEditor({document:noteDocument(original),noteId:entry?.id,loadImage,view,save});
-  const search=element('input');search.type='search';search.placeholder='Search nodes, projects or tickets';search.setAttribute('aria-label','Find reference');
-  const type=element('select');type.setAttribute('aria-label','Reference type');
-  for(const value of ['node','project','ticket']){const option=element('option',value==='node'?'Structure':value==='project'?'Project':'Ticket');option.value=value;type.append(option);}
-  const options=element('select');options.setAttribute('aria-label','Matching reference');
-  const references=original.references.map(ref=>({...ref})),list=element('div',undefined,'history-references');
-  let removals=[];
+  paper.append(title,note.root);
+  const metadata=element('section',undefined,'manuscript-metadata');
+  const summary=element('div',undefined,'manuscript-summary');
+  const stamp=element('span',undefined,'manuscript-stamp');
+  const toggle=button('Details',()=>setExpanded(!expanded),'quiet manuscript-disclosure');
+  toggle.setAttribute('aria-expanded','false');
+  const chevron=element('span','⌄','manuscript-chevron');chevron.setAttribute('aria-hidden','true');toggle.append(chevron);
+  summary.append(stamp,toggle);
+  const chips=element('div',undefined,'manuscript-references');
+  const details=element('div',undefined,'manuscript-details');details.dataset.open='false';details.inert=true;details.setAttribute('aria-hidden','true');
+  const inner=element('div',undefined,'manuscript-details-inner'),fields=element('div',undefined,'manuscript-detail-fields');
+  const dates=element('div',undefined,'manuscript-date-fields');dates.append(field('Date and time',time),field('Type',kind));
+  const references=original.references.map(ref=>({...ref})),list=element('div',undefined,'history-references manuscript-link-list');
+  const search=element('input');search.type='search';search.placeholder='Find a node, project or task…';search.setAttribute('aria-label','Find reference');search.disabled=!view.writable;
+  const matches=element('div',undefined,'manuscript-matches');matches.setAttribute('aria-label','Matching references');
+  fields.append(dates,element('h3','Linked context'),list,search,matches);inner.append(fields);details.append(inner);
+  metadata.append(summary,chips,details);
+  let expanded=false,removals=[],choices=[];
   const key=ref=>JSON.stringify([ref.type,ref.id]);
-  let candidates=[];
+  function setExpanded(value){
+    expanded=value;
+    if(!value&&details.contains(globalThis.document.activeElement))toggle.focus({preventScroll:true});
+    details.inert=!value;details.dataset.open=String(value);details.setAttribute('aria-hidden',String(!value));
+    toggle.setAttribute('aria-expanded',String(value));
+  }
+  function unregister(controls){
+    for(const control of controls){const i=view.controls.indexOf(control);if(i>=0)view.controls.splice(i,1);}
+  }
+  function refreshStamp(){
+    const date=new Date(time.value);
+    const dateText=Number.isFinite(date.getTime())?dateLabel.format(date)+' · '+(!entry&&time.value===initialTime?'at save':timeLabel.format(date)):'Choose a date';
+    stamp.textContent=dateText+' · '+kindLabel[kind.value];
+  }
   function renderChoices(){
-    candidates=searchContextReferences(organization,search.value,30,type.value).filter(r=>!references.some(ref=>key(ref)===key(r.reference)));
-    options.replaceChildren(...candidates.map((r,i)=>{const option=element('option',r.label);option.value=String(i);return option;}));
-    add.disabled=!candidates.length;
+    unregister(choices);choices=[];matches.replaceChildren();
+    const query=search.value.trim();
+    if(!query)return;
+    const candidates=['node','project','ticket'].flatMap(type=>searchContextReferences(organization,query,10,type))
+      .filter(candidate=>!references.some(ref=>key(ref)===key(candidate.reference)));
+    for(const {reference,label} of candidates){
+      const choice=button(undefined,()=>{
+        if(save.disabled)return;
+        references.push({...reference});search.value='';renderReferences();renderChoices();view.updateDirty();search.focus({preventScroll:true});
+      },'quiet manuscript-match');
+      choice.setAttribute('aria-label','Add reference '+label);choice.disabled=!view.writable;
+      choice.append(referenceMark(reference.type),element('span',label),element('small',typeLabel[reference.type]),element('span','+','manuscript-add-mark'));choices.push(choice);matches.append(choice);
+    }
+    view.controls.push(...choices);
+    if(!choices.length)matches.append(element('p','No additional matching entities','muted'));
   }
   function renderReferences(){
-    for(const control of removals){const index=view.controls.indexOf(control);if(index>=0)view.controls.splice(index,1);}
-    removals=[];
-    list.replaceChildren(...references.map((ref,i)=>{
+    unregister(removals);removals=[];chips.replaceChildren();list.replaceChildren();
+    for(const [i,ref] of references.entries()){
+      const entity=contextEntity(organization,ref),label=contextReferenceLabel(organization,ref),name=entity?.name??entity?.title??label;
+      const chip=element('span',undefined,'manuscript-chip');chip.title=typeLabel[ref.type]+': '+label;
+      chip.append(referenceMark(ref.type),element('span',name));chips.append(chip);
       const row=element('div',undefined,'history-reference');
-      const label=contextReferenceLabel(organization,ref);
-      const remove=button('Remove',()=>{if(save.disabled)return;references.splice(i,1);renderReferences();renderChoices();view.updateDirty();},'quiet');
-      remove.setAttribute('aria-label','Remove reference '+label);
-      removals.push(remove);row.append(element('span',label),remove);return row;
-    }));
+      const remove=button('×',()=>{
+        if(save.disabled)return;
+        references.splice(i,1);renderReferences();renderChoices();view.updateDirty();search.focus({preventScroll:true});
+      },'quiet manuscript-remove');
+      remove.setAttribute('aria-label','Remove reference '+label);remove.title='Remove reference';remove.disabled=!view.writable;
+      removals.push(remove);row.append(referenceMark(ref.type),element('span',label),remove);list.append(row);
+    }
     view.controls.push(...removals);
-    if(!references.length)list.append(element('p','General entry · no references','muted'));
+    if(!references.length){
+      chips.append(element('span','No linked context','muted'));
+      list.append(element('p','General entry · no references','muted'));
+    }
   }
-  const add=button('Add reference',()=>{
-    const match=candidates[Number(options.value)];
-    if(!match)return;
-    references.push(match.reference);renderReferences();renderChoices();view.updateDirty();
-  },'quiet');
-  search.addEventListener('input',renderChoices);type.addEventListener('change',renderChoices);
+  search.addEventListener('input',renderChoices);
+  time.addEventListener('input',refreshStamp);kind.addEventListener('change',refreshStamp);
   const dirty=()=>title.value!==original.title||time.value!==initialTime||kind.value!==original.kind||note.dirty()||JSON.stringify(references)!==JSON.stringify(original.references);
-  view.draftChecks.push(dirty);view.controls.push(title,time,kind,search,type,options,add,save);
+  view.draftChecks.push(dirty);view.controls.push(title,time,kind,search,toggle,save);
   form.addEventListener('input',view.updateDirty);form.addEventListener('change',view.updateDirty);
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(note.pending()||save.disabled)return;
-    const id=entry?.id??crypto.randomUUID();
     let timestamp;
-    try{timestamp=time.value===initialTime?original.timestamp:new Date(time.value).toISOString();}catch{view.announce('Enter a valid date and time');return;}
-    const attachments=note.attachments();
-    const command={type:entry?'history-update':'history-add',id,title:title.value,timestamp,kind:kind.value,document:note.document(),...(attachments.length?{attachments}:{}),references};
-    if(await session.run(view,command,dirty))onSaved?.(id);
+    try{timestamp=time.value===initialTime?(entry?original.timestamp:new Date().toISOString()):new Date(time.value).toISOString();}
+    catch{view.announce('Enter a valid date and time','error');setExpanded(true);time.focus();return;}
+    const command=manuscriptCommand({entry,id:entry?.id??crypto.randomUUID(),title:title.value,timestamp,kind:kind.value,
+      document:note.document(),attachments:note.attachments(),references});
+    if(!command){view.announce('Write a note, add a screenshot or enter a title before saving.','error');return;}
+    if(await session.run(view,command,dirty))onSaved?.(command.id);
   });
-  const actions=element('div',undefined,'editor-actions');actions.append(save);
-  if(onCancel){const cancel=button('Cancel',onCancel,'quiet');view.controls.push(cancel);actions.append(cancel);}
-  form.append(field('Title',title),field('Date and time',time),field('Type',kind),note.root,element('h3','References'),list,field('Reference type',type),search,options,add,actions);
-  renderReferences();renderChoices();
-  return form;
-}
-
-/** Quick capture is still the ordinary history-add command. The first
- * meaningful line supplies the required title without another input. */
-export function nodeNoteCommand({id,nodeId,document,attachments=[],timestamp}){
-  const firstLine=noteText(document).split(/\r?\n/).map(line=>line.trim()).find(Boolean);
-  const title=firstLine?.slice(0,200).replace(/[\uD800-\uDBFF]$/,'').trimEnd()||
-    (document.blocks.some(block=>block.type==='image')?'Screenshot note':'');
-  if(!title)return null;
-  return {type:'history-add',id,title,timestamp,kind:'note',document,
-    ...(attachments.length?{attachments}:{}),references:[{type:'node',id:nodeId}]};
-}
-
-/** Minimal form for the selected Structure node. Use the same block editor,
- * draft lifecycle, attachments and revisioned save as the full History form. */
-export function nodeNoteEditor({nodeId,view,session,loadImage}){
-  const form=element('form',undefined,'inspector-form note-capture-form');
-  const save=element('button','Save','primary');save.type='submit';save.disabled=!view.writable;
-  const note=noteBlockEditor({document:{version:1,blocks:[]},loadImage,view,save,compact:true});
-  const dirty=()=>note.dirty();
-  view.draftChecks.push(dirty);view.controls.push(save);
-  form.addEventListener('submit',async e=>{
-    e.preventDefault();
-    if(note.pending()||save.disabled)return;
-    const command=nodeNoteCommand({id:crypto.randomUUID(),nodeId,document:note.document(),attachments:note.attachments(),timestamp:new Date().toISOString()});
-    if(!command){view.announce('Write a note or add an image before saving.','error');return;}
-    await session.run(view,command,dirty);
-  });
-  form.append(note.root,save);
+  const actions=element('div',undefined,'manuscript-actions');actions.append(save);
+  form.append(paper,metadata,actions);
+  refreshStamp();renderReferences();
   return form;
 }
