@@ -496,3 +496,7 @@ The shared Explore panel uses the navigation area while open. Browser checks cov
 ## Structure layer links
 
 Removed the selected HTML buttons, arc drawing and arc picking. The cached spatial tree derives Projects and Notes leaf records from the original node scopes. Only spatial layouts and their pin preferences use that tree. Data commands, editors, searches and layer navigation always use real identities. The browser suite picks both destinations from the rendered scene and checks keyboard access through the owner.
+
+## Selected Structure links
+
+Only an explicit Structure selection contributes its Projects and Notes links to the spatial layout. Overview and deselection omit them entirely. Keep their outlines and connectors dashed and the count centered. Pins survive selection changes.

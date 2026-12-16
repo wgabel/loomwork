@@ -26,24 +26,30 @@ export const isSpatialProjection=view=>view==='radial'||view==='cluster';
 export function project(workspace,view,options={}) {
   if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
   const org=workspace.organization;
-  const tree=isSpatialProjection(view)?spatialTree(org):null;
+  // The implicit overview root is not an explicit selection. Only include
+  // links in the selected branch, before layout, physics and hit indexing.
+  const owner=options.linkOwner===workspace.selectedId?workspace.selectedId:null;
+  const tree=isSpatialProjection(view)&&owner!=null?spatialTree(org):null;
   const organization=tree?.organization??org;
   const layout=organization===org?workspace:{
     organization,visibleRoots:workspace.visibleRoots,layoutFor:v=>workspace.layoutFor(v),
     isCollapsed:id=>workspace.isCollapsed(id),
-    visibleChildren:id=>workspace.visibleChildren(id,organization)
+    visibleChildren:id=>workspace.visibleChildren(id,id===owner?organization:org)
   };
   const scene=registry[view](layout,options);
   // Cluster includes manual anchors in its territory measurement and placement.
   if(view==='radial'&&options.manualLayout!==false)applyManualLayout(scene,layout,workspace.layoutFor(view));
   for(const node of scene.nodes){
-    if(!tree){
+    if(view==='folder'){
       const counts=nodeContextCounts(org,node.id);
       if(counts.projects||counts.history)node.contextCounts=counts;
     }
     const destination=tree?.destinations.get(node.id);
+    // Generated links never inflate a structural collapse badge.
+    if(!destination)node.childCount=org.childrenOf(node.id).length;
     if(destination){
       node.destination=destination;
+      node.linkCount=nodeContextCounts(org,owner)[destination];
       node.color=destination==='projects'?layerColors.projects:layerColors.notes;
     }
     const count=org.work.openCount(node.id);if(count)node.openWork=count;

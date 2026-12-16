@@ -27,19 +27,19 @@ test('collaboration is separate from containment and validates cross-company end
 test('both projections contain the same forest and separate collaboration edges',()=>{
  const w=new Workspace(createPartnerDemo());w.expandAll();
  const radial=project(w,'radial'),folder=project(w,'folder');
- assert.equal(radial.nodes.length,w.spatialOrganization.size);
+ assert.equal(radial.nodes.length,w.organization.size);
  assert.equal(radial.edges.length,radial.nodes.length-3);
  assert.equal(radial.relationships.length,2);
  assert.equal(folder.relationships.length,2);
- assert.deepEqual(radial.nodes.filter(n=>!n.destination).map(n=>n.id).sort(),folder.nodes.map(n=>n.id).sort());
+ assert.deepEqual(radial.nodes.map(n=>n.id).sort(),folder.nodes.map(n=>n.id).sort());
  const internal=radial.nodes.filter(n=>w.spatialOrganization.rootOf(n.id)==='company');
  const external=radial.nodes.filter(n=>w.spatialOrganization.rootOf(n.id)!=='company');
  assert.ok(Math.max(...internal.map(n=>n.x+n.radius))<Math.min(...external.map(n=>n.x-n.radius)));
  assert.equal(radial.byId.get('company').x,0);
  assert.ok(radial.byId.get('ext-studio').radius<radial.byId.get('company').radius);
  const morph=new SceneMorph(radial,folder);assert.equal(morph.sample(.5).relationships.length,2);
- w.focus('ext-studio');assert.equal(w.selectedId,'ext-studio');assert.equal(project(w,'radial').nodes.length,w.spatialOrganization.size);
- w.overview();assert.equal(project(w,'radial').nodes.length,w.spatialOrganization.size);
+ w.focus('ext-studio');assert.equal(w.selectedId,'ext-studio');assert.equal(project(w,'radial').nodes.length,w.organization.size);
+ w.overview();assert.equal(project(w,'radial').nodes.length,w.organization.size);
 });
 
 test('collaboration discovery bounds large choices and preserves selected eligible target',()=>{

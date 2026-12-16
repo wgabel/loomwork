@@ -62,7 +62,7 @@ export class Workspace {
     return {projectionChanged:opened.length>0};
   }
   toggle(id,accept=()=>true) {
-    if (!this.spatialOrganization.childrenOf(id).length) return false;
+    if (!this.#organization.childrenOf(id).length) return false;
     const wasCollapsed=this.#collapsed.has(id);
     if(wasCollapsed)this.#collapsed.delete(id);
     else this.#collapsed.add(id);

@@ -8,11 +8,12 @@ import {withGeometry} from './scene-geometry.js';
  */
 export class ForceStructure {
  #physics=new NodePhysics(); #target=null;
- constructor(workspace,view='radial',{markerSize=n=>({radius:n.root?32:n.childCount?26:19})}={}){this.workspace=workspace;this.view=view;this.markerSize=markerSize;this.refresh();}
+ constructor(workspace,view='radial',{linkOwner=null,markerSize=n=>({radius:n.root?32:n.childCount?26:19})}={}){this.workspace=workspace;this.view=view;this.markerSize=markerSize;this.refresh({linkOwner});}
  get preferences(){return this.workspace.layoutFor(this.view);}
  get size(){return this.#target.nodes.length;}
- refresh({bulk=false,resetIds=new Set()}={}){
-  this.#target=project(this.workspace,this.view,{manualLayout:false});
+ refresh({bulk=false,resetIds=new Set(),linkOwner=this.linkOwner}={}){
+  this.linkOwner=linkOwner;
+  this.#target=project(this.workspace,this.view,{manualLayout:false,linkOwner});
   this.#physics.setPins(this.preferences.snapshot().filter(p=>p.world));
   this.#physics.replace(this.#target.nodes.map(n=>({...n,focusRadius:n.radius,...this.markerSize(n,this.workspace.spatialOrganization)})),
    {spawnNear:!bulk&&this.#target.nodes.length<=256,resetIds});

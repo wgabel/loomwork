@@ -48,6 +48,12 @@ export class CanvasRenderer {
     for (const edge of table>=0.95?[]:scene.edges) {
       const alpha=Math.ceil(Math.min(opacity(edge.from)*emphasis(edge.from),opacity(edge.to)*emphasis(edge.to))*8);
       if (!alpha||(!table&&!visibleNode(edge.to,scale))||!intersects(edge,edgeBounds)) continue;
+      if(edge.to.destination){
+        c.globalAlpha=(1-table)*alpha/8;
+        c.strokeStyle=edge.to.color;c.setLineDash([3/scale,5/scale]);
+        c.beginPath();c.moveTo(edge.from.x,edge.from.y);c.lineTo(edge.to.x,edge.to.y);c.stroke();
+        c.setLineDash([]);c.strokeStyle=theme.edge;continue;
+      }
       if(!edgeGroups.has(alpha))edgeGroups.set(alpha,[]);
       edgeGroups.get(alpha).push(edge);
     }
@@ -69,8 +75,9 @@ export class CanvasRenderer {
     const nodes=index.query(queryBounds).filter(n=>opacity(n)>0&&(visibleNode(n,scale)||table>=0.95||n.id===selectedId));
     const groups=new Map();
     for (const n of nodes) {
-      const alpha=Math.ceil(opacity(n)*emphasis(n)*8)/8,key=n.color+':'+alpha;
-      if (!groups.has(key)) groups.set(key,{color:n.color,alpha,items:[]});
+      const color=n.destination?theme.background:n.color;
+      const alpha=Math.ceil(opacity(n)*emphasis(n)*8)/8,key=color+':'+alpha;
+      if (!groups.has(key)) groups.set(key,{color,alpha,items:[]});
       groups.get(key).items.push(n);
     }
     for (const {color,alpha,items} of groups.values()) {
@@ -86,6 +93,16 @@ export class CanvasRenderer {
     for (const n of nodes) {
       const p=camera.worldToScreen(n.x,n.y),r=structureMarkerRadius(n,scale,table);
       c.globalAlpha=opacity(n)*focusAlpha(n);
+      if(n.destination){
+        c.globalAlpha=opacity(n)*emphasis(n);
+        c.strokeStyle=n.color;c.lineWidth=1.5;c.setLineDash([4,3]);
+        c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.stroke();c.setLineDash([]);
+        if(r>=8){
+          c.font=theme.symbolFont;c.fillStyle=n.color;c.textBaseline='middle';
+          c.fillText(n.linkCount>999?'999+':String(n.linkCount),p.x,p.y,r*1.6);
+          c.textBaseline='top';
+        }
+      }
       if (n.id===selectedId) {
         if(p.x>=0&&p.x<=this.#width&&p.y>=0&&p.y<=this.#height)
           selectedAnchor={left:p.x-r-7,top:p.y-r-7,right:p.x+r+7,bottom:p.y+r+7};

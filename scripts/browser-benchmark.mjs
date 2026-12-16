@@ -22,7 +22,7 @@ async function installStructureProbe(page){
   if(window.forceProbeInstalled)return;
   const {CanvasRenderer}=await import('/src/canvas/renderer.js'),draw=CanvasRenderer.prototype.draw;
   CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
-   window.forceFrame={nodes:scene.nodes.map(n=>({id:n.id,parentId:n.parentId,destination:n.destination,x:n.x,y:n.y,pinned:Boolean(n.pinned),opacity:n.opacity??1})),camera:{x:camera.x,y:camera.y,scale:camera.scale}};
+   window.forceFrame={nodes:scene.nodes.map(n=>({id:n.id,parentId:n.parentId,destination:n.destination,linkCount:n.linkCount,x:n.x,y:n.y,pinned:Boolean(n.pinned),opacity:n.opacity??1})),camera:{x:camera.x,y:camera.y,scale:camera.scale}};
    return draw.call(this,scene,index,camera,...args);
   };
   window.forceProbeInstalled=true;
@@ -1066,7 +1066,10 @@ try{
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'structure-layer-nodes.png')});
  for(const [destination,layerName,scope] of [['projects','projects','#project-scope'],['history','notes','#history-scope']]){
    await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
-   const link=(await structureFrame(page)).nodes.find(n=>n.parentId==='d-0'&&n.destination===destination);
+   const links=(await structureFrame(page)).nodes.filter(n=>n.destination);
+   assert.equal(links.length,2);
+   assert.ok(links.every(n=>n.parentId==='d-0'&&n.linkCount>0));
+   const link=links.find(n=>n.destination===destination);
    assert.ok(link,'Expected a rendered '+destination+' leaf');
    const point=await structurePoint(page,link.id);
    await page.mouse.click(point.x,point.y,{button:'right'});
