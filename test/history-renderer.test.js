@@ -30,3 +30,10 @@ test('selected history decision and note also resolve a toolbar anchor',()=>{
 test('unselected history does not expose a toolbar anchor',()=>{
   assert.equal(draw(null,'example-note-1').anchor,null);
 });
+
+test('history timeline labels use two-digit day and full English month name',()=>{
+  const {rows}=draw('example-note-1');
+  assert.ok(rows.some(r=>r[0]==='02/December'));
+  assert.ok(rows.some(r=>r[0]==='03/December'));
+  assert.ok(!rows.some(r=>r[0]==='12/02'));
+});
