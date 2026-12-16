@@ -1082,6 +1082,31 @@ try{
    assert.match(await page.locator(scope).textContent(),/Engineering/);
    await anchor.click();await settle('companies');
  }
+ // Test the actual painted arc midpoints as well as the separate dashed leaves.
+ for(const [color,layerName] of [['#64d8b0','projects'],['#f3c879','notes']]){
+   await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
+   const owner=await structurePoint(page,'d-0');
+   const point=await page.evaluate(async({color,owner})=>{
+     const canvas=document.querySelector('#canvas'),ctx=canvas.getContext('2d'),rect=canvas.getBoundingClientRect();
+     const arc=ctx.arc;let point=null;
+     ctx.arc=function(x,y,r,start,end,...rest){
+       if(this.strokeStyle===color&&Math.abs(end-start-Math.PI/3)<.001&&Math.hypot(rect.left+x-owner.x,rect.top+y-owner.y)<1){
+         const angle=(start+end)/2;
+         point={x:rect.left+x+Math.cos(angle)*r,y:rect.top+y+Math.sin(angle)*r};
+       }
+       return arc.call(this,x,y,r,start,end,...rest);
+     };
+     try{
+       document.querySelector('#show-work').dispatchEvent(new Event('change'));
+       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+     }finally{ctx.arc=arc;}
+     return point;
+   },{color,owner});
+   assert.ok(point,'Missing painted '+layerName+' arc');
+   await page.mouse.click(point.x,point.y);await settle(layerName);
+   assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');
+   await anchor.click();await settle('companies');
+ }
  const linksMenu=await openSelectedMenu(page);
  await linksMenu.locator('[data-action=projects]').focus();await page.keyboard.press('Enter');await settle('projects');
  assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');

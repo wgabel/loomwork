@@ -1,3 +1,5 @@
+import {orbitMarks,hitOrbit} from './context-markers.js';
+import {layerColors} from '../presentation/entity-colors.js';
 import {pinMarkerBounds,drawPinMarker} from './pin-marker.js';
 import {labelCandidates,labelObstacles,structureDisclosure,structureMarkerRadius} from './labels.js';
 import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
@@ -11,6 +13,8 @@ function intersects(a,b) { return a.minX<=b.maxX&&a.maxX>=b.minX&&a.minY<=b.maxY
 
 export class CanvasRenderer {
   #canvas; #ctx; #theme; #width=1; #height=1; #dpr=1; #labelMotion=new LabelMotion();
+  #marks=[];
+  markerAt(point,touch=false){return hitOrbit(this.#marks,point,touch?7:4);}
   get labelsAnimating(){return this.#labelMotion.active;}
   resetLabels(){this.#labelMotion.reset();}
   constructor(canvas,theme) {
@@ -25,6 +29,7 @@ export class CanvasRenderer {
   }
   draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null,now=performance.now(),reducedMotion=false,contextActive=false,hoveredId=null,entityFocus=null}={}) {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
+    this.#marks.length=0;
     const disclosure=structureDisclosure(scene,selectedId,contextActive,hoveredId);
     const focus=table<.5?Math.max(0,Math.min(1,entityFocus?.progress??0)):0;
     const focusAlpha=n=>n.id===selectedId?1:1-.48*focus;
@@ -127,6 +132,16 @@ export class CanvasRenderer {
         drawPinMarker(c,pin,theme.muted);
         if(n.id===selectedId)include(pin);
       }
+      // Labels and interaction share the exact screen-space arcs painted here.
+      if(n.contextCounts&&table<.5&&disclosure.emphasis(n)===1){
+        for(const mark of orbitMarks(n,p,r)){
+          c.strokeStyle=mark.kind==='projects'?layerColors.projects:layerColors.notes;
+          c.lineWidth=2.5;c.lineCap='round';c.beginPath();
+          c.arc(mark.cx,mark.cy,mark.radius,mark.start,mark.end);c.stroke();c.lineCap='butt';
+          if(opacity(n)>=.5)this.#marks.push(mark);
+          if(n.id===selectedId)include(mark);
+        }
+      }
       if(n.secondaryRoot&&table<.5){
         c.strokeStyle='#e5b763';c.lineWidth=1.5;c.setLineDash([3,3]);
         c.beginPath();c.arc(p.x,p.y,r+3,0,Math.PI*2);c.stroke();c.setLineDash([]);
@@ -156,6 +171,7 @@ export class CanvasRenderer {
       this.#labelMotion.beginFrame(now,{reducedMotion});
       const candidates=labelCandidates(nodes,camera,selectedId,this.#width,this.#height,showWork,this.#labelMotion,disclosure);
       const obstacles=labelObstacles(nodes,camera,selectedId,disclosure);
+      for(const mark of this.#marks)obstacles.push(mark);
       if(focusRing){
         obstacles.push(focusRing);
         const candidate=candidates.find(label=>label.selected);
