@@ -22,11 +22,12 @@ export class LayerCanvasMorph {
     this.cancel();
     if(!from||!to||reducedMotion)return;
     const origins=new Map(),center={x:to.bounds.maxX/2,y:to.bounds.maxY/2};
+    const children=new Set(to.edges.map(e=>e.to.id));
     for(const n of to.nodes)if(!from.byId.has(n.id)){
       const related=n.record?.references?.map(ref=>from.byId.get(ref.id)).find(Boolean);
       // SceneMorph already follows hierarchy edges to a surviving owner.
       if(related)origins.set(n.id,related);
-      else if(!to.edges.some(e=>e.to.id===n.id))origins.set(n.id,center);
+      else if(!children.has(n.id))origins.set(n.id,center);
     }
     this.morph=new SceneMorph(from,to,{entryOrigins:origins,inPlaceExits:false});
     this.current=from;this.started=now;this.canvas.dataset.layerTransition='running';

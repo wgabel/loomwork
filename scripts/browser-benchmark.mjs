@@ -710,14 +710,16 @@ try{
  directSnapshot=await (await page.request.get(url+'/api/organization')).json();
  const directTask=directSnapshot.work.items.find(i=>i.title==='Direct task');
  assert.equal(directTask.projectId,directProject.id);assert.equal(directTask.assigneeId,'d-0-t-0');
- // Edit an actual task using the same anchored menu and restore the fixture title.
+ // Task selection exposes the existing live editor in an animated split.
+ await page.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.taskEditor==='open');
+ const taskPanel=page.locator('#task-editor-panel');
+ await taskPanel.locator('[name=work-edit-title]').waitFor({state:'visible'});
+ const split=await page.evaluate(()=>({canvas:document.querySelector('#canvas').getBoundingClientRect().width,stage:document.querySelector('#atlas-stage').clientWidth,panel:document.querySelector('#task-editor-panel').getBoundingClientRect().width}));
+ assert.ok(split.canvas<split.stage&&split.panel>0);
  for(const title of ['Direct task revised','Direct task']){
-   await page.locator('#context-toolbar').getByRole('button',{name:'Edit selected work',exact:true}).click();
-   await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
-   assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
-   await page.locator('#context-toolbar [name=work-edit-title]').fill(title);
-   await page.locator('#context-toolbar').getByRole('button',{name:'Save work item',exact:true}).click();
-   await page.waitForFunction(expected=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details h2')?.textContent===expected,title);
+   await taskPanel.locator('[name=work-edit-title]').fill(title);
+   await taskPanel.getByRole('button',{name:'Save work item',exact:true}).click();
+   await page.waitForFunction(expected=>document.querySelector('#atlas-details h2')?.textContent===expected,title);
  }
  await layer('notes').click();
  await settle('notes');await page.click('#history-new');

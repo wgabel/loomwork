@@ -1,6 +1,6 @@
 # Current handoff — 2026-12-16
 
-A review branch begins the unified canvas migration and hierarchy-preserving Projects layout. See [the staged plan](superpowers/plans/2026-12-16-unified-atlas.md). Task split editor and full shared runtime consolidation are follow-up work. Local test/benchmark execution blocked by repository clone DNS; CI and visual review required before merge.
+A review branch begins the unified canvas migration and hierarchy-preserving Projects layout. See [the staged plan](superpowers/plans/2026-12-16-unified-atlas.md). The branch also implements an animated editable-task split, using the existing form and revision guards. Full shared runtime consolidation remains follow-up work. Local test/benchmark execution blocked by repository clone DNS; CI and visual review required before merge.
 
 ---
 

@@ -14,7 +14,7 @@ import {readCanvasExclusions,observeViewport} from '../presentation/dom.js';
 export class AtlasMap {
   constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true,onDeselect=()=>{},layerMorph=null){
     this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;this.onDeselect=onDeselect;
-    this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{boundedCamera:true,onState:state=>{canvas.dataset.cameraTransition=state;},draw:now=>this.draw(now)});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
+    this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{boundedCamera:true,onState:state=>{if(this.active)canvas.dataset.cameraTransition=state;},draw:now=>this.draw(now)});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
     this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
     this.toolbar=null;this.exploration=new RevealMotion();this.focusId=null;this.returnPose=null;this.correctionPending=false;
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
@@ -29,7 +29,7 @@ export class AtlasMap {
   anchorPoint(id){const node=this.scene?.byId.get(id);return node?{...this.camera.worldToScreen(node.x,node.y),radius:projectMarkerRadius(node,this.camera.scale)}:null;}
   get scene(){return this.viewport.scene;}
   get index(){return this.viewport.index;}
-  get active(){return this.surface.dataset.position==='active';}
+  get active(){return this.surface?.dataset.position==='active';}
   reset(){this.leaveFocus({restore:false,immediate:true});this.labelMotion.reset();this.cancelMotion();this.initial=true;this.selectedId=null;this.viewport.setScene(null);this.invalidate();}
   resize(){
     if(!this.active)return;
@@ -48,6 +48,7 @@ export class AtlasMap {
     const previous=this.scene?.byId.get(this.focusId);
     this.viewport.setScene(scene);
     if(!scene.byId.has(this.selectedId)){this.leaveFocus({restore:false});this.selectedId=null;}
+    if(!this.active){if(refit)this.initial=true;return;}
     if(this.initial||refit)this.fit();
     else{
       const current=scene.byId.get(this.focusId);
@@ -63,6 +64,9 @@ export class AtlasMap {
   center(node,detail=false){
     const target=detail?focusCamera(this.scene,node,this.width,this.height,this.camera):new Camera();
     if(!detail){target.scale=this.camera.scale;target.center(node.x,node.y,this.width,this.height);}
+    if(node.kind==='ticket'&&this.surface.closest('.atlas-stage').dataset.taskEditor==='open'){
+      target.scale=Math.max(.7,this.camera.scale);target.center(node.x,node.y,this.width,this.height);
+    }
     this.viewport.focus(target,performance.now(),this.reducedMotion.matches);this.correctionPending=true;this.invalidate();
   }
   clearSelection({refit=true}={}){this.leaveFocus({restore:false});this.selectedId=null;this.cancelMotion();if(refit)this.fit();else this.invalidate();}
@@ -117,7 +121,7 @@ export class AtlasMap {
     else this.returnPose=null;
     this.invalidate();return true;
   }
-  invalidate(){this.viewport.invalidate();}
+  invalidate(){if(this.active)this.viewport.invalidate();}
   draw(now){
     if(document.hidden||!this.active)return false;
     if(this.layerMorph?.paint(now))return true;
