@@ -387,3 +387,7 @@ Run 49747276616: unit tests, architecture, benchmark, Pages build and syntax pas
 
 ### Unified atlas merge reconciliation (2026-12-16)
 Merged main's direct project/note creation and revision-synchronized browser coverage into PR #101 while retaining one canvas, animated task split and rendered-position probes. User requires normal, never draft PRs; AGENTS.md records this rule. CI must verify the combined branch.
+
+
+### PR #101 browser failure after main reconciliation (2026-12-16)
+Run 49751328178: test job passed; browser completed the main atlas flows but the inline screenshot note scenario failed at note-editor-browser-check.mjs:211. Playwright reported that the previous Structure landmark intercepted the editor Back button. The single full-height canvas now includes the top landmark strip, unlike the former vertically offset surfaces. The existing contextual viewport calculation excluded the rail and bottom controls but not top bars. Reserve contiguous full-width top chrome and clamp bottom-side editor placement to the usable top boundary; keep the existing real browser click and add unit coverage for desktop and narrow layouts. Latest CI still required.
