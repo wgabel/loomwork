@@ -470,19 +470,19 @@ canvas.dragging { cursor:grabbing; }
 
 /* Background creation is a single screen-space surface; it never creates a
  * placeholder node or changes the current selection before a successful save. */
-.canvas-root-menu {
+.canvas-context-menu {
   position:fixed;inset:auto;margin:0;padding:4px;width:max-content;max-width:calc(100% - 16px);
   background:var(--surface-panel);color:var(--text-primary);border:1px solid var(--border-subtle);
   border-radius:var(--radius-popover);overflow:auto;opacity:0;transform:translateY(-4px);
   transition:opacity 160ms ease,transform 160ms ease,display 160ms allow-discrete,overlay 160ms allow-discrete;
 }
-.canvas-root-menu:popover-open {display:grid;opacity:1;transform:translateY(0)}
-@starting-style {.canvas-root-menu:popover-open {opacity:0;transform:translateY(-4px)}}
-.canvas-root-menu button {min-height:44px}
-.canvas-root-menu .inspector-form {width:224px;max-width:100%;padding:4px;gap:8px}
-.canvas-root-menu input {width:100%;min-width:0;font-size:16px}
-.canvas-root-menu [data-state=error] {color:var(--status-error)}
-@media(prefers-reduced-motion:reduce){.canvas-root-menu {transition:none}}
+.canvas-context-menu:popover-open {display:grid;opacity:1;transform:translateY(0)}
+@starting-style {.canvas-context-menu:popover-open {opacity:0;transform:translateY(-4px)}}
+.canvas-context-menu button {min-height:44px}
+.canvas-context-menu .inspector-form {width:224px;max-width:100%;padding:4px;gap:8px}
+.canvas-context-menu input {width:100%;min-width:0;font-size:16px}
+.canvas-context-menu [data-state=error] {color:var(--status-error)}
+@media(prefers-reduced-motion:reduce){.canvas-context-menu {transition:none}}
 
 /* The layer rail changes the projection of one persistent drawing surface. */
 .atlas-stage .atlas-surface {height:100%;transform:none;transition:none;will-change:auto;}
@@ -567,3 +567,6 @@ canvas.dragging { cursor:grabbing; }
 .note-inline-image .manuscript-image-caption input{min-width:0;flex:1 1 140px}
 .manuscript-form .manuscript-title:focus-visible{outline:2px solid var(--accent-selection);outline-offset:3px}
 @media(max-width:600px){.manuscript-paper{padding-left:9px}.manuscript-form .manuscript-title{font-size:19px}.note-document-editor,.manuscript-detail-fields input,.manuscript-detail-fields select,.manuscript-form .manuscript-image-caption input{font-size:16px}.note-document-editor{min-height:110px}}
+
+.canvas-context-menu-actions:not([hidden]){display:grid;gap:2px;min-width:160px}
+.canvas-context-menu-actions button{text-align:left;justify-content:flex-start;padding-inline:12px}

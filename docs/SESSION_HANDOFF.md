@@ -428,3 +428,7 @@ User screenshot exposed multiple separate textarea fields around pasted images. 
 
 ### PR #109 browser regression
 CI 49796816532 passed the test job but failed browser persistence: editing a whole text run before a noneditable screenshot in Chromium inserted an extra layout BR, saved as a literal newline. Reproduced using native Chromium input. Track BR identity before single-line text edits, mark newly inserted BRs adjacent to atomic images, and ignore only those marked breaks in serialization. Intentional line/paragraph breaks and existing unmarked BRs remain text. Keep the original persistence assertion and assert token order immediately after each native edit and image removal. Full CI rerun required.
+
+
+## Shared canvas context menu (2026-12-16)
+Generalized CanvasRootMenu to CanvasContextMenu; removed old module and CSS, one persistent native right-click handler and shared bindCanvas menu port across layers. Context hit testing does not change selection until an action is chosen. Background actions use existing root/project/history creation; entity actions reuse context-toolbar policies and editor routes; explicit pin/unpin replaces immediate right-click pin. Work notes carry explicit project/task references into the existing History form. Delete note is confirmed and revisioned. Added cross-layer policy tests, updated browser root/pin tests and exercised Projects/History menu entry points in the existing browser scenario. Full CI and rendered review required.

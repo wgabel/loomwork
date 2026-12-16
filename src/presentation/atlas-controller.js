@@ -26,7 +26,7 @@ const byId=id=>document.getElementById(id);
 
 /** Composition adapter for the atlas prototype. No new mutations or synthetic persisted data. */
 export class AtlasController {
-  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,editorPanel,feedback=()=>{},structureAnchorPoint,structureScene,layerMorph,loadImage=async()=>null}){
+  constructor({root,getWorkspace,onSelection=()=>{},canChangeLayer=()=>true,onReturn,onLayerChange=()=>{},navigateOrganization,execute,getEditState,toolbar,editorPanel,feedback=()=>{},structureAnchorPoint,structureScene,layerMorph,contextMenu,loadImage=async()=>null}){
     this.layerMorph=layerMorph;this.structureScene=structureScene;this.editorPanel=editorPanel;this.root=root;this.toolbar=toolbar;this.loadImage=loadImage;this.feedback=feedback;this.structureAnchorPoint=structureAnchorPoint;
     this.visualAnchor=new ContextAnchor(root,ref=>this.returnToAnchor(ref));
     this.anchorFlight=null;
@@ -43,7 +43,7 @@ export class AtlasController {
     };
     this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous),()=>this.canLeave()&&this.canChangeLayer(),(layer,previous)=>{this.layerFrom=this.layerMorph?.capture(this.screenScene(previous));this.captureAnchor(layer,previous);});
     for(const map of Object.values(this.maps)){
-      map.toolbar=this.toolbar;map.editorOpen=()=>this.editorPanel.open;map.taskEditing=()=>this.taskEditorOpen;
+      map.contextMenu=contextMenu;map.toolbar=this.toolbar;map.editorOpen=()=>this.editorPanel.open;map.taskEditing=()=>this.taskEditorOpen;
       map.resolveOverlay=(anchor,labels,reserved)=>{
         if(!this.toolbar||this.editorPanel.open)return null;
         if(!anchor||!map.selectedId)return null;
@@ -336,7 +336,7 @@ export class AtlasController {
     }else return false;
     this.detailKey=null;this.renderNavigation();this.renderDetails();this.renderBreadcrumbs();this.syncAnchor();this.syncToolbar();return true;
   }
-  beginCreation(kind,projectId=null,nodeId=null){
+  beginCreation(kind,projectId=null,nodeId=null,references=null){
     this.feedback();
     const layer=kind==='history'?'notes':'projects',map=this.maps[layer];
     if(!this.getEditState().writable||this.deck.active!==layer)return;
@@ -344,7 +344,7 @@ export class AtlasController {
     if(!this.canLeave())return;
     this.editorPanel.finish();map.leaveFocus({restore:true});
     const returnId=map.selectedId;
-    this.creation={kind,projectId,returnId,nodeId};this.detailKey=null;
+    this.creation={kind,projectId,returnId,nodeId,references};this.detailKey=null;
     // A task is anchored to its real parent. Standalone creation instead
     // opens from its explicit header control, even on an empty map.
     map.selectedId=kind==='task'?projectId:null;map.correctionPending=false;
@@ -403,6 +403,42 @@ export class AtlasController {
     this.toolbar.setActions(node,atlasContextActions(node,writable,map.kind));
     if(map.focusId===node.id)this.toolbar.setFocus(true,this.focusSummary(node,map.kind));
     map.invalidate();
+  }
+  /** Read-only hit testing: opening a menu never changes selection or camera. */
+  canvasMenuContext(point,options={}){
+    const layer=this.deck.active,map=this.maps[layer];
+    if(!map?.gesturesEnabled()||this.busy||!this.getWorkspace())return null;
+    const node=options.keyboard?map.scene?.byId.get(map.selectedId):map.hitTest(point,options);
+    const writable=this.getEditState().writable&&!(layer==='projects'?this.sampleProjects:this.sampleHistory);
+    return {layer,node:node??null,writable};
+  }
+  runCanvasAction(layer,action,id){
+    if(this.deck.active!==layer)return;
+    const map=this.maps[layer];
+    if(!map)return;
+    if(id==null){
+      if(action==='create-project')this.newProject();
+      else if(action==='create-note')this.newEntry();
+      return;
+    }
+    const node=map.scene?.byId.get(id);
+    if(!node)return;
+    // Selection invokes the same live task editor and draft protections as
+    // a normal canvas click, but only after choosing the action.
+    if(map.selectedId!==id&&!map.select(id,{center:true}))return;
+    if(action==='edit-work'&&this.taskEditorOpen&&this.editorPanel.entityId===id)return;
+    if(action==='create-note'&&layer==='projects'){
+      if(!this.getEditState().writable||this.sampleProjects)return;
+      if(this.deck.go('notes'))this.beginCreation('history',null,null,[{type:node.kind,id}]);
+      return;
+    }
+    if(action==='delete-note'&&layer==='notes'){
+      if(!this.getEditState().writable||this.sampleHistory||!this.canLeave())return;
+      if(!window.confirm('Delete this note?'))return;
+      Promise.resolve(this.execute({type:'history-remove',id},this.getEditState().revision)).catch(error=>this.feedback(error.message,'error'));
+      return;
+    }
+    this.contextAction(action,id);
   }
   contextAction(action,id){
     this.feedback();
@@ -513,7 +549,7 @@ export class AtlasController {
       const org=this.getWorkspace().organization,entry=!this.creation&&node?org.history.get(node.id):null;
       const status=element('p','','muted');status.setAttribute('role','status');
       const view=this.editorSession.beginView({writable:true,revision:edit.revision,announce:message=>{status.textContent=message;}});
-      const refs=this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor];
+      const refs=this.creation?.references??(this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor]);
       const editor=historyEditor({organization:org,entry,initialReferences:refs,view,loadImage:this.loadImage,session:this.editorSession,onSaved:id=>this.historySaved(id)});
       root.replaceChildren(element('h2',entry?.title??'New history entry'),editor,status);return;
     }
