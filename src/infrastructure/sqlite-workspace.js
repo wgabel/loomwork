@@ -4,7 +4,7 @@ import {dirname} from 'node:path';
 import {createDemo} from './demo.js';
 import {initialWorkspace,prepareWorkspaceCommand} from '../application/workspace-state.js';
 import {attachmentKey} from '../application/note-attachments.js';
-import {tableFields,workspaceTables,workspaceRows,workspaceSnapshot,workspaceChanges} from './workspace-rows.js';
+import {tableFields,workspaceTables,workspaceRows,workspaceSnapshot,workspaceChanges,unlinkedHistoryIds} from './workspace-rows.js';
 
 const schema=`
 CREATE TABLE IF NOT EXISTS metadata (id TEXT PRIMARY KEY CHECK(id='workspace'), revision INTEGER NOT NULL CHECK(revision>=0));
@@ -85,6 +85,14 @@ export class SqliteWorkspace {
         if(!this.#db.prepare("SELECT revision FROM metadata WHERE id='workspace'").get()){
           const initial=initialWorkspace(createDemo(2,2,3));
           this.#write(null,initial);
+        }else{
+          const ids=unlinkedHistoryIds(this.#db.prepare('SELECT id FROM history_entries').all(),this.#db.prepare('SELECT entryId FROM history_references').all());
+          if(ids.length){
+            const removeImages=this.#db.prepare('DELETE FROM note_images WHERE entryId=?');
+            const removeEntry=this.#db.prepare('DELETE FROM history_entries WHERE id=?');
+            for(const id of ids){removeImages.run(id);removeEntry.run(id);}
+            this.#db.prepare("UPDATE metadata SET revision=revision+1 WHERE id='workspace'").run();
+          }
         }
       });
     }catch(error){this.#db.close();throw error;}

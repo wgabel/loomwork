@@ -16,7 +16,7 @@ const help=`Loomwork CLI (run npm start in another terminal)
   npm run cli -- project-update --id PROJECT --participants '["NODE"]'
   npm run cli -- history-add --title "Meeting" --content "Notes" --references '[{"type":"node","id":"d-0"}]'
   npm run cli -- history-update --id NOTE --content "Revised notes"
-  npm run cli -- history-add --title "Rich note" --document '{"version":1,"blocks":[{"type":"text","text":"Notes"}]}'
+  npm run cli -- history-add --title "Rich note" --document '{"version":1,"blocks":[{"type":"text","text":"Notes"}]}' --references '[{"type":"node","id":"d-0"}]'
   npm run cli -- history-update --id NOTE --document JSON --attachments-file attachments.json
   npm run cli -- history-image --id NOTE --image IMAGE --output screenshot.png
   npm run cli -- history-export --id NOTE --format html --output note.html

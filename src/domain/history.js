@@ -23,7 +23,7 @@ export class HistoryJournal {
       if(typeof entry.timestamp!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(entry.timestamp)||!Number.isFinite(Date.parse(entry.timestamp)))throw new Error('Invalid history timestamp; use UTC ISO 8601');
       const canonical=new Date(entry.timestamp).toISOString();
       if(canonical.slice(0,19)!==entry.timestamp.slice(0,19))throw new Error('Invalid history timestamp');
-      if(!Array.isArray(entry.references))throw new Error('Invalid history references');
+      if(!Array.isArray(entry.references)||!entry.references.length)throw new Error('History requires at least one node, project or task reference');
       const seen=new Set(),references=[];
       for(const ref of entry.references){
         const target=ref?.type==='node'?org.get(ref.id):ref?.type==='project'?org.work.project(ref.id):ref?.type==='ticket'?org.work.item(ref.id):null;

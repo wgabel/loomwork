@@ -16,7 +16,7 @@ export function manuscriptCommand({entry=null,id,title='',timestamp,kind='note',
   const automatic=firstLine?.slice(0,200).replace(/[\uD800-\uDBFF]$/,'').trimEnd()||
     (document.blocks.some(block=>block.type==='image')?'Screenshot note':'');
   const name=title.trim()?title:automatic;
-  if(!name)return null;
+  if(!name||!references.length)return null;
   return {type:entry?'history-update':'history-add',id,title:name,timestamp,kind,document,
     ...(attachments.length?{attachments}:{}),references};
 }
@@ -108,8 +108,8 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
     }
     view.controls.push(...removals);
     if(!references.length){
-      chips.append(element('span','No linked context','muted'));
-      list.append(element('p','General entry · no references','muted'));
+      chips.append(element('span','Linked context required','muted'));
+      list.append(element('p','Link a node, project or task before saving.','muted'));
     }
   }
   search.addEventListener('input',renderChoices);
@@ -120,6 +120,7 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(note.pending()||save.disabled)return;
+    if(!references.length){view.announce('Link a node, project or task before saving.','error');setExpanded(true);search.focus();return;}
     let timestamp;
     try{timestamp=time.value===initialTime?(entry?original.timestamp:new Date().toISOString()):new Date(time.value).toISOString();}
     catch{view.announce('Enter a valid date and time','error');setExpanded(true);time.focus();return;}
