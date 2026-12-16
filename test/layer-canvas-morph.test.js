@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {screenScene} from '../src/canvas/layer-canvas-morph.js';
+import {SceneMorph} from '../src/canvas/morph.js';
+import {Camera} from '../src/canvas/camera.js';
+import {buildProjectMap} from '../src/canvas/atlas-layout.js';
+import {createPartnerDemo} from '../src/infrastructure/demo.js';
+test('project ownership context remains the same ID and moves continuously',()=>{
+  const org=createPartnerDemo(),projects=org.work.projects,to=buildProjectMap(org,projects);
+  const project=to.byId.get(projects[0].id),owner=to.byId.get(project.record.ownerId);
+  assert.equal(owner.kind,'structure');assert.ok(owner.x<project.x);
+  const task=to.nodes.find(n=>n.kind==='ticket');assert.ok(task.x>project.x);
+  const original={...owner,x:900,y:300,radius:25};
+  const source={nodes:[original],byId:new Map([[original.id,original]]),edges:[],bounds:to.bounds};
+  const camera=new Camera(),a=screenScene(source,camera,'companies',1000,600),b=screenScene(to,camera,'projects',1000,600);
+  const morph=new SceneMorph(a,b);
+  const middle=morph.sample(.5).byId.get(owner.id);
+  assert.equal(middle.x,(original.x+owner.x)/2);
+  assert.equal(morph.sample(0).byId.get(project.id).opacity,0);
+  assert.equal(morph.sample(1).byId.get(owner.id).x,owner.x);
+});

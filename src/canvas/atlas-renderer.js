@@ -51,7 +51,7 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
     c.globalAlpha=1;resolveOverlay?.(selectedAnchor,labelBoxes);
     return;
   }
-  const visible=index.query(bounds,130/scale).filter(n=>n.kind==='project'||scale>=.18||n.id===selectedId);
+  const visible=index.query(bounds,130/scale).filter(n=>n.kind==='project'||n.kind==='structure'||scale>=.18||n.id===selectedId);
   // Containment and dependency remain visually different; dependency edges appear at detail zoom.
   c.globalAlpha=1-.72*focus;c.strokeStyle=theme.edge;c.beginPath();
   for(const edge of scene.edges)if(edge.kind==='hierarchy'&&scale>=.18&&inside(edge,bounds)){
@@ -71,6 +71,8 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
       c.strokeStyle=node.color;c.lineWidth=1.5;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.stroke();
       c.lineWidth=3;c.strokeStyle=node.color;c.beginPath();c.arc(p.x,p.y,r+2,-Math.PI/2,-Math.PI/2+Math.PI*2*(node.total?node.done/node.total:0));c.stroke();c.lineWidth=1;
       if(r>=13){c.fillStyle=theme.label;c.textBaseline='middle';c.fillText(node.done+'/'+node.total,p.x,p.y);c.textBaseline='top';}
+    }else if(node.kind==='structure'){
+      c.globalAlpha=.72*alpha;c.fillStyle=node.color??theme.muted;dot(c,p.x,p.y,r);
     }else{
       c.fillStyle=node.color;
       if(node.record.status==='todo'){c.strokeStyle=c.fillStyle;c.strokeRect(p.x-r,p.y-r,2*r,2*r);}

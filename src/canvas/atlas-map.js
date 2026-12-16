@@ -12,16 +12,16 @@ import {readCanvasExclusions,observeViewport} from '../presentation/dom.js';
 
 /** Reuses the camera, pointer adapter and spatial index, with a different projection/drawing adapter. */
 export class AtlasMap {
-  constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true,onDeselect=()=>{}){
+  constructor(canvas,output,kind,theme,onSelect,canSelect=()=>true,onDeselect=()=>{},layerMorph=null){
     this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;this.onDeselect=onDeselect;
     this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{boundedCamera:true,onState:state=>{canvas.dataset.cameraTransition=state;},draw:now=>this.draw(now)});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
     this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
     this.toolbar=null;this.exploration=new RevealMotion();this.focusId=null;this.returnPose=null;this.correctionPending=false;
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-    this.surface=canvas.closest('.atlas-surface');
+    this.surface=document.querySelector('[data-surface="'+kind+'"]');this.layerMorph=layerMorph;
     this.exclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, .atlas-landmarks [data-landmark]'),...this.surface.querySelectorAll('.canvas-controls, .atlas-context-label'),document.getElementById('atlas-context-anchor')];
     bindViewportControls(this.surface.querySelector('.canvas-controls'),{fit:()=>this.fit(),zoom:factor=>this.zoom(factor)});
-    bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active&&!this.toolbar?.editing&&this.focusId===null,pick:(point,options)=>this.pick(point,options)?.id??null,focus:id=>this.select(id,{center:true}),deselect:()=>this.onDeselect()});
+    bindCanvas(canvas,{camera:this.camera,invalidate:()=>this.invalidate(),beginManipulation:()=>this.cancelMotion(),enabled:()=>this.active&&!this.layerMorph?.active&&!this.toolbar?.editing&&this.focusId===null,pick:(point,options)=>this.pick(point,options)?.id??null,focus:id=>this.select(id,{center:true}),deselect:()=>this.onDeselect()});
     observeViewport({canvas,surface:this.surface,panels:[...document.querySelectorAll('#navigation-panel')],
       reducedMotion:this.reducedMotion,resize:()=>this.resize(),invalidate:()=>this.invalidate(),
       onPositionChange:()=>{if(!this.active)this.labelMotion.reset();},shouldInvalidatePanels:()=>this.active});
@@ -32,6 +32,7 @@ export class AtlasMap {
   get active(){return this.surface.dataset.position==='active';}
   reset(){this.leaveFocus({restore:false,immediate:true});this.labelMotion.reset();this.cancelMotion();this.initial=true;this.selectedId=null;this.viewport.setScene(null);this.invalidate();}
   resize(){
+    if(!this.active)return;
     const w=Math.max(1,this.canvas.clientWidth),h=Math.max(1,this.canvas.clientHeight);
     const changed=w!==this.width||h!==this.height,retarget=changed&&this.motion.active&&this.scene?.byId.get(this.selectedId);
     if(changed&&this.returnPose){this.returnPose.x+=(w-this.width)/2;this.returnPose.y+=(h-this.height)/2;}
@@ -66,11 +67,11 @@ export class AtlasMap {
   }
   clearSelection({refit=true}={}){this.leaveFocus({restore:false});this.selectedId=null;this.cancelMotion();if(refit)this.fit();else this.invalidate();}
   select(id,{center=false}={}){
-    const node=this.scene?.byId.get(id);if(!node||!this.canSelect(id))return false;if(id!==this.selectedId)this.leaveFocus({restore:false});this.selectedId=id;this.onSelect(node);if(center&&this.focusId!==id)this.center(node,true);this.invalidate();return true;
+    const node=this.scene?.byId.get(id);if(!node||node.kind==='structure'||!this.canSelect(id))return false;if(id!==this.selectedId)this.leaveFocus({restore:false});this.selectedId=id;this.onSelect(node);if(center&&this.focusId!==id)this.center(node,true);this.invalidate();return true;
   }
   pick(point,options={}){
     const node=this.viewport.pick(point,{touch:options.touch,mouseTolerance:7,touchTolerance:14,minOpacity:null,
-      eligible:n=>this.kind==='notes'||n.kind==='project'||this.camera.scale>=.18});
+      eligible:n=>n.kind!=='structure'&&(this.kind==='notes'||n.kind==='project'||this.camera.scale>=.18)});
     if(!node){this.onDeselect();return null;}
     if(!this.select(node.id,{center:true}))return null;return node;
   }
@@ -118,7 +119,8 @@ export class AtlasMap {
   }
   invalidate(){this.viewport.invalidate();}
   draw(now){
-    if(document.hidden)return false;
+    if(document.hidden||!this.active)return false;
+    if(this.layerMorph?.paint(now))return true;
     this.motion.advance(now);this.exploration.advance(now);
     if(this.focusId===null&&!this.exploration.active&&!this.motion.active)this.returnPose=null;
     const active=this.active;

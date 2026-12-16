@@ -221,9 +221,10 @@ try{
  // Count real Canvas2D work after the existing motion/observer events settle.
  const verifyIdleCanvases=async label=>{
   const counts=await page.evaluate(async()=>{
-   const ids=['canvas','project-canvas','history-canvas'];
+   const ids=['canvas'];
+   if(document.querySelectorAll('#atlas-stage canvas').length!==1)throw new Error('Expected one persistent canvas');
    const contexts=ids.map(id=>document.getElementById(id).getContext('2d'));
-   const originals=contexts.map(c=>c.fillRect),counts=[0,0,0];
+   const originals=contexts.map(c=>c.fillRect),counts=[0];
    const frames=async n=>{for(let i=0;i<n;i++)await new Promise(resolve=>requestAnimationFrame(resolve));};
    // Allow label and shell transitions to settle before the idle sample.
    await frames(40);
@@ -231,11 +232,11 @@ try{
    try{await frames(12);}finally{contexts.forEach((ctx,i)=>{ctx.fillRect=originals[i];});}
    return counts;
   });
-  assert.deepEqual(counts,[0,0,0],label+' idle canvases must not draw');
+  assert.deepEqual(counts,[0],label+' idle canvases must not draw');
   console.log('Idle Canvas2D fillRect calls '+label+': '+counts.join(','));
  };
  const layer=name=>page.locator('[data-layer-target="'+name+'"]');
- const settle=async name=>{await page.waitForFunction(name=>document.querySelector('#atlas-stage').dataset.layer===name,name);await page.locator('[data-surface="'+name+'"]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});};
+ const settle=async name=>{await page.waitForFunction(name=>document.querySelector('#atlas-stage').dataset.layer===name,name);await page.locator('[data-surface="'+name+'"]').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));});await page.waitForFunction(()=>document.querySelector('#canvas').dataset.layerTransition!=='running');};
  // Production drag uses free bodies; only explicit pinning persists.
  await verifyIdleCanvases('Structure');
  const layoutKey=layoutStorageKey('shared'),beforeLayout=await (await page.request.get(url+'/api/organization')).json();
@@ -428,21 +429,21 @@ try{
  assert.equal(await page.locator('[data-surface="companies"]').evaluate(el=>el.inert),true);
  // Click actual canvas nodes, not merely list rows.
  const demoOrg=createPartnerDemo(),projectScene=buildProjectMap(demoOrg,demoOrg.work.projects);
- const prRect=await page.locator('#project-canvas').boundingBox();
+ const prRect=await page.locator('#canvas').boundingBox();
  const initialCamera=new Camera();initialCamera.fit(projectScene.bounds,prRect.width,prRect.height,Math.min(70,prRect.width*.12));
  const prNode=projectScene.byId.get('demo-project'),prPoint=initialCamera.worldToScreen(prNode.x,prNode.y);
  await page.mouse.click(prRect.x+prPoint.x,prRect.y+prPoint.y);
- await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Platform migration'&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Platform migration'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  assert.ok(parseFloat(await page.locator('#project-zoom').textContent())>=initialCamera.scale*100-0.1);
  const focused=focusCamera(projectScene,prNode,prRect.width,prRect.height,initialCamera),ticket=projectScene.byId.get('demo-work-1'),ticketPoint=focused.worldToScreen(ticket.x,ticket.y);
  await page.mouse.click(prRect.x+ticketPoint.x,prRect.y+ticketPoint.y);
- await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Review integration requirements'&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Review integration requirements'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.ok(parseFloat(await page.locator('#project-zoom').textContent())>=240);
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Review integration requirements');
  // Inspect real Canvas2D project labels at deeper zoom, not inspector text.
  const projectDetail=await page.evaluate(async()=>{
-  const canvas=document.querySelector('#project-canvas'),ctx=canvas.getContext('2d');
+  const canvas=document.querySelector('#canvas'),ctx=canvas.getContext('2d');
   const fillText=ctx.fillText,fillRect=ctx.fillRect,rows=[],boxes=[];
   ctx.fillText=function(...args){
    rows.push({text:args[0],font:this.font,argCount:args.length});
@@ -483,7 +484,7 @@ try{
      await new Promise(resolve=>requestAnimationFrame(resolve));
      const summary=shell.querySelector('.context-focus-summary');
      samples.push({opacity:Number(getComputedStyle(summary).opacity),height:summary.getBoundingClientRect().height});
-     if(samples.at(-1).opacity===1&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle')break;
+     if(samples.at(-1).opacity===1&&document.querySelector('#canvas').dataset.cameraTransition==='idle')break;
    }
    return samples;
  });
@@ -491,19 +492,19 @@ try{
  assert.match(await projectToolbar.locator('.context-focus-summary').textContent(),/Assigned to:/);
  assert.ok(!(await projectToolbar.locator('.context-focus-summary').textContent()).includes('Project: Platform migration'));
  await projectToolbar.getByRole('button',{name:'Exit entity focus'}).click();
- await page.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle'&&Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
  assert.equal(await page.locator('#project-zoom').textContent(),projectFocusZoom);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'project-semantic-detail.png')});
 
  await page.locator('#breadcrumbs [data-crumb-id="project:demo-project"]').click();
- await page.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Platform migration');
  await projectToolbar.getByRole('button',{name:'Explore selected entity'}).click();
- await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.ok(await projectToolbar.locator('.context-work-strip').count()>0,'actual outstanding-work distribution');
  assert.match(await projectToolbar.locator('.context-focus-summary').textContent(),/Owner:/);
  await projectToolbar.getByRole('button',{name:'Exit entity focus'}).click();
- await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  const beforeProjectZoom=await page.locator('#project-zoom').textContent();
  await page.locator('[data-map="projects"][data-action="in"]').click();
  await page.waitForFunction(before=>document.querySelector('#project-zoom').textContent!==before,beforeProjectZoom);
@@ -515,12 +516,12 @@ try{
  assert.ok((await page.locator('#history-scope').textContent()).includes('example'));
  assert.equal(await page.locator('[data-surface=notes] #context-toolbar').count(),1);
  assert.equal(await page.locator('#context-toolbar').count(),1);
- const historyScene=buildHistoryMap(exampleHistory),historyRect=await page.locator('#history-canvas').boundingBox();
+ const historyScene=buildHistoryMap(exampleHistory),historyRect=await page.locator('#canvas').boundingBox();
  const historyCamera=new Camera();
  historyCamera.fit(historyScene.bounds,historyRect.width,historyRect.height,Math.min(70,historyRect.width*.12));
  const note=historyScene.byId.get('example-note-1'),notePoint=historyCamera.worldToScreen(note.x,note.y);
  await page.mouse.click(historyRect.x+notePoint.x,historyRect.y+notePoint.y);
- await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Kickoff'&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Kickoff'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.ok(parseFloat(await page.locator('#history-zoom').textContent())>=150);
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  const historyToolbar=page.locator('[data-surface=notes] #context-toolbar');
@@ -530,14 +531,14 @@ try{
  assert.equal(await historyToolbar.locator('[data-action=more],[data-context-choice]').count(),0);
 
  await historyToolbar.getByRole('button',{name:'Explore selected entity'}).click();
- await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await historyToolbar.locator('.context-note-preview').count(),1);
  await historyToolbar.locator('.context-note-preview').click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.match(await historyToolbar.locator('.context-atlas-reading').textContent(),/Example note · not saved/);
  await historyToolbar.locator('[data-context-back]').click();await waitEditorClosed(page);
  await historyToolbar.getByRole('button',{name:'Exit entity focus'}).click();
- await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  await verifyIdleCanvases('History');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-history.png')});
  await page.locator('[data-landmark="projects"]').click();await settle('projects');
@@ -1228,7 +1229,7 @@ try{
   await mobile.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes'&&document.querySelector('[data-surface=notes]').getAnimations().length===0);
   await mobile.click('#history-new');
   await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
-  const newBounds=await mobileToolbar.boundingBox(),newButton=await mobile.locator('#history-new').boundingBox(),historyBounds=await mobile.locator('#history-canvas').boundingBox();
+  const newBounds=await mobileToolbar.boundingBox(),newButton=await mobile.locator('#history-new').boundingBox(),historyBounds=await mobile.locator('#canvas').boundingBox();
   assert.ok(newBounds.y>=newButton.y+newButton.height-1&&newBounds.y+newBounds.height<=historyBounds.y+historyBounds.height+1,'creation stays below its button and inside map');
   assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
   await mobileToolbar.locator('[data-context-back]').click();
@@ -1341,10 +1342,10 @@ try{
   await clearPage.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='projects');
   assert.equal(await clearPage.locator('#project-scope').textContent(),'All projects');
   await clearPage.locator('#atlas-navigation .nav-item').first().click();
-  await clearPage.waitForFunction(()=>document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+  await clearPage.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle');
   await painted(clearPage);
   const projectZoom=await clearPage.locator('#project-zoom').textContent();
-  point=await blankPoint(clearPage,'#project-canvas');await clearPage.mouse.click(point.x,point.y);
+  point=await blankPoint(clearPage,'#canvas');await clearPage.mouse.click(point.x,point.y);
   assert.equal(await clearPage.locator('#atlas-details h2').textContent(),'Projects');
   await painted(clearPage);
   assert.equal(await clearPage.locator('#project-zoom').textContent(),projectZoom);
@@ -1352,10 +1353,10 @@ try{
   await clearPage.locator('[data-layer-target=notes]').click();
   await clearPage.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes');
   await clearPage.locator('#atlas-navigation .nav-item').first().click();
-  await clearPage.waitForFunction(()=>document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
+  await clearPage.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle');
   await painted(clearPage);
   const historyZoom=await clearPage.locator('#history-zoom').textContent(),historyScope=await clearPage.locator('#history-scope').textContent();
-  await clearPage.locator('#history-canvas').focus();await clearPage.keyboard.press('Escape');
+  await clearPage.locator('#canvas').focus();await clearPage.keyboard.press('Escape');
   assert.equal(await clearPage.locator('#atlas-details h2').textContent(),'History');
   await painted(clearPage);
   assert.equal(await clearPage.locator('#history-zoom').textContent(),historyZoom);

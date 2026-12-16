@@ -14,7 +14,7 @@ test('atlas layers have stable vertical order',()=>{
 test('project map keeps project and ticket identities and explicit dependencies',()=>{
  const org=createPartnerDemo(),projects=projectsInContext(org);
  const scene=buildProjectMap(org,projects);
- assert.equal(scene.nodes.length,4);assert.equal(scene.byId.get('demo-project').total,3);
+ assert.equal(scene.nodes.filter(n=>n.kind!=='structure').length,4);assert.ok(scene.nodes.some(n=>n.kind==='structure'));assert.ok(scene.edges.some(e=>e.from.kind==='structure'&&e.to.id==='demo-project'));assert.equal(scene.byId.get('demo-project').total,3);
  assert.equal(scene.edges.filter(e=>e.kind==='dependency').length,2);
  assert.equal(projectsInContext(org,'ext-studio').length,1);
  assert.equal(projectsInContext(org,'ext-studio-p0').length,0);

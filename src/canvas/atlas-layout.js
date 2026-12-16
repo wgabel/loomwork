@@ -1,4 +1,4 @@
-import {projectColor,ticketColor} from '../presentation/entity-colors.js';
+import {organizationColor,projectColor,ticketColor} from '../presentation/entity-colors.js';
 import {projectProgress} from '../application/work-query.js';
 /** Pure world-space projections. No viewport, DOM, persistence or camera state. */
 const dayMs=86400000;
@@ -9,29 +9,55 @@ const edge=(from,to,kind='hierarchy')=>({from,to,kind,minX:Math.min(from.x,to.x)
 function result(nodes,edges,bounds,extra={}){
   return {nodes,edges,byId:new Map(nodes.map(n=>[n.id,n])),bounds,...extra};
 }
-export function buildProjectMap(org,projects){
-  const nodes=[],edges=[],byId=new Map();
-  let left=0,maxY=180;
-  const columns=5;
-  for(const project of projects){
-    const items=org.work.inProject(project.id),count=items.length;
-    const cols=Math.max(1,Math.min(columns,Math.ceil(Math.sqrt(count||1))));
-    const width=Math.max(300,cols*190+60);
-    const root={id:project.id,kind:'project',name:project.title,x:left+width/2,y:40,radius:29,record:project,color:projectColor(project),
-      ...projectProgress(items),ownerName:org.get(project.ownerId).name};
-    nodes.push(root);byId.set(root.id,root);
-    for(let i=0;i<count;i++){
-      const item=items[i],col=i%cols,row=Math.floor(i/cols);
-      const n={id:item.id,kind:'ticket',name:item.title,x:root.x+(col-(cols-1)/2)*190,y:200+row*115,radius:11,record:item,color:ticketColor(org,item),blocked:org.work.isBlocked(item.id),assigneeName:org.get(item.assigneeId).name};
-      nodes.push(n);byId.set(n.id,n);edges.push(edge(root,n));
-      maxY=Math.max(maxY,n.y+50);
+/** A deterministic, pruned ownership tree. Ancestors are context, not projects.
+ * Cross-branch participants/assignees do not change the actual owner. */
+export function buildProjectMap(org,projects,{anchorId=null}={}){
+  const nodes=[],edges=[],byId=new Map(),included=new Map(),owned=new Map();
+  const add=n=>{nodes.push(n);byId.set(n.id,n);return n;};
+  for(const p of projects){
+    const path=org.pathTo(p.ownerId);
+    for(const n of path)included.set(n.id,n);
+    if(!owned.has(p.ownerId))owned.set(p.ownerId,[]);
+    owned.get(p.ownerId).push(p);
+  }
+  if(anchorId&&org.get(anchorId))for(const n of org.pathTo(anchorId))included.set(n.id,n);
+  const children=new Map(),roots=[];
+  for(const n of included.values()){
+    if(!included.has(n.parentId))roots.push(n);
+    else {if(!children.has(n.parentId))children.set(n.parentId,[]);children.get(n.parentId).push(n);}
+  }
+  const compare=(a,b)=>a.id.localeCompare(b.id);
+  roots.sort(compare);for(const list of children.values())list.sort(compare);
+  for(const list of owned.values())list.sort(compare);
+  let y=80,maxX=300;
+  const depthStep=62,rowHeight=120;
+  const depthOf=n=>org.pathTo(n.id).length-1;
+  const projectX=Math.max(260, ...Array.from(included.values(),n=>80+depthOf(n)*depthStep+150));
+  const pending=roots.map(n=>({n,depth:0})).reverse();
+  while(pending.length){
+    const {n,depth}=pending.pop();
+    const owner=add({id:n.id,kind:'structure',name:n.name,x:60+depth*depthStep,y,radius:8,color:organizationColor(org,n.id),record:n,parentId:n.parentId,root:depth===0,depth});
+    const parent=byId.get(n.parentId);if(parent)edges.push(edge(parent,owner,'hierarchy'));
+    const list=owned.get(n.id)??[];
+    if(!list.length)y+=rowHeight;
+    for(const p of list){
+      const items=org.work.inProject(p.id),root=add({id:p.id,kind:'project',name:p.title,x:projectX,y,radius:29,record:p,color:projectColor(p),...projectProgress(items),ownerName:n.name});
+      edges.push(edge(owner,root,'hierarchy'));
+      const cols=5,rows=Math.max(1,Math.ceil(items.length/cols));
+      items.forEach((item,i)=>{
+        const col=i%cols,row=Math.floor(i/cols);
+        const t=add({id:item.id,kind:'ticket',name:item.title,x:projectX+180+col*175,y:y+row*rowHeight,radius:11,record:item,color:ticketColor(org,item),blocked:org.work.isBlocked(item.id),assigneeName:org.get(item.assigneeId).name});
+        edges.push(edge(root,t,'hierarchy'));maxX=Math.max(maxX,t.x+100);
+      });
+      maxX=Math.max(maxX,projectX+100);y+=rows*rowHeight;
     }
-    left+=width+80;
+    const descendants=children.get(n.id)??[];
+    for(let i=descendants.length-1;i>=0;i--)pending.push({n:descendants[i],depth:depth+1});
   }
   for(const node of nodes)if(node.kind==='ticket')for(const dep of node.record.dependsOn){
     const predecessor=byId.get(dep);if(predecessor)edges.push(edge(predecessor,node,'dependency'));
   }
-  return result(nodes,edges,{minX:0,maxX:Math.max(300,left-80),minY:-45,maxY});
+  return result(nodes,edges,{minX:0,maxX,minY:0,maxY:Math.max(180,y)});
 }
 const pad=n=>String(n).padStart(2,'0');
 function calendarEntry(entry){

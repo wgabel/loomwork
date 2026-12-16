@@ -499,3 +499,12 @@ canvas.dragging { cursor:grabbing; }
 .canvas-root-menu input {width:100%;min-width:0;font-size:16px}
 .canvas-root-menu [data-state=error] {color:var(--status-error)}
 @media(prefers-reduced-motion:reduce){.canvas-root-menu {transition:none}}
+
+/* The layer rail changes the projection of one persistent drawing surface. */
+.atlas-stage .atlas-surface {height:100%;transform:none;transition:none;will-change:auto;}
+.atlas-stage .atlas-surface[data-position=active] {transform:none;}
+.atlas-stage .atlas-surface[data-position=past],.atlas-stage .atlas-surface[data-position=future] {transform:none;visibility:hidden;opacity:0;}
+.atlas-stage[data-layer=projects] [data-surface=projects] .atlas-context-label {top:calc(var(--landmark-height) + 8px);}
+.atlas-stage[data-layer=notes] [data-surface=notes] .atlas-context-label {top:calc(2 * var(--landmark-height) + 8px);}
+.atlas-stage[data-layer=projects][data-anchor-visible=true] [data-surface=projects] .atlas-context-label {top:calc(var(--landmark-height) + 56px);}
+.atlas-stage[data-layer=notes][data-anchor-visible=true] [data-surface=notes] .atlas-context-label {top:calc(2 * var(--landmark-height) + 56px);}

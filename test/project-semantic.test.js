@@ -35,7 +35,7 @@ test('ticket status is meaningful independently of color, selection and assignme
 });
 test('project identities precede unselected ticket identities',()=>{
   const c=new Camera();c.scale=1;c.center(220,140,800,600);
-  const items=[...scene.nodes].reverse();
+  const items=scene.nodes.filter(n=>n.kind!=='structure').reverse();
   assert.equal(labelCandidates(items,c,null,800,600)[0].node.kind,'project');
   assert.equal(labelCandidates(items,c,'demo-work-1',800,600)[0].node.id,'demo-work-1');
 });
