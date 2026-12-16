@@ -1,4 +1,5 @@
 import {Organization} from '../domain/organization.js';
+import {applyDeletion,deletionCommandTypes} from './deletion.js';
 import {applyWorkCommand,workCommandTypes} from './work-commands.js';
 import {applyHistoryCommand,historyCommandTypes} from './history-commands.js';
 
@@ -11,7 +12,7 @@ import {applyHistoryCommand,historyCommandTypes} from './history-commands.js';
  *   {type:'link',id:string,externalId:string,internalId:string} |
  *   {type:'unlink',id:string}
  * )} StructureCommand
- * @typedef {StructureCommand|import('./work-commands.js').WorkCommand|import('./history-commands.js').HistoryCommand} Command
+ * @typedef {StructureCommand|import('./work-commands.js').WorkCommand|import('./history-commands.js').HistoryCommand|import('./deletion.js').DeletionCommand} Command
  */
 
 /** The application command boundary. No UI, HTTP, filesystem or Node dependencies.
@@ -23,6 +24,7 @@ import {applyHistoryCommand,historyCommandTypes} from './history-commands.js';
  */
 export function applyCommand(organization,command) {
   if(!command || typeof command.id!=='string' || !command.id.trim()) throw new Error('Command requires a stable entity ID');
+  if(deletionCommandTypes.includes(command.type))return applyDeletion(organization,command);
   const records=Array.from(organization.values()),links=[...organization.relationships];
   const history=organization.history.snapshot();
   if(historyCommandTypes.includes(command.type))return new Organization(records,links,organization.work.snapshot(),applyHistoryCommand(organization,command));

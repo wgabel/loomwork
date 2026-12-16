@@ -990,6 +990,11 @@ try{
  await page.mouse.click(selectedNotePoint.x,selectedNotePoint.y,{button:'right'});
  assert.equal(await canvasMenu.getByRole('button',{name:'Read note',exact:true}).count(),1);
  assert.equal(await canvasMenu.getByRole('button',{name:'Delete note',exact:true}).count(),1);
+ const beforeDeleteCancel=await (await page.request.get(url+'/api/organization')).json();
+ page.once('dialog',async dialog=>{assert.equal(dialog.type(),'confirm');assert.match(dialog.message(),/Permanently delete note/);await dialog.dismiss();});
+ await canvasMenu.getByRole('button',{name:'Delete note',exact:true}).click();
+ assert.equal((await (await page.request.get(url+'/api/organization')).json()).revision,beforeDeleteCancel.revision);
+ await page.mouse.click(selectedNotePoint.x,selectedNotePoint.y,{button:'right'});
  await canvasMenu.getByRole('button',{name:'Edit note',exact:true}).click();await waitDock(page);
  assert.match(await creationToolbar.locator('.manuscript-references').textContent(),/Engineering/);
  assert.equal(await creationToolbar.locator('.manuscript-form').count(),1);
@@ -1674,6 +1679,68 @@ try{
  assert.equal(await imageClient.getImage('http-image-note','shot'),null);
  }
  await verifyInlineScreenshotNotes(browser,url);
+ // Disposable fixture: exercise the native confirmation on every deletion
+ // action without altering the data used by the earlier benchmark scenarios.
+ const deletionClient=new OrganizationClient(url);
+ for(const command of [
+  {type:'add',id:'delete-fixture-node',parentId:null,name:'Deletion fixture root'},
+  {type:'project-add',id:'delete-fixture-project',title:'Deletion fixture project',ownerId:'delete-fixture-node'},
+  {type:'work-add',id:'delete-fixture-task',title:'Deletion fixture task',projectId:'delete-fixture-project',assigneeId:'delete-fixture-node'},
+  {type:'history-add',id:'delete-fixture-note',title:'Deletion fixture note',content:'Fixture',kind:'note',timestamp:'2026-12-10T12:00:00Z',references:[{type:'node',id:'delete-fixture-node'}]}
+ ])await deletionClient.execute(command,(await deletionClient.snapshot()).revision);
+ const deletionPage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
+ deletionPage.on('pageerror',e=>errors.push(e.message));
+ try{
+  await deletionPage.goto(url);
+  await deletionPage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')&&document.querySelector('#counts').textContent.includes('total nodes'));
+  await installAtlasProbe(deletionPage);
+  const go=async kind=>{
+   await deletionPage.locator('[data-layer-target="'+kind+'"]').click();
+   await deletionPage.waitForFunction(kind=>document.querySelector('#atlas-stage').dataset.layer===kind,kind);
+   await deletionPage.waitForFunction(()=>document.querySelector('#canvas').dataset.layerTransition!=='running');
+   if(kind!=='companies')await deletionPage.selectOption('#atlas-context-scope','all');
+  };
+  const openSelected=async title=>{
+   await deletionPage.locator('#atlas-navigation input[type=search]').fill(title);
+   await deletionPage.locator('#atlas-navigation .nav-item').filter({hasText:title}).first().click();
+   await deletionPage.waitForFunction(title=>document.querySelector('#atlas-details h2')?.textContent===title,title);
+   await deletionPage.waitForFunction(()=>window.atlasFrame&&!window.atlasFrame.moving);
+   await deletionPage.locator('#canvas').focus();
+   await deletionPage.keyboard.press('Shift+F10');
+  };
+  const confirm=async (label,type,id,reopen)=>{
+   const menu=deletionPage.locator('#canvas-context-menu');
+   const old=(await deletionClient.snapshot()).revision;
+   deletionPage.once('dialog',async d=>{assert.equal(d.type(),'confirm');assert.match(d.message(),/Permanently delete/);await d.dismiss();});
+   await menu.getByRole('button',{name:label,exact:true}).click();
+   assert.equal((await deletionClient.snapshot()).revision,old);
+   await reopen();
+   const result=deletionPage.waitForResponse(r=>r.request().method()==='POST'&&r.url().endsWith('/api/organization/commands')&&r.request().postDataJSON().command.type===type);
+   deletionPage.once('dialog',d=>d.accept());
+   await menu.getByRole('button',{name:label,exact:true}).click();
+   const response=await result;assert.ok(response.ok(),await response.text());
+   const saved=await response.json();
+   assert.equal(saved.revision,old+1);
+   assert.ok(![...saved.records,...saved.work.projects,...saved.work.items,...saved.history].some(n=>n.id===id));
+   await deletionPage.waitForFunction(()=>document.querySelector('#workspace-action-status').textContent==='Changes saved');
+  };
+  await go('notes');
+  await openSelected('Deletion fixture note');
+  await confirm('Delete note','history-remove','delete-fixture-note',()=>openSelected('Deletion fixture note'));
+  await go('projects');
+  await openSelected('Deletion fixture task');
+  await confirm('Delete task','work-remove','delete-fixture-task',()=>openSelected('Deletion fixture task'));
+  await openSelected('Deletion fixture project');
+  await confirm('Delete project','project-remove','delete-fixture-project',()=>openSelected('Deletion fixture project'));
+  await go('companies');
+  await deletionPage.evaluate(()=>{const input=document.querySelector('#view');input.value='folder';input.dispatchEvent(new Event('change'));});
+  await deletionPage.locator('#folder-table').waitFor({state:'visible'});
+  await deletionPage.fill('#search','Deletion fixture root');
+  await deletionPage.locator('#results button').filter({hasText:'Deletion fixture root'}).first().click();
+  const openNode=()=>deletionPage.locator('.folder-row[data-entity-id="delete-fixture-node"]').click({button:'right'});
+  await openNode();
+  await confirm('Delete node','node-remove','delete-fixture-node',openNode);
+ }finally{await deletionPage.close();}
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({browser:browser.version(),cpu:cpus()[0]?.model,viewport:'1440x900',headless:true,metrics},null,2));
 }finally{
