@@ -4,7 +4,9 @@ import {centeredDetailCamera} from './viewport-runtime.js';
 export function focusCamera(scene,node,width,height,current){
   const c=new Camera(),usableWidth=Math.max(1,width-60);
   if(node.kind==='project'){
-    const members=scene.nodes.filter(n=>n.id===node.id||n.record.projectId===node.id);
+    const ancestors=new Set();
+    for(let id=node.record.ownerId;id!=null&&!ancestors.has(id);id=scene.byId.get(id)?.parentId)ancestors.add(id);
+    const members=scene.nodes.filter(n=>n.id===node.id||n.record?.projectId===node.id||ancestors.has(n.id));
     const bounds={minX:Infinity,minY:Infinity,maxX:-Infinity,maxY:-Infinity};
     for(const n of members){
       bounds.minX=Math.min(bounds.minX,n.x-Math.max(n.radius,75));bounds.maxX=Math.max(bounds.maxX,n.x+Math.max(n.radius,75));

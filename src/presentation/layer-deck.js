@@ -10,7 +10,7 @@ export function layerPosition(layer,active){
 export class LayerDeck {
   #active='companies';
   constructor(root,onChange,canChange=()=>true,beforeChange=()=>{}){
-    this.root=root;this.canvas=root.querySelector('#canvas');this.onChange=onChange;this.canChange=canChange;this.beforeChange=beforeChange;
+    this.root=root;this.canvas=root.querySelector('#canvas');this.structureLabel=this.canvas.getAttribute('aria-label');this.onChange=onChange;this.canChange=canChange;this.beforeChange=beforeChange;
     this.buttons=[...root.querySelectorAll('[data-layer-target]')];
     this.surfaces=[...root.querySelectorAll('[data-surface]')];
     this.landmarks=[...root.querySelectorAll('[data-landmark]')];
@@ -33,7 +33,7 @@ export class LayerDeck {
     this.root.dataset.layer=this.#active;
     for(const surface of this.surfaces){const position=layerPosition(surface.dataset.surface,this.#active);surface.dataset.position=position;surface.inert=position!=='active';if(position==='active'&&this.canvas.parentNode!==surface)surface.prepend(this.canvas);}
     this.canvas.inert=false;this.canvas.tabIndex=0;this.canvas.removeAttribute('aria-hidden');this.canvas.dataset.tableVisible='false';
-    this.canvas.setAttribute('aria-label',layerNames[this.#active]+' canvas. Pan and zoom; select an entity. Use navigation for keyboard-accessible selection.');
+    this.canvas.setAttribute('aria-label',this.#active==='companies'?this.structureLabel:layerNames[this.#active]+' canvas. Pan and zoom; select an entity. Use navigation for keyboard-accessible selection.');
     for(const button of this.buttons){if(button.dataset.layerTarget===this.#active)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');}
     for(const button of this.landmarks)button.hidden=layerPosition(button.dataset.landmark,this.#active)!=='past';
   }

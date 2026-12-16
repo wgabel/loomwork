@@ -31,10 +31,10 @@ export function buildProjectMap(org,projects,{anchorId=null}={}){
   for(const list of owned.values())list.sort(compare);
   let y=80,maxX=300;
   const depthStep=62,rowHeight=120;
-  let maxDepth=0;
-  const depthQueue=roots.map(n=>({n,depth:0}));
-  while(depthQueue.length){const {n,depth}=depthQueue.pop();maxDepth=Math.max(maxDepth,depth);for(const child of children.get(n.id)??[])depthQueue.push({n:child,depth:depth+1});}
-  const projectX=Math.max(260,230+maxDepth*depthStep);
+  let maxIndent=0;
+  const depthQueue=roots.map(n=>({n,indent:0}));
+  while(depthQueue.length){const {n,indent}=depthQueue.pop();maxIndent=Math.max(maxIndent,indent);const list=children.get(n.id)??[];for(const child of list)depthQueue.push({n:child,indent:indent+(list.length>1?1:0)});}
+  const projectX=Math.max(260,230+maxIndent*depthStep);
   const pending=roots.map(n=>({n,depth:0,x:60})).reverse();
   while(pending.length){
     const {n,depth,x}=pending.pop();

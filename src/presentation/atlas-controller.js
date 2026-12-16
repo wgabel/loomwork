@@ -179,7 +179,12 @@ export class AtlasController {
   }
   change(layer,previous){
     this.setTaskPanel(null);
-    this.maps[previous]?.leaveFocus({restore:true});
+    const departing=this.maps[previous];
+    if(departing){
+      departing.leaveFocus({restore:true,immediate:true});departing.motion.cancel();
+      departing.output.textContent=Math.round(departing.camera.scale*1000)/10+'%';
+    }
+    byId('canvas').dataset.cameraTransition='idle';
     this.onLayerChange(layer,previous);
     const w=this.getWorkspace();if(!w)return;
     const companies=layer==='companies';
@@ -213,6 +218,7 @@ export class AtlasController {
     this.updateLandmarks();this.finishAnchor(layer,previous);
     const to=this.screenScene(layer);
     if(to&&this.layerFrom)this.layerMorph?.start(this.layerFrom,to,{reducedMotion:matchMedia('(prefers-reduced-motion: reduce)').matches});
+    else this.layerMorph?.cancel();
     this.layerFrom=null;this.maps[layer]?.invalidate();
   }
   openNodeContext(id,layer){
