@@ -34,12 +34,15 @@ async function installAtlasProbe(page){
   const {AtlasMap}=await import('/src/canvas/atlas-map.js'),draw=AtlasMap.prototype.draw;
   AtlasMap.prototype.draw=function(now){
    const running=draw.call(this,now);
-   if(this.active&&!this.layerMorph?.active&&this.scene)window.atlasFrame={
+   if(this.active&&!this.layerMorph?.active&&this.scene){
+    window.atlasProbeMap=this;
+    window.atlasFrame={
     kind:this.kind,selected:this.selectedId,
     moving:this.motion.active||Boolean(this.toolbar?.animating),
     nodes:this.scene.nodes.map(n=>({id:n.id,...this.camera.worldToScreen(n.x,n.y)})),
     scale:this.camera.scale
-   };
+    };
+   }
    return running;
   };
   window.atlasProbeInstalled=true;
@@ -57,6 +60,23 @@ async function atlasPoint(page,kind,id,selected){
  const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,{x,y});
  assert.equal(hit,'canvas','Rendered node must not be covered by shell controls: '+id);
  return {x,y};
+}
+/** Atlas backgrounds can contain calendar ticks, edges and labels. Test the
+ * actual non-mutating hit query instead of requiring a solid-color patch. */
+async function atlasBlankPoint(page,kind){
+ const handle=await page.waitForFunction(kind=>{
+  const map=window.atlasProbeMap,canvas=document.querySelector('#canvas');
+  if(!map||map.kind!==kind||!map.gesturesEnabled()||map.motion.active||map.width!==canvas.clientWidth||map.height!==canvas.clientHeight)return null;
+  const rect=canvas.getBoundingClientRect();
+  if(rect.width<1||rect.height<1)return null;
+  for(let y=24;y<canvas.clientHeight-24;y+=24)for(let x=24;x<canvas.clientWidth-24;x+=24){
+   const clientX=rect.left+x*rect.width/canvas.clientWidth,clientY=rect.top+y*rect.height/canvas.clientHeight;
+   if(document.elementFromPoint(clientX,clientY)!==canvas)continue;
+   if(!map.hitTest({x,y},{touch:false}))return {x:clientX,y:clientY};
+  }
+  return null;
+ },kind);
+ try{return await handle.jsonValue();}finally{await handle.dispose();}
 }
 async function structureFrame(page){
  await page.waitForFunction(()=>window.forceFrame?.nodes.length>0);
@@ -776,13 +796,15 @@ try{
  page.once('dialog',dialog=>dialog.accept());
  await creationToolbar.locator('#editor-panel-back').click();
  await waitDockClosed(page);
- const historyBlank=await blankPoint(page,'#canvas');
+ const historyBlank=await atlasBlankPoint(page,'notes');
  await page.mouse.click(historyBlank.x,historyBlank.y,{button:'right'});
+ assert.equal(await canvasMenu.locator('.canvas-context-menu-actions button').count(),1);
  await canvasMenu.getByRole('button',{name:'Create note',exact:true}).click();await waitDock(page);
  await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  await layer('projects').click();await settle('projects');
- const projectBlank=await blankPoint(page,'#canvas');
+ const projectBlank=await atlasBlankPoint(page,'projects');
  await page.mouse.click(projectBlank.x,projectBlank.y,{button:'right'});
+ assert.equal(await canvasMenu.locator('.canvas-context-menu-actions button').count(),1);
  assert.equal(await canvasMenu.getByRole('button',{name:'Create project',exact:true}).count(),1);
  await canvasMenu.getByRole('button',{name:'Create project',exact:true}).click();await waitDock(page);
  await page.locator('#editor-panel-back').click();await waitDockClosed(page);
