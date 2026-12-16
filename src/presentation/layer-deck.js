@@ -31,7 +31,7 @@ export class LayerDeck {
     this.root.dataset.layer=this.#active;
     for(const surface of this.surfaces){const position=layerPosition(surface.dataset.surface,this.#active);surface.dataset.position=position;surface.inert=position!=='active';if(position==='active'&&this.canvas.parentNode!==surface)surface.prepend(this.canvas);}
     this.canvas.inert=false;this.canvas.tabIndex=0;this.canvas.removeAttribute('aria-hidden');this.canvas.dataset.tableVisible='false';
-    this.canvas.setAttribute('aria-label',this.#active==='companies'?this.structureLabel:layerNames[this.#active]+' canvas. Pan and zoom; select an entity. Use navigation for keyboard-accessible selection.');
+    this.canvas.setAttribute('aria-label',this.#active==='companies'?this.structureLabel:layerNames[this.#active]+' canvas. Pan and zoom; select an entity. Right-click or touch and hold for canvas actions. Shift+F10 opens actions using the current selection; Escape clears selection for background actions. Use navigation for keyboard-accessible selection.');
     for(const button of this.buttons){if(button.dataset.layerTarget===this.#active)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');}
   }
 }

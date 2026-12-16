@@ -796,18 +796,21 @@ try{
  page.once('dialog',dialog=>dialog.accept());
  await creationToolbar.locator('#editor-panel-back').click();
  await waitDockClosed(page);
+ assert.equal(await page.locator('[data-surface=notes] .atlas-context-label button').count(),0);
  const historyBlank=await atlasBlankPoint(page,'notes');
  await page.mouse.click(historyBlank.x,historyBlank.y,{button:'right'});
  assert.equal(await canvasMenu.locator('.canvas-context-menu-actions button').count(),1);
  await canvasMenu.getByRole('button',{name:'Create note',exact:true}).click();await waitDock(page);
  await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  await layer('projects').click();await settle('projects');
+ assert.equal(await page.locator('[data-surface=projects] .atlas-context-label button').count(),0);
  const projectBlank=await atlasBlankPoint(page,'projects');
  await page.mouse.click(projectBlank.x,projectBlank.y,{button:'right'});
  assert.equal(await canvasMenu.locator('.canvas-context-menu-actions button').count(),1);
  assert.equal(await canvasMenu.getByRole('button',{name:'Create project',exact:true}).count(),1);
  await canvasMenu.getByRole('button',{name:'Create project',exact:true}).click();await waitDock(page);
  await page.locator('#editor-panel-back').click();await waitDockClosed(page);
+ assert.equal(await page.locator('#canvas').evaluate(el=>el===document.activeElement),true);
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  // R0 characterization: project editor retains a draft when navigation is cancelled,

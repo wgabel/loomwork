@@ -88,3 +88,7 @@ One document-first editor for Structure capture and History create/update, in th
 
 ## Shared canvas context menu (2026-12-16)
 One CanvasContextMenu on the persistent canvas, routed by active layer and hit-tested entity without selecting on open. Empty Structure creates a root; Projects creates a project; History creates a note. Node actions reuse contextual availability and existing editors. Structure pin/unpin is explicit in the menu (no immediate right-click mutation); touch node holds still initiate layout dragging. Project/task note creation retains the explicit typed reference when navigating to History. Note deletion requires confirmation and uses history-remove. Read-only examples expose no mutations. Same popover positioning, motion, dismissal, keyboard and touch gesture adapter across layers; no additional menu DOM or business-command path.
+
+
+## Canvas action cleanup (2026-12-16)
+Projects and History no longer have standalone top-left creation buttons. Use the existing shared canvas context menu (right-click, touch hold, or Shift+F10; clear selection for background keyboard actions). Passive scope labels and the contextual navigation anchor remain for orientation. Cancelling creation restores focus via the existing docked panel's canvas focus contract, not a removed header control.

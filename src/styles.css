@@ -281,8 +281,6 @@ canvas.dragging { cursor:grabbing; }
 .history-reference {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
 .history-reference span {overflow-wrap:anywhere;}
 
-.history-context {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-.history-context button {pointer-events:auto;}
 
 /* Compact cross-layer context identity, not a previous-layer navigation bar. */
 .atlas-context-anchor {position:absolute;z-index:3;left:8px;top:6px;display:flex;align-items:center;gap:8px;max-width:min(230px,calc(100% - 64px));min-height:44px;padding:4px 10px 4px 6px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-panel);color:var(--text-primary);transform-origin:20px 50%;text-align:left;overflow:visible;}
@@ -304,7 +302,7 @@ canvas.dragging { cursor:grabbing; }
 
 .editor-actions {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .editor-actions button {min-height:36px;}
-@media (pointer:coarse){.editor-actions button,.history-context button{min-height:44px;}}
+@media (pointer:coarse){.editor-actions button{min-height:44px;}}
 
 /* Two selected-context portals, never one element per graph node. Geometry
    matches portalSize; existing canvas draw updates the transform directly. */
