@@ -72,15 +72,36 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.equal(await shell.locator('textarea').count(),0);
       const tokens=()=>text.evaluate(async el=>(await import('/src/presentation/note-block-editor.js')).readNoteTokens(el));
       // Removing the inherited context must not permit an unlinked save.
-      await shell.getByRole('button',{name:'Details',exact:true}).click();
-      const removes=shell.getByRole('button',{name:/Remove reference /});
-      while(await removes.count())await removes.first().click();
-      await shell.getByRole('button',{name:'Details',exact:true}).click();
-      await page.waitForFunction(()=>document.querySelector('#editor-panel .manuscript-details')?.inert===true);
-      await text.fill('Unlinked draft');
-      await shell.getByRole('button',{name:'Save',exact:true}).click();
+      // Count DOM reference rows, not role matches during the disclosure
+      // transition (hidden controls are excluded from role queries).
+      const details=shell.locator('.manuscript-details');
       const picker=shell.getByRole('searchbox',{name:'Find reference'});
+      const removes=details.locator('.history-reference .manuscript-remove');
+      const settleDetails=()=>details.evaluate(async el=>{
+        // Force style resolution before collecting the CSS transitions.
+        el.getBoundingClientRect();
+        await Promise.all(el.getAnimations().map(animation=>animation.finished.catch(()=>{})));
+      });
+      await shell.getByRole('button',{name:'Details',exact:true}).click();
       await picker.waitFor();
+      await settleDetails();
+      while(await removes.count())await removes.first().click();
+      assert.equal(await removes.count(),0);
+      assert.equal(await shell.locator('.manuscript-chip').count(),0);
+      assert.match(await shell.locator('.manuscript-references').textContent(),/Linked context required/);
+      await shell.getByRole('button',{name:'Details',exact:true}).click();
+      await settleDetails();
+      assert.equal(await details.evaluate(el=>el.inert),true);
+      await text.fill('Unlinked draft');
+      // Use the focused Save button's native keyboard activation so a sticky
+      // footer moving as the disclosure settles cannot redirect the click.
+      const save=shell.getByRole('button',{name:'Save',exact:true});
+      await save.focus();
+      await save.press('Enter');
+      assert.equal(await shell.locator('.manuscript-form').count(),1,'an unlinked draft must stay open');
+      assert.equal(await details.getAttribute('data-open'),'true','missing context must open the picker');
+      await picker.waitFor();
+      await settleDetails();
       assert.equal(await picker.getAttribute('aria-invalid'),'true');
       assert.equal(await shell.locator('.manuscript-details').evaluate(el=>el.inert),false);
       assert.match(await shell.locator('[role=status]').textContent(),/Link a node, project or task before saving/);
@@ -90,6 +111,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await shell.getByRole('button',{name:'Add reference Loomwork Company',exact:true}).click();
       assert.equal(await picker.getAttribute('aria-invalid'),null);
       await shell.getByRole('button',{name:'Details',exact:true}).click();
+      await settleDetails();
       await text.fill('Before replace After');
       await text.evaluate(el=>{
         el.focus();const range=document.createRange(),selection=document.getSelection();
