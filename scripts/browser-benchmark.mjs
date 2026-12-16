@@ -1685,7 +1685,7 @@ try{
  await imageClient.execute({type:'history-remove',id:'http-image-note'},snapshot.revision);
  assert.equal(await imageClient.getImage('http-image-note','shot'),null);
  }
- await verifyInlineScreenshotNotes(browser,url);
+ await verifyInlineScreenshotNotes(browser,url,chooseAction);
  // Disposable fixture: exercise the native confirmation on every deletion
  // action without altering the data used by the earlier benchmark scenarios.
  const deletionClient=new OrganizationClient(url);
