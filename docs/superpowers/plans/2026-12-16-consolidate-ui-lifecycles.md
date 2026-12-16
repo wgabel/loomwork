@@ -84,3 +84,7 @@ Per runtime PR: npm test, npm run check:architecture, npm run benchmark, npm run
 This is a focused static re-audit of editor and canvas ownership, extending the December 9 whole-repo inventory. It is not a full new symbol-level audit; no runtime source was changed or executed during this planning slice.
 
 Mention acceptance — Structure capture and History create/edit share historyEditor and one picker. Verify keyboard selection, Escape, duplicate disambiguation, saved context links and node backlinks in the browser. Browser validation pending.
+
+### Structure navigation reuse
+
+Projects and Notes links now use the same scene, physics, renderer, picking and placement commands as Structure leaves. Verify both spatial projections in test/layer-nodes.test.js and the parent-scoped navigation round trip in scripts/browser-benchmark.mjs. No per-selection overlay or separate arc hit test remains.

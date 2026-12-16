@@ -1,3 +1,5 @@
+import {Organization} from '../domain/organization.js';
+
 /** Context scopes are presentation-independent. All is explicit; a selected
  * root is not shorthand for the entire forest. */
 export const contextScopes=Object.freeze(['direct','branch','all']);
@@ -123,7 +125,32 @@ function buildNodeCounts(org){
   for(const counts of result.values())Object.freeze(counts);
   return result;
 }
-export function nodeContextCounts(org,id){
+function nodeCounts(org){
   if(!countCache.has(org))countCache.set(org,buildNodeCounts(org));
-  return countCache.get(org).get(id)??emptyCounts;
+  return countCache.get(org);
+}
+export function nodeContextCounts(org,id){
+  return nodeCounts(org).get(id)??emptyCounts;
+}
+
+/** Derived leaf records exist only in the spatial tree. Resolve counts before
+ * adding children so leaf Direct and parent Branch queries keep their meaning. */
+const spatialTrees=new WeakMap();
+export function spatialTree(org){
+  if(spatialTrees.has(org))return spatialTrees.get(org);
+  const links=[],destinations=new Map(),linkIds=new Set(org.relationships.map(link=>link.id));
+  for(const [parentId,counts] of nodeCounts(org)){
+    for(const action of ['projects','history']){
+      const count=counts[action];
+      if(!count)continue;
+      let id=JSON.stringify(['layer',parentId,action]);
+      while(linkIds.has(id)||org.get(id)||org.work.project(id)||org.work.item(id)||org.history.get(id))id=':'+id;
+      links.push({id,parentId,name:(action==='projects'?'Projects':'Notes')+' · '+count});
+      destinations.set(id,action);
+    }
+  }
+  const organization=links.length?new Organization([...org.values(),...links],org.relationships):org;
+  const tree={organization,destinations};
+  spatialTrees.set(org,tree);
+  return tree;
 }

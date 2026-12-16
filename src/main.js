@@ -9,9 +9,7 @@ import {OrganizationClient} from './application/organization-client.js';
 import {BrowserWorkspace} from './infrastructure/browser-workspace.js';
 import {Camera} from './canvas/camera.js';
 import {CanvasRenderer,visibleNode} from './canvas/renderer.js';
-import {structureMarkerRadius,structureDisclosure} from './canvas/labels.js';
-import {orbitMarks,hitOrbit} from './canvas/context-portals.js';
-import {LayerPortals} from './presentation/layer-portals.js';
+import {structureMarkerRadius} from './canvas/labels.js';
 import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
 import {planDeletion} from './application/deletion.js';
@@ -104,7 +102,7 @@ function makeScene(reason='initial',options={}){
     // Interruption starts from the actual painted spatial geometry. Do not
     // adopt folder or another projection's coordinate system.
     if(!options.keepPhysics&&!['initial','view'].includes(reason)&&viewport.scene&&(viewport.scene.table??0)===0)force.adoptDisplayed(viewport.scene);
-    const resetIds=options.action==='reset-branch'?branchIds(session.workspace.organization,options.id):new Set();
+    const resetIds=options.action==='reset-branch'?branchIds(session.workspace.spatialOrganization,options.id):new Set();
     force.refresh({bulk:reason==='expand-all',resetIds});
   }
   return force.prepare();
@@ -124,7 +122,7 @@ function showFolder({reveal=false}={}){
   if(active)contextToolbar.dock(byId('folder-actions'));
   setFolderMode(true);canvas.dataset.tableVisible='true';
   byId('relationship-legend').hidden=true;
-  folder.show();layerPortals.hide();
+  folder.show();
   if(active){if(!editorPanel.open&&contextSelected&&folder.selectedIndex>=0)contextToolbar.presentDocked();else contextToolbar.hide();}
 }
 function hideFolder(){
@@ -148,7 +146,6 @@ const contextToolbar=new ContextToolbar(companySurface,{
     if(layer==='companies')invalidate();else atlas.maps[layer]?.invalidate();
   }
 });
-const layerPortals=new LayerPortals(companySurface,contextAction,focusActiveViewport);
 const canvasMenu=new CanvasContextMenu(canvas,{execute:executeCommand,canCreate:()=>isWritable()});
 const editorPanel=new DockedEditorPanel(byId('atlas-workspace'),byId('editor-panel'),byId('editor-panel-content'),{back:()=>atlas.taskEditorOpen?atlas.closeTaskPanel():closeContextEditor(),focusCanvas:focusActiveViewport,reducedMotion});
 /** Closing an editor is a presentation operation, but cannot bypass its
@@ -178,7 +175,7 @@ function openContextEditor(action,id){
   
   if(action==='create-note'){
     cancelLayoutDrag();contextCorrectionPending=false;cameraMotion.cancel();transition.releaseCamera();
-    contextToolbar.hide();layerPortals.hide();
+    contextToolbar.hide();
     editorPanel.show(id,borrowed,{title:'New note',mode:'create'});
     viewport.invalidate();return;
   }
@@ -276,7 +273,7 @@ const atlas=new AtlasController({root:byId('atlas-stage'),editorPanel,loadImage:
   contextToolbar.mount(companySurface);
   if(session.workspace?.selectedId!=null){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model);}else contextToolbar.hide();
   resize();if(folder.visible&&folder.scene)showFolder();else viewport.invalidate();
-},onLayerChange:()=>{if(transition.active){const target=transition.target;transition.cancel();viewport.setScene(target);canvas.dataset.transition='idle';}announceWorkspace();leaveEntityFocus({restore:true});cancelLayoutDrag();contextToolbar.hide();layerPortals.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,feedback:announceWorkspace,getEditState:()=>({revision:session.revision,writable:isWritable()})});
+},onLayerChange:()=>{if(transition.active){const target=transition.target;transition.cancel();viewport.setScene(target);canvas.dataset.transition='idle';}announceWorkspace();leaveEntityFocus({restore:true});cancelLayoutDrag();contextToolbar.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,feedback:announceWorkspace,getEditState:()=>({revision:session.revision,writable:isWritable()})});
 /** Return a marker in surface-local coordinates; the anchor adapter converts
  * to stage geometry before/after layer transforms. */
 function structureAnchorPoint(id){
@@ -296,7 +293,7 @@ function cancelTransition(){cancelLayoutDrag();cameraMotion.cancel();if(transiti
 function beginManipulation(){leaveEntityFocus();contextCorrectionPending=false;contextFocus=false;cameraMotion.cancel();transition.releaseCamera();}
 function contextCamera(scene,id){
   const node=scene?.byId.get(id);
-  return node?organizationContextCamera(scene,node,session.workspace.organization,width,height,camera,{centerOnSelection:view()==='cluster'}):null;
+  return node?organizationContextCamera(scene,node,session.workspace.spatialOrganization,width,height,camera,{centerOnSelection:view()==='cluster'}):null;
 }
 function zoomToSelection(id,context=false){
   contextFocus=context;
@@ -313,13 +310,10 @@ function drawNow(now=performance.now()){
   if(explorationId===null&&!explorationMotion.active&&!cameraMotion.active){explorationReturn=null;explorationModel=null;}
   const reserved=canvasExclusions();
   let toolbarPosition=null;
-  const portalsEnabled=!editorPanel.open&&spatial()&&contextSelected&&!activeDrag&&reserved!==null&&byId('atlas-stage').dataset.layer==='companies';
-  if(!portalsEnabled)layerPortals.hide();
   const anchor=renderer.draw(viewport.scene,viewport.index,camera,session.workspace.selectedId,{
     showWork:byId('show-work').checked,contextActive:contextSelected,hoveredId,reserved:reserved??[],now,reducedMotion:reducedMotion.matches,
     entityFocus:explorationModel?.node.id===session.workspace.selectedId?{progress:explorationMotion.value,hierarchy:explorationFacts.find(fact=>fact.kind==='hierarchy')}:null,
     resolveOverlay:(anchor,labels)=>toolbarPosition=resolveContextToolbar(anchor,labels,reserved),
-    resolvePortals:portalsEnabled?(placements,node)=>layerPortals.present(placements,node):null
   });
   byId('zoom').textContent=Math.round(camera.scale*1000)/10+'%';
   if(byId('atlas-stage').dataset.layer==='companies'){
@@ -427,7 +421,7 @@ function layoutAction(action,id,dx=0,dy=0,single=false){
   cancelLayoutDrag();
   const force=currentForce();if(!force)return;
   if(action==='reset-all')layoutPrefs().clear();
-  else if(action==='reset-branch')layoutPrefs().resetBranch(session.workspace.organization,id);
+  else if(action==='reset-branch')layoutPrefs().resetBranch(session.workspace.spatialOrganization,id);
   else if(action==='unpin')force.unpin(id);
   else{
     if(!layoutEnabled(id))return;
@@ -515,7 +509,7 @@ function deselectStructure(){
   if(!inspector.canLeave())return false;
   if(leaveEntityFocus({restore:true}))return true;
   session.workspace.deselect();announceWorkspace();contextCorrectionPending=false;contextSelected=false;contextFocus=false;hoveredId=null;
-  cameraMotion.cancel();transition.releaseCamera();contextToolbar.hide();layerPortals.hide();
+  cameraMotion.cancel();transition.releaseCamera();contextToolbar.hide();
   inspector.clearSelection();updatePanels(transition.target??viewport.scene);invalidate();return true;
 }
 function select(id) { if(!canChangeSelection(id))return false;announceWorkspace();leaveEntityFocus();if(session.workspace?.select(id)){contextSelected=true;navigation.revealSelection();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
@@ -547,7 +541,7 @@ function updatePanels(targetScene=viewport.scene) {
   conflict.textContent=conflicts.length?'Some nodes could not be separated. Adjust placement or reset the layout.':'';
   const companies=org.rootIds.map(id=>button(org.get(id).name,()=>{if(viewport.scene.byId.has(id))select(id);else focus(id);},'nav-item'));
   byId('companies').replaceChildren(...companies);
-  byId('counts').textContent=targetScene.nodes.length.toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
+  byId('counts').textContent=targetScene.nodes.reduce((count,n)=>count+Number(!n.destination),0).toLocaleString()+' visible / '+org.size.toLocaleString()+' total nodes';
   if(node){
     const model=describeEntity(org,node.id),writable=isWritable();
     if(byId('atlas-stage').dataset.layer==='companies'){
@@ -575,7 +569,7 @@ function loadDemo(){
   folder.reset();spatialPoses.clear();forceViews.clear();activeProjection=view();lastSpatial=spatial()?view():'radial';contextFocus=false;
   cancelLayoutDrag();
   const mode=byId('dataset').value;
-  contextSelected=false;contextToolbar.hide();layerPortals.hide();announceWorkspace();inspector.reset();
+  contextSelected=false;contextToolbar.hide();announceWorkspace();inspector.reset();
   return session.load(mode,({mode,error})=>{
     if(error){
       console.error('Workspace initialization failed:',error);
@@ -598,25 +592,6 @@ window.addEventListener('focus',refreshShared);
 function hit(point,options={}){
   return viewport.pick(point,{...options,target:transition.target,radiusOf:n=>structureMarkerRadius(n,camera.scale,viewport.scene.table??0)/camera.scale,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
 }
-/** Arc clicks use the displayed geometry and existing contextual navigation.
- * Exact node bodies win over a nearby arc, especially on touch devices. */
-function orbitAt(point,options={}){
-  const scene=viewport.scene,index=viewport.index;
-  if(!scene||!index||!spatial()||folder.visible||(scene.table??0)>=.5||activeDrag)return null;
-  const world=camera.screenToWorld(point.x,point.y),tolerance=options.touch?7:4;
-  const candidates=index.query({minX:world.x,maxX:world.x,minY:world.y,maxY:world.y},Math.max(index.maxRadius,34/camera.scale)+(8+tolerance)/camera.scale);
-  const selected=session.workspace.selectedId,disclosure=structureDisclosure(scene,selected,contextSelected,hoveredId);
-  let nearest=null,distance=Infinity;
-  for(const node of candidates){
-    if((node.opacity??1)<.45||!visibleNode(node,camera.scale)||transition.target&&!transition.target.byId.has(node.id))continue;
-    const p=camera.worldToScreen(node.x,node.y),r=structureMarkerRadius(node,camera.scale);
-    if(Math.hypot(point.x-p.x,point.y-p.y)<=r)return null;
-    if(disclosure.emphasis(node)!==1)continue;
-    const mark=hitOrbit(orbitMarks(node,p,r),point,tolerance);
-    if(mark){const d=Math.abs(Math.hypot(point.x-p.x,point.y-p.y)-mark.radius);if(d<distance){nearest={id:node.id,kind:mark.kind};distance=d;}}
-  }
-  return nearest;
-}
 canvas.addEventListener('pointermove',event=>{
   if(byId('atlas-stage').dataset.layer!=='companies'||layerMorph.active||event.pointerType!=='mouse'||event.buttons||activeDrag||transition.active||!session.workspace||!spatial())return;
   const rect=canvas.getBoundingClientRect(),id=hit({x:event.clientX-rect.left,y:event.clientY-rect.top})?.id??null;
@@ -632,8 +607,7 @@ function canvasMenuContext(point,options={}){
   if(layer!=='companies')return atlas.canvasMenuContext(point,options);
   if(layerMorph.active||!spatial()||folder.visible||editorPanel.open||contextToolbar.editing||transition.active||contextToolbar.editorTransitioning||inspector.busy||activeDrag)return null;
   const node=options.keyboard?(contextSelected?viewport.scene?.byId.get(session.workspace.selectedId):null):hit(point,options);
-  if(!node&&!options.keyboard&&orbitAt(point,options))return null;
-  return {layer,node:node??null,writable:isWritable(),focused:Boolean(node&&explorationId===node.id),model:node?describeEntity(session.workspace.organization,node.id):null,
+  return {layer,node:node??null,writable:isWritable(),focused:Boolean(node&&explorationId===node.id),model:node&&!node.destination?describeEntity(session.workspace.organization,node.id):null,
     pin:node&&layoutEnabled(node.id)?(currentForce()?.isPinned(node.id)?'unpin':'pin'):null};
 }
 function canvasMenuEligible(point,options={}){
@@ -648,6 +622,14 @@ function showCanvasMenu(point,options={}){
   const r=canvas.getBoundingClientRect();
   return openTargetMenu(target,{x:r.left+point.x*r.width/canvas.clientWidth,y:r.top+point.y*r.height/canvas.clientHeight});
 }
+// Only the owner can become a workspace selection. Projected leaves use
+// exactly the same activation for a canvas pick and a context-menu command.
+function activateStructureNode(node,action=node.destination){
+  const id=node.destination?node.parentId:node.id;
+  if(!(action&&contextSelected&&session.workspace.selectedId===id)&&!select(id))return null;
+  if(action){contextAction(action,id);return null;}
+  return id;
+}
 function openTargetMenu(target,point,returnFocus=canvas){
   const {layer,node}=target,actions=canvasContextActions(layer,target);
   const revision=session.revision,organization=session.workspace.organization;
@@ -657,7 +639,7 @@ function openTargetMenu(target,point,returnFocus=canvas){
     if(layer!=='companies'){atlas.runCanvasAction(layer,action,node?.id);return;}
     if(!node)return;
     if(action==='pin'||action==='unpin'){layoutAction(action,node.id);return;}
-    if((contextSelected&&session.workspace.selectedId===node.id)||select(node.id))contextAction(action,node.id);
+    activateStructureNode(node,action);
   },returnFocus);
 }
 function confirmDeletion(action,target,revision,organization){
@@ -697,9 +679,9 @@ dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:struc
     dismiss:dismissCanvasMenu,
     keyboard:keyboardCanvasMenu
   },
-  dragCandidate:(p,options)=>{if(orbitAt(p,options))return null;const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
+  dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,
-  pick:(p,options)=>{const orbit=orbitAt(p,options);if(orbit){if(select(orbit.id))contextAction(orbit.kind,orbit.id);return null;}const n=hit(p,options);if(!n){deselectStructure();return null;}return select(n.id)?n.id:null;},focus,deselect:deselectStructure});
+  pick:(p,options)=>{const node=hit(p,options);if(!node){deselectStructure();return null;}return activateStructureNode(node);},focus,deselect:deselectStructure});
 canvas.addEventListener('contextmenu',event=>{
   // The single physical canvas has one native right-click owner. Touch
   // long-press already uses bindCanvas and must not open a second menu.

@@ -14,7 +14,7 @@ export class ForceStructure {
  refresh({bulk=false,resetIds=new Set()}={}){
   this.#target=project(this.workspace,this.view,{manualLayout:false});
   this.#physics.setPins(this.preferences.snapshot().filter(p=>p.world));
-  this.#physics.replace(this.#target.nodes.map(n=>({...n,focusRadius:n.radius,...this.markerSize(n,this.workspace.organization)})),
+  this.#physics.replace(this.#target.nodes.map(n=>({...n,focusRadius:n.radius,...this.markerSize(n,this.workspace.spatialOrganization)})),
    {spawnNear:!bulk&&this.#target.nodes.length<=256,resetIds});
  }
  adoptDisplayed(scene){if(scene)this.#physics.adoptDisplayed(scene.nodes);}
@@ -26,7 +26,7 @@ export class ForceStructure {
  }
  pin(id){
   if(!this.#physics.pin(id))return false;
-  const n=this.workspace.organization.get(id);
+  const n=this.workspace.spatialOrganization.get(id);
   this.preferences.set({id,parentId:n.parentId,world:this.#physics.position(id)});
   return true;
  }

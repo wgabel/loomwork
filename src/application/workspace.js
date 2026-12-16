@@ -1,3 +1,4 @@
+import {spatialTree} from './atlas-query.js';
 import {LayoutPreferences} from './layout-preferences.js';
 import {WorkspaceSync} from './workspace-state.js';
 /** Navigation state and commands; no DOM or canvas dependencies. */
@@ -7,7 +8,7 @@ export class Workspace {
   #selectedId;
   #searchIndex;
   constructor(organization,layout=new LayoutPreferences(),clusterLayout=new LayoutPreferences()) {
-    this.layout=layout;this.clusterLayout=clusterLayout;layout.prune(organization);clusterLayout.prune(organization);
+    this.layout=layout;this.clusterLayout=clusterLayout;this.#pruneLayouts(organization);
     this.#organization = organization;
     this.#selectedId = organization.rootId;
     this.#searchIndex = Array.from(organization.values(), node => ({node, key: node.name.toLowerCase()}));
@@ -15,11 +16,16 @@ export class Workspace {
   }
   replaceOrganization(organization) {
     const previousPath=this.#organization.pathTo(this.#selectedId);
-    this.#organization=organization;this.layout.prune(organization);this.clusterLayout.prune(organization);
+    this.#organization=organization;this.#pruneLayouts(organization);
     this.#searchIndex=Array.from(organization.values(),node=>({node,key:node.name.toLowerCase()}));
     for(const id of this.#collapsed) if(!organization.get(id)) this.#collapsed.delete(id);
     if(this.#selectedId!==null&&!organization.get(this.#selectedId)) this.#selectedId=previousPath.reverse().find(n=>organization.get(n.id))?.id??organization.rootId;
   }
+  #pruneLayouts(org){
+    const tree=spatialTree(org).organization;
+    this.layout.prune(tree);this.clusterLayout.prune(tree);
+  }
+  get spatialOrganization(){return spatialTree(this.#organization).organization;}
   get organization() { return this.#organization; }
   layoutFor(view){return view==='cluster'?this.clusterLayout:this.layout;}
   get visibleRoots(){return this.#organization.rootIds;}
@@ -31,7 +37,7 @@ export class Workspace {
     this.#selectedId=null;return true;
   }
   isCollapsed(id) { return this.#collapsed.has(id); }
-  visibleChildren(id) { return this.isCollapsed(id) ? [] : this.#organization.childrenOf(id); }
+  visibleChildren(id,organization=this.#organization) { return this.isCollapsed(id) ? [] : organization.childrenOf(id); }
   select(id) {
     if (!this.#organization.get(id)) return false;
     this.#selectedId = id;
@@ -56,7 +62,7 @@ export class Workspace {
     return {projectionChanged:opened.length>0};
   }
   toggle(id,accept=()=>true) {
-    if (!this.#organization.childrenOf(id).length) return false;
+    if (!this.spatialOrganization.childrenOf(id).length) return false;
     const wasCollapsed=this.#collapsed.has(id);
     if(wasCollapsed)this.#collapsed.delete(id);
     else this.#collapsed.add(id);

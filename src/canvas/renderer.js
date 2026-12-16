@@ -1,12 +1,9 @@
 import {pinMarkerBounds,drawPinMarker} from './pin-marker.js';
-import {labelCandidates,labelObstacles,contextMarkerBounds,structureDisclosure,structureMarkerRadius} from './labels.js';
+import {labelCandidates,labelObstacles,structureDisclosure,structureMarkerRadius} from './labels.js';
 import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 import {LabelMotion} from './label-motion.js';
 import {resizeCanvasBackingStore} from './viewport-runtime.js';
-import {placeLayerPortals} from './context-portals.js';
 import {hierarchyColors} from '../presentation/exploration-summaries.js';
-import {layerColors} from '../presentation/entity-colors.js';
-
 /** Rendering contract: resize(width,height,dpr), draw(scene,index,camera,selectedId), dispose via owner. */
 export function visibleNode(node,scale) { return node.radius>6||node.radius*scale>=0.65; }
 const opacity=n=>n.opacity??1;
@@ -26,7 +23,7 @@ export class CanvasRenderer {
     const size=resizeCanvasBackingStore(this.#canvas,width,height,dpr);
     this.#width=size.width;this.#height=size.height;this.#dpr=size.dpr;
   }
-  draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null,now=performance.now(),reducedMotion=false,contextActive=false,hoveredId=null,resolvePortals=null,entityFocus=null}={}) {
+  draw(scene,index,camera,selectedId,{showWork=false,reserved=[],resolveOverlay=null,now=performance.now(),reducedMotion=false,contextActive=false,hoveredId=null,entityFocus=null}={}) {
     const c=this.#ctx, theme=this.#theme, scale=camera.scale, table=scene.table??0;
     const disclosure=structureDisclosure(scene,selectedId,contextActive,hoveredId);
     const focus=table<.5?Math.max(0,Math.min(1,entityFocus?.progress??0)):0;
@@ -113,11 +110,6 @@ export class CanvasRenderer {
         drawPinMarker(c,pin,theme.muted);
         if(n.id===selectedId)include(pin);
       }
-      if(table<.5&&disclosure.emphasis(n)===1)for(const mark of contextMarkerBounds(n,p,r)){
-        c.strokeStyle=mark.kind==='projects'?layerColors.projects:layerColors.notes;c.lineWidth=2.5;
-        c.lineCap='round';c.beginPath();c.arc(mark.cx,mark.cy,mark.radius,mark.start,mark.end);c.stroke();c.lineCap='butt';
-        if(n.id===selectedId)include(mark);
-      }
       if(n.secondaryRoot&&table<.5){
         c.strokeStyle='#e5b763';c.lineWidth=1.5;c.setLineDash([3,3]);
         c.beginPath();c.arc(p.x,p.y,r+3,0,Math.PI*2);c.stroke();c.setLineDash([]);
@@ -158,26 +150,12 @@ export class CanvasRenderer {
       // cannot cover the selected anchor and may reclaim other label rows.
       const labelBoxes=labels.flatMap(label=>label.lines.map(line=>line.box));
       const overlay=resolveOverlay?.(selectedAnchor,labelBoxes)??null;
-      const selected=scene.byId.get(selectedId);
-      const portals=resolvePortals&&contextActive&&selectedAnchor&&selected&&table===0?
-        placeLayerPortals(selected,selectedAnchor,{left:0,top:0,right:this.#width,bottom:this.#height},[...reserved,...obstacles,...labelBoxes,...(overlay?[overlay]:[])]):[];
-      if(portals.length){
-        const p=camera.worldToScreen(selected.x,selected.y),radius=structureMarkerRadius(selected,scale)+7;
-        c.lineWidth=1;c.setLineDash([3,5]);c.globalAlpha=.65;
-        for(const portal of portals){
-          const x=(portal.left+portal.right)/2,y=portal.top+22,angle=Math.atan2(y-p.y,x-p.x);
-          c.strokeStyle=portal.kind==='projects'?layerColors.projects:layerColors.notes;
-          c.beginPath();c.moveTo(p.x+Math.cos(angle)*radius,p.y+Math.sin(angle)*radius);c.lineTo(x,y);c.stroke();
-        }
-        c.setLineDash([]);c.globalAlpha=1;
-      }
-      resolvePortals?.(portals,selected);
       paintCanvasLabels(c,labels,theme,{overlay,motion:this.#labelMotion,alphaFor:focusAlpha});
       this.#labelMotion.endFrame();
       c.globalAlpha=1;
     }else{
       this.#labelMotion.reset();
-      resolveOverlay?.(selectedAnchor,[]);resolvePortals?.([],null);
+      resolveOverlay?.(selectedAnchor,[]);
     }
     return selectedAnchor;
   }

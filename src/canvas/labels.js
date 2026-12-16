@@ -1,7 +1,6 @@
 import {pinMarkerBounds} from './pin-marker.js';
 import {semanticLevel} from './label-motion.js';
 import {workStatusText} from '../presentation/work-status.js';
-import {orbitMarks} from './context-portals.js';
 
 /** Screen-space semantic labels; no scene mutation, DOM or Canvas2D dependency.
  * Identity is packed before optional detail, so zoom never trades a name for metadata.
@@ -64,9 +63,6 @@ function markerRadius(node,camera,selectedId,disclosure=null){
   return r+(node.id===selectedId?6:node.secondaryRoot?5:1);
 }
 
-/** Same arc bounds used by drawing and pointer picking. */
-export const contextMarkerBounds=orbitMarks;
-
 /** All visible markers, including those without an eligible name, are obstacles. */
 export function labelObstacles(nodes,camera,selectedId,disclosure=null){
   const boxes=[];
@@ -77,7 +73,6 @@ export function labelObstacles(nodes,camera,selectedId,disclosure=null){
     const radius=disclosure?structureMarkerRadius(node,camera.scale):Math.max(node.radius*camera.scale,2*(node.opacity??1));
     const pin=(!disclosure||disclosure.pin(node))&&pinMarkerBounds(node,p,radius);
     if(pin)boxes.push(pin);
-    if(node.contextCounts&&(!disclosure||disclosure.emphasis(node)===1))boxes.push(...contextMarkerBounds(node,p,radius));
   }
   return boxes;
 }

@@ -18,7 +18,7 @@ test('branch placement translates descendants, preserves fixed nodes and nested 
  w.layout.set(placementFor(before,org,p,450,280));
  const after=project(w,'radial');
  for(const n of before.nodes){
-   const moved=org.pathTo(n.id).some(p=>p.id==='d-0');
+   const moved=w.spatialOrganization.pathTo(n.id).some(p=>p.id==='d-0');
    close(pos(after.byId.get(n.id)),{x:n.x+(moved?450:0),y:n.y+(moved?280:0)});
  }
  assert.equal(after.byId.get('d-0').pinned,true);
