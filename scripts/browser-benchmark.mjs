@@ -900,13 +900,13 @@ try{
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'desktop-docked-notepad.png')});
  // Long notes scroll only inside the writing surface; the chrome and
  // text measure must remain unchanged when overflow appears.
- const geometry=()=>page.evaluate(()=>{
+ const noteWritingGeometry=()=>page.evaluate(()=>{
    const body=document.querySelector('.note-document-editor'),paper=document.querySelector('.manuscript-paper'),pane=document.querySelector('#editor-panel-content'),save=document.querySelector('.manuscript-actions button'),style=getComputedStyle(body),box=body.getBoundingClientRect();
    return {width:body.clientWidth,height:body.clientHeight,scrollHeight:body.scrollHeight,overflow:style.overflowY,gutter:style.scrollbarGutter,padding:parseFloat(style.paddingRight),paper:getComputedStyle(paper).backgroundColor,workspace:getComputedStyle(document.querySelector('.editor-panel-inner')).backgroundColor,paneOverflow:getComputedStyle(pane).overflowY,paneScroll:pane.scrollHeight-pane.clientHeight,saveTop:save.getBoundingClientRect().top,left:box.left};
  });
- const shortGeometry=await geometry();
+ const shortGeometry=await noteWritingGeometry();
  await notePanel.locator('[name=history-content]').fill('A long note with stable margins.\n'.repeat(120));
- const longGeometry=await geometry();
+ const longGeometry=await noteWritingGeometry();
  assert.ok(longGeometry.scrollHeight>longGeometry.height,'long document overflows internally');
  assert.equal(longGeometry.overflow,'auto');assert.equal(longGeometry.paneOverflow,'hidden');
  assert.ok(longGeometry.paneScroll<=1,'outer inspector does not scroll');
@@ -915,17 +915,17 @@ try{
  assert.equal(shortGeometry.width,longGeometry.width);assert.equal(shortGeometry.left,longGeometry.left);assert.equal(shortGeometry.saveTop,longGeometry.saveTop);
  await notePanel.locator('[name=history-content]').evaluate(el=>{el.scrollTop=el.scrollHeight;});
  assert.ok(await notePanel.locator('[name=history-content]').evaluate(el=>el.scrollTop>0));
- const focusFrames=await notePanel.locator('#editor-panel-expand').evaluate(async button=>{
+ const noteFocusFrames=await notePanel.locator('#editor-panel-expand').evaluate(async button=>{
    const pane=document.querySelector('#editor-panel'),workspace=document.querySelector('#atlas-workspace'),frames=[],start=performance.now();
    button.click();return new Promise(resolve=>{function tick(now){frames.push(pane.clientWidth/workspace.clientWidth);if(now-start>420)resolve(frames);else requestAnimationFrame(tick);}requestAnimationFrame(tick);});
  });
- assert.ok(focusFrames.some(r=>r>.71&&r<.99),'focus mode animates through real intermediate widths');
- assert.ok(focusFrames.at(-1)>.995,'focus mode fills workspace');
+ assert.ok(noteFocusFrames.some(r=>r>.71&&r<.99),'focus mode animates through real intermediate widths');
+ assert.ok(noteFocusFrames.at(-1)>.995,'focus mode fills workspace');
  assert.ok(await notePanel.locator('[name=history-content]').textContent().then(t=>t.includes('A long note')));
  await page.keyboard.press('Escape');await waitDock(page);
  assert.equal(await notePanel.locator('#editor-panel-expand').getAttribute('aria-pressed'),'false');
- const divider=notePanel.locator('#editor-panel-divider');
- await divider.focus();await page.keyboard.press('ArrowRight');
+ const noteResizeDivider=notePanel.locator('#editor-panel-divider');
+ await noteResizeDivider.focus();await page.keyboard.press('ArrowRight');
  await page.waitForFunction(()=>Math.abs(document.querySelector('#editor-panel').clientWidth/document.querySelector('#atlas-workspace').clientWidth-.65)<.005);
  await page.keyboard.press('ArrowLeft');await waitDock(page);
  const noteText='Engineering meeting\nDecision: review API\n\nŻółć <img src=x onerror=alert(1)>';
