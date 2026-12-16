@@ -74,9 +74,8 @@ export function contextViewportBounds(width,height,reserved=[]){
   const bottom=reserved.filter(r=>r.top>height*.72&&r.bottom>=height-75);
   const right=Math.max(Math.min(100,width),Math.min(width,...rail.map(r=>r.left)));
   const usableBottom=Math.max(Math.min(100,height),Math.min(height,...bottom.map(r=>r.top)));
-  // A shared full-height canvas now extends behind the previous-layer bars.
-  // Reserve contiguous full-width chrome at the top, just as we reserve the
-  // rail and bottom controls. Partial-width labels are not full-width bars.
+  // Reserve any full-width top chrome. Partial-width context labels do not
+  // consume the entire viewport.
   let top=0;
   const header=reserved.filter(r=>r.left<=1&&r.right>=width-1&&r.bottom>0&&r.top<height).sort((a,b)=>a.top-b.top);
   for(const r of header){
@@ -85,16 +84,6 @@ export function contextViewportBounds(width,height,reserved=[]){
   }
   top=Math.min(top,Math.max(0,usableBottom-Math.min(100,height)));
   return {left:0,top,right,bottom:usableBottom,side:width>=600?'right':'bottom'};
-}
-
-
-/** Standalone creation has no entity marker. Its explicit initiating control
- * is the anchor; open below it without changing the map camera. */
-export function creationContextPosition(anchor,size,viewport){
-  const gap=8,top=anchor.bottom+gap;
-  if(size.width<=0||size.height<=0||size.width>viewport.right-viewport.left-2*gap||top+size.height>viewport.bottom-gap)return null;
-  const left=Math.max(viewport.left+gap,Math.min(anchor.left,viewport.right-gap-size.width));
-  return {left,top,right:left+size.width,bottom:top+size.height,side:'bottom'};
 }
 
 
