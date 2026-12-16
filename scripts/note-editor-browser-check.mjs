@@ -66,6 +66,33 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await page.locator('#canvas-context-menu').getByRole('button',{name:'Create note',exact:true}).click();await waitOpen('create');
       assert.equal(await shell.locator('.manuscript-form').count(),1);
       assert.equal(await shell.locator('.manuscript-details').evaluate(el=>el.inert),true);
+      // Measure external space, not padding inside the editable text.
+      // Both keyboard-focused fields must retain their normal, quiet edges.
+      const fields=await page.evaluate(()=>{
+        const body=document.querySelector('.note-document-editor'),title=document.querySelector('.manuscript-title'),paper=document.querySelector('.manuscript-paper'),attachment=document.querySelector('.note-block-heading'),workspace=document.querySelector('.editor-panel-inner');
+        const b=body.getBoundingClientRect(),p=paper.getBoundingClientRect();
+        const appearance=el=>{const s=getComputedStyle(el);return [s.borderColor,s.borderWidth,s.backgroundColor];};
+        const focusAppearance=el=>{
+          const before=appearance(el);
+          el.focus({preventScroll:true});
+          const style=getComputedStyle(el);
+          return {focused:document.activeElement===el,outline:style.outlineStyle,shadow:style.boxShadow,unchanged:JSON.stringify(before)===JSON.stringify(appearance(el))};
+        };
+        // Move focus away from the title/body before measuring each edge.
+        document.querySelector('#editor-panel-back').focus({preventScroll:true});
+        const titleFocus=focusAppearance(title),bodyFocus=focusAppearance(body);
+        return {left:b.left-p.left,right:p.right-b.right,above:b.top-title.getBoundingClientRect().bottom,below:attachment.getBoundingClientRect().top-b.bottom,
+          background:getComputedStyle(body).backgroundColor,container:getComputedStyle(workspace).backgroundColor,titleFocus,bodyFocus};
+      });
+      assert.ok(fields.left>=8&&fields.right>=8,'external side margins around the actual writing area');
+      assert.ok(fields.above>=12&&fields.below>=8,'title and screenshot controls do not touch the writing area');
+      assert.notEqual(fields.background,fields.container,'writing area has a distinct background');
+      for(const field of [fields.titleFocus,fields.bodyFocus]){
+        assert.equal(field.focused,true);
+        assert.equal(field.outline,'none','no focus outline on editable fields');
+        assert.equal(field.shadow,'none','no substitute focus halo');
+        assert.equal(field.unchanged,true,'focus does not change field border or surface');
+      }
       await shell.locator('[name=history-title]').fill(title);
       assert.equal(await text.count(),1);
       assert.equal(await text.getAttribute('contenteditable'),'true');

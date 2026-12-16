@@ -901,8 +901,8 @@ try{
  // Long notes scroll only inside the writing surface; the chrome and
  // text measure must remain unchanged when overflow appears.
  const noteWritingGeometry=()=>page.evaluate(()=>{
-   const body=document.querySelector('.note-document-editor'),paper=document.querySelector('.manuscript-paper'),pane=document.querySelector('#editor-panel-content'),save=document.querySelector('.manuscript-actions button'),style=getComputedStyle(body),box=body.getBoundingClientRect();
-   return {width:body.clientWidth,height:body.clientHeight,scrollHeight:body.scrollHeight,overflow:style.overflowY,gutter:style.scrollbarGutter,padding:parseFloat(style.paddingRight),paper:getComputedStyle(paper).backgroundColor,workspace:getComputedStyle(document.querySelector('.editor-panel-inner')).backgroundColor,paneOverflow:getComputedStyle(pane).overflowY,paneScroll:pane.scrollHeight-pane.clientHeight,saveTop:save.getBoundingClientRect().top,left:box.left};
+   const body=document.querySelector('.note-document-editor'),pane=document.querySelector('#editor-panel-content'),save=document.querySelector('.manuscript-actions button'),style=getComputedStyle(body),box=body.getBoundingClientRect();
+   return {width:body.clientWidth,height:body.clientHeight,scrollHeight:body.scrollHeight,overflow:style.overflowY,gutter:style.scrollbarGutter,padding:parseFloat(style.paddingRight),paper:style.backgroundColor,workspace:getComputedStyle(document.querySelector('.editor-panel-inner')).backgroundColor,paneOverflow:getComputedStyle(pane).overflowY,paneScroll:pane.scrollHeight-pane.clientHeight,saveTop:save.getBoundingClientRect().top,left:box.left};
  });
  const shortGeometry=await noteWritingGeometry();
  await notePanel.locator('[name=history-content]').fill('A long note with stable margins.\n'.repeat(120));
@@ -911,7 +911,7 @@ try{
  assert.equal(longGeometry.overflow,'auto');assert.equal(longGeometry.paneOverflow,'hidden');
  assert.ok(longGeometry.paneScroll<=1,'outer inspector does not scroll');
  assert.ok(longGeometry.gutter.includes('stable')&&longGeometry.padding>=16,'reserved scroll gutter and internal margins');
- assert.notEqual(longGeometry.paper,longGeometry.workspace,'document has its own surface');
+ assert.notEqual(longGeometry.paper,longGeometry.workspace,'writing area itself has its own surface');
  assert.equal(shortGeometry.width,longGeometry.width);assert.equal(shortGeometry.left,longGeometry.left);assert.equal(shortGeometry.saveTop,longGeometry.saveTop);
  await notePanel.locator('[name=history-content]').evaluate(el=>{el.scrollTop=el.scrollHeight;});
  assert.ok(await notePanel.locator('[name=history-content]').evaluate(el=>el.scrollTop>0));
