@@ -2,7 +2,7 @@ import {LayerDeck,layerNames} from './layer-deck.js';
 import {screenScene} from '../canvas/layer-canvas-morph.js';
 import {AtlasMap} from '../canvas/atlas-map.js';
 import {buildProjectMap,buildHistoryMap} from '../canvas/atlas-layout.js';
-import {projectsInContext,historyInContext,defaultContextScope,historyAnchorForLayer,contextReferenceLabel,contextEntity} from '../application/atlas-query.js';
+import {projectsInContext,historyInContext,defaultContextScope,historyAnchorForLayer,contextReferenceLabel,contextEntity,historyContextReferences} from '../application/atlas-query.js';
 import {activateNoteMedia} from './note-media.js';
 import {renderNoteDocument,noteExportControls} from './note-document-view.js';
 import {historyEditor} from './history-editor.js';
@@ -41,6 +41,7 @@ export class AtlasController {
       projects:new AtlasMap(byId('canvas'),byId('project-zoom'),'projects',theme,node=>this.selected('projects',node),id=>(!this.creation&&(!this.editorPanel.open||this.taskEditorOpen)&&id===this.maps.projects.selectedId)||this.canLeave(),()=>this.deselect('projects'),layerMorph),
       notes:new AtlasMap(byId('canvas'),byId('history-zoom'),'notes',theme,node=>this.selected('notes',node),id=>(!this.creation&&(!this.editorPanel.open||this.taskEditorOpen)&&id===this.maps.notes.selectedId)||this.canLeave(),()=>this.deselect('notes'),layerMorph)
     };
+    this.maps.notes.onReference=ref=>this.returnToAnchor(ref);
     this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous),()=>this.canLeave()&&this.canChangeLayer(),(layer,previous)=>{this.layerFrom=this.layerMorph?.capture(this.screenScene(previous));this.captureAnchor(layer,previous);});
     for(const map of Object.values(this.maps)){
       map.contextMenu=contextMenu;map.toolbar=this.toolbar;map.editorOpen=()=>this.editorPanel.open;map.taskEditing=()=>this.taskEditorOpen;
@@ -313,7 +314,7 @@ export class AtlasController {
       const refit=this.historyKey!==key||!this.historySource||!this.maps.notes.scene?.nodes.length;
       this.historySource=org;this.historyKey=key;this.sampleHistory=sample;
       const entries=sample?exampleHistory:historyInContext(org,this.historyAnchor,this.historyScope);
-      this.maps.notes.setScene(buildHistoryMap(entries),{refit});
+      this.maps.notes.setScene(buildHistoryMap(entries,{org:sample?null:org,anchor:this.historyAnchor,scope:this.historyScope}),{refit});
     }
     byId('history-empty').hidden=Boolean(this.maps.notes.scene?.nodes.length);
     byId('history-scope').textContent=sample?'Fictional example · not saved':this.historyScope==='all'?'All history':contextReferenceLabel(org,this.historyAnchor);
@@ -479,10 +480,16 @@ export class AtlasController {
     const list=element('div',undefined,'atlas-list');
     const render=()=>{
       const query=search.value.toLowerCase().trim();
-      const matches=nodes.filter(n=>!query?n.kind==='project'||layer==='notes':n.name.toLowerCase().includes(query)).slice(0,30);
+      const matches=nodes.filter(n=>!query?n.kind==='project'||layer==='notes':(n.name.toLowerCase().includes(query)||(layer==='notes'&&(n.contexts??[]).some(ref=>ref.fullPath.toLowerCase().includes(query))))).slice(0,30);
       const rows=matches.map(n=>{
         const b=button(n.name,()=>map.select(n.id,{center:true}),'nav-item');
         b.append(element('small',layer==='notes'?n.record.day+' · '+n.record.time:n.kind==='ticket'?'Ticket · '+statusNames[n.record.status]:'Project · '+n.total+' tickets'));
+        if(layer==='notes'&&n.contexts?.length){
+          const context=n.contexts.map(ref=>ref.path).join(' · ');
+          const summary=element('small',context,'history-navigation-context');
+          summary.title=n.contexts.map(ref=>ref.fullPath).join(' · ');
+          b.append(summary);
+        }
         return b;
       });
       list.replaceChildren(...(rows.length?rows:[element('p','No matches','muted')]));
@@ -501,7 +508,14 @@ export class AtlasController {
       children.push(element('p',node.record.day+' · '+node.record.time+' · '+node.kind,'muted'),renderNoteDocument(node.record,this.loadImage));
       if(this.sampleHistory)children.push(element('p','Example note · not saved','muted'));
       else{
-        for(const ref of node.record.references??[])children.push(element('p',contextReferenceLabel(this.getWorkspace().organization,ref),'muted'));
+        // Full paths remain available even in Direct scope or when the
+        // canvas compresses long/multiple reference labels.
+        const org=this.getWorkspace().organization;
+        for(const context of historyContextReferences(org,node.record)){
+          const link=button(context.fullPath,()=>this.returnToAnchor(context.ref),'quiet history-reference-link');
+          link.setAttribute('aria-label','Go to '+context.fullPath);
+          children.push(link);
+        }
         const entry=this.getWorkspace().organization.history.get(node.id);
         if(entry)children.push(noteExportControls(entry,this.loadImage));
       }
