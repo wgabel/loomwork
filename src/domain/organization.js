@@ -5,7 +5,7 @@ import {validateEntityColor} from './entity-color.js';
 
 /**
  * @typedef {Readonly<{id:string,name:string,parentId:string|null,color?:string}>} StructureRecord
- * @typedef {Readonly<{id:string,externalId:string,internalId:string}>} CollaborationLink
+ * @typedef {Readonly<{id:string,externalId:string,internalId:string,kind?:"mention"}>} CollaborationLink
  */
 
 /** Validated normalized forest. The first root is the default navigation landmark; every node has the same schema.
@@ -57,10 +57,13 @@ export class Organization {
     for(const children of this.#children.values())Object.freeze(children);
     const ids=new Set();
     for(const link of relationships){
+      const mention=link.kind==='mention';
+      const valid=mention?this.get(link.externalId)&&this.get(link.internalId)&&link.externalId!==link.internalId&&
+        !this.#linkPairs.has(JSON.stringify([link.externalId,link.internalId])):this.canLinkTo(link.externalId,link.internalId);
       if(typeof link.id!=='string'||!link.id.trim()||ids.has(link.id)||this.get(link.id)||
-        !this.canLinkTo(link.externalId,link.internalId))throw new Error('Invalid or duplicate collaboration link');
+        !valid)throw new Error(mention?'Invalid or duplicate mention':'Invalid or duplicate collaboration link');
       ids.add(link.id);this.#linkPairs.add(JSON.stringify([link.externalId,link.internalId]));
-      this.#relationships.push(Object.freeze({id:link.id,externalId:link.externalId,internalId:link.internalId}));
+      this.#relationships.push(Object.freeze({...(mention?{kind:"mention"}:{}),id:link.id,externalId:link.externalId,internalId:link.internalId}));
     }
     Object.freeze(this.#relationships);this.#work=new WorkPortfolio(this,work);this.#history=new HistoryJournal(this,history);
   }

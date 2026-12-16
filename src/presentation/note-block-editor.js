@@ -233,6 +233,6 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
     sync();rememberSelection();
   });
   picker.addEventListener('change',()=>{const files=[...picker.files];picker.value='';insertFiles(files,insertionRange());});
-  return {root,dirty:()=>pending||draft.dirty,pending:()=>pending,document:()=>draft.document(),
+  return {root,body,dirty:()=>pending||draft.dirty,pending:()=>pending,document:()=>draft.document(),
     attachments:()=>draft.attachments().map(({id,bytes})=>({id,data:encodeScreenshot(bytes)}))};
 }

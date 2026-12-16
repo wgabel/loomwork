@@ -11,6 +11,7 @@ const help=`Loomwork CLI (run npm start in another terminal)
   npm run cli -- list
   npm run cli -- add --parent d-0-t-0 --name "Any child node"
   npm run cli -- add --name "Separate root"
+  npm run cli -- rename --id NODE --name NAME --mentions '["TARGET_ID"]'
   npm run cli -- link --external OTHER_ROOT --internal PRIMARY_NODE
   npm run cli -- unlink --id LINK
   npm run cli -- project-add --title "Migration" --owner d-0
@@ -35,7 +36,7 @@ const help=`Loomwork CLI (run npm start in another terminal)
 Options: --url http://127.0.0.1:4173, --id (optional for add).
 Output is JSON; failures use stderr and nonzero exit status.`;
 try{
-  const {values,positionals}=parseArgs({allowPositionals:true,options:{help:{type:'boolean'},url:{type:'string',default:process.env.LOOMWORK_URL??'http://127.0.0.1:4173'},id:{type:'string'},parent:{type:'string'},name:{type:'string'},external:{type:'string'},internal:{type:'string'},title:{type:'string'},owner:{type:'string'},project:{type:'string'},assignee:{type:'string'},status:{type:'string'},dependency:{type:'string'},color:{type:'string'},participants:{type:'string'},timestamp:{type:'string'},content:{type:'string'},document:{type:'string'},'attachments-file':{type:'string'},image:{type:'string'},format:{type:'string'},output:{type:'string'},kind:{type:'string'},references:{type:'string'}}});
+  const {values,positionals}=parseArgs({allowPositionals:true,options:{help:{type:'boolean'},url:{type:'string',default:process.env.LOOMWORK_URL??'http://127.0.0.1:4173'},id:{type:'string'},mentions:{type:'string'},parent:{type:'string'},name:{type:'string'},external:{type:'string'},internal:{type:'string'},title:{type:'string'},owner:{type:'string'},project:{type:'string'},assignee:{type:'string'},status:{type:'string'},dependency:{type:'string'},color:{type:'string'},participants:{type:'string'},timestamp:{type:'string'},content:{type:'string'},document:{type:'string'},'attachments-file':{type:'string'},image:{type:'string'},format:{type:'string'},output:{type:'string'},kind:{type:'string'},references:{type:'string'}}});
   const [type,...extra]=positionals;
   if(values.help||!type){console.log(help);}
   else{
@@ -60,7 +61,7 @@ try{
     }
     else{
       const id=values.id??(['add','link','project-add','work-add','history-add'].includes(type)?randomUUID():undefined);
-      const result=await client.execute({type,id,parentId:type==='add'&&!values.parent?null:values.parent,name:values.name,externalId:values.external,internalId:values.internal,title:values.title,ownerId:values.owner,projectId:values.project,assigneeId:values.assignee,status:values.status,dependencyId:values.dependency,color:values.color==='inherit'?null:values.color,participantIds:values.participants===undefined?undefined:JSON.parse(values.participants),timestamp:values.timestamp??(type==='history-add'?new Date().toISOString():undefined),content:values.content,document:values.document===undefined?undefined:JSON.parse(values.document),attachments:values['attachments-file']===undefined?undefined:JSON.parse(readFileSync(values['attachments-file'],'utf8')),kind:values.kind,references:values.references===undefined?undefined:JSON.parse(values.references)},snapshot.revision);
+      const result=await client.execute({type,id,parentId:type==='add'&&!values.parent?null:values.parent,name:values.name,mentionIds:values.mentions===undefined?undefined:JSON.parse(values.mentions),externalId:values.external,internalId:values.internal,title:values.title,ownerId:values.owner,projectId:values.project,assigneeId:values.assignee,status:values.status,dependencyId:values.dependency,color:values.color==='inherit'?null:values.color,participantIds:values.participants===undefined?undefined:JSON.parse(values.participants),timestamp:values.timestamp??(type==='history-add'?new Date().toISOString():undefined),content:values.content,document:values.document===undefined?undefined:JSON.parse(values.document),attachments:values['attachments-file']===undefined?undefined:JSON.parse(readFileSync(values['attachments-file'],'utf8')),kind:values.kind,references:values.references===undefined?undefined:JSON.parse(values.references)},snapshot.revision);
       console.log(JSON.stringify({revision:result.revision,entity:result.records.find(n=>n.id===id),relationship:result.relationships?.find(l=>l.id===id),project:result.work?.projects.find(p=>p.id===id),workItem:result.work?.items.find(i=>i.id===id),historyEntry:result.history?.find(n=>n.id===id)},null,2));
     }
   }

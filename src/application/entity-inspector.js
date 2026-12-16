@@ -26,7 +26,7 @@ export function describeEntity(organization,id){
   const candidates=findParents();
   const external=node.parentId===null&&id!==organization.rootId;
   const canAddExternal=id===organization.rootId;
-  const links=organization.relationships.filter(l=>l.externalId===id||l.internalId===id);
+  const links=organization.relationships.filter(l=>l.kind!=='mention'&&(l.externalId===id||l.internalId===id));
   const findLinkTargets=(query='',include)=>external?
     findNodeChoices(organization,n=>organization.canLinkTo(id,n.id),query,include):[];
   const linkCandidates=findLinkTargets();

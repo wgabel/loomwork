@@ -541,7 +541,7 @@ function updatePanels(targetScene=viewport.scene) {
   const org=session.workspace.organization;
   const node=org.get(session.workspace.selectedId);
   byId('scope').textContent=org.rootIds.length>1?'Workspace overview':org.get(org.rootId).name;
-  byId('relationship-legend').hidden=view()==='folder'||!org.relationships.length;
+  byId('relationship-legend').hidden=view()==='folder'||!org.relationships.some(link=>link.kind!=='mention');
   const conflict=byId('layout-conflict'),conflicts=targetScene.layoutConflicts??[];
   conflict.hidden=!conflicts.length;
   conflict.textContent=conflicts.length?'Some nodes could not be separated. Adjust placement or reset the layout.':'';
@@ -705,6 +705,7 @@ canvas.addEventListener('contextmenu',event=>{
 // the active selection without sending a second request or stealing input.
 document.addEventListener('keydown',event=>{
   if(event.target?.closest?.('dialog[data-screenshot-viewer]'))return;
+  if(event.key==='Escape'&&event.target?.hasAttribute?.('aria-activedescendant')&&event.target.getAttribute('aria-controls')?.startsWith('mentions-'))return;
   if(event.key==='Escape'&&editorPanel.focused){event.preventDefault();event.stopImmediatePropagation();editorPanel.setFocus(false);return;}
   if(event.key==='Escape'&&atlas.taskEditorOpen){event.preventDefault();event.stopImmediatePropagation();atlas.closeTaskPanel();return;}
   if(event.key==='Escape'&&(editorPanel.open||contextToolbar.editing||contextToolbar.editorTransitioning)){event.preventDefault();event.stopImmediatePropagation();closeContextEditor();}

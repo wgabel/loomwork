@@ -1,3 +1,4 @@
+import {nodeMentions} from './mention-picker.js';
 import {element,button,field,searchableNodeSelect,borrowControls} from './dom.js';
 import {renderWorkSection} from './work-section.js';
 import {colorEditor} from './color-editor.js';
@@ -70,14 +71,17 @@ export class Inspector {
     const form=element('form',undefined,'inspector-form');
     const name=element('input');name.name='entity-name';name.value=node.name;name.required=true;name.maxLength=200;name.disabled=!writable;
     const save=button('Save name',null,'primary');save.type='submit';save.disabled=!writable;controls.push(name,save);
-    form.append(field('Name',name),save);
-    const nameDirty=()=>name.value!==node.name;draftChecks.push(nameDirty);name.addEventListener('input',updateDirty);
+    form.append(field('Name',name));
+    const mentions=nodeMentions(form,organization,node.id,view,id=>this.#callbacks.select(id));
+    form.addEventListener('change',()=>{save.textContent=mentions.dirty()?'Save changes':'Save name';});
+    form.append(save);
+    const nameDirty=()=>name.value!==node.name||mentions.dirty();draftChecks.push(nameDirty);name.addEventListener('input',updateDirty);
     const id=element('code',node.id,'entity-id');
     const props=element('div',undefined,'inspector-properties');
     props.append(element('h3','Properties'),form);
     const advanced=element('details',undefined,'entity-advanced');advanced.append(element('summary','Entity details'),field('ID',id));
     const run=(command,ownDraft)=>this.#session.run(view,command,ownDraft);
-    form.addEventListener('submit',e=>{e.preventDefault();if(name.value.trim()!==node.name)run({type:'rename',id:node.id,name:name.value.trim()},nameDirty);});
+    form.addEventListener('submit',e=>{e.preventDefault();if(nameDirty())run({type:'rename',id:node.id,name:name.value.trim(),...(mentions.dirty()?{mentionIds:mentions.ids}:{})},nameDirty);});
     const editor=colorEditor({id:node.id,color,custom:node.color,writable,onSave:command=>run(command,colorDirty)});
     const colorDirty=()=>editor.input.value!==color;draftChecks.push(colorDirty);editor.input.addEventListener('input',updateDirty);
     controls.push(editor.input,editor.save);if(node.color)controls.push(editor.reset);props.append(editor.form);

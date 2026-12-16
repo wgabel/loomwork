@@ -1,3 +1,4 @@
+import {replaceMentions} from './mentions.js';
 import {Organization} from '../domain/organization.js';
 import {applyDeletion,deletionCommandTypes} from './deletion.js';
 import {applyWorkCommand,workCommandTypes} from './work-commands.js';
@@ -6,7 +7,7 @@ import {applyHistoryCommand,historyCommandTypes} from './history-commands.js';
 /**
  * @typedef {(
  *   {type:'add',id:string,name:string,parentId:string|null} |
- *   {type:'rename',id:string,name:string} |
+ *   {type:'rename',id:string,name:string,mentionIds?:string[]} |
  *   {type:'move',id:string,parentId:string} |
  *   {type:'set-color',id:string,color:string|null} |
  *   {type:'link',id:string,externalId:string,internalId:string} |
@@ -48,6 +49,7 @@ export function applyCommand(organization,command) {
       if(!current) throw new Error('Unknown entity: '+command.id);
       if(command.type==='move'&&!organization.canMoveTo(current.id,command.parentId))throw new Error('Invalid move: root boundary, missing parent or hierarchy cycle');
       if(command.type==='set-color'&&command.color===undefined)throw new Error('Color is required');
+      if(command.type==='rename'&&command.mentionIds!==undefined)replaceMentions(links,current.id,command.mentionIds);
       const next=command.type==='rename'?{...current,name:command.name}:command.type==='set-color'?{...current,color:command.color}:{...current,parentId:command.parentId};
       records[records.findIndex(n=>n.id===current.id)]=next;
       break;

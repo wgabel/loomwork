@@ -57,7 +57,7 @@ export class CanvasContextMenu {
       }
     },true);
     document.addEventListener('keydown',event=>{
-      if(!this.#active||event.key!=='Escape')return;
+      if(!this.#active||event.key!=='Escape'||event.target?.closest?.('[aria-controls^=mentions-][aria-activedescendant]'))return;
       event.preventDefault();event.stopImmediatePropagation();this.close();
     },true);
     this.#root.addEventListener('keydown',event=>{

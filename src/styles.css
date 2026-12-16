@@ -611,3 +611,15 @@ canvas.dragging { cursor:grabbing; }
 
 .canvas-context-menu-actions:not([hidden]){display:grid;gap:2px;min-width:160px}
 .canvas-context-menu-actions button{text-align:left;justify-content:flex-start;padding-inline:12px}
+
+.mention-menu {
+  position:fixed;inset:auto;margin:0;padding:4px;width:min(22rem,calc(100vw - 16px));
+  max-height:32vh;overflow:auto;z-index:1000;background:var(--surface-panel);
+  border:1px solid var(--border-control);border-radius:var(--radius-control);color:var(--text-primary);
+}
+.mention-menu button {display:block;width:100%;text-align:left;overflow-wrap:anywhere}
+.mention-menu button[aria-selected=true] {background:var(--surface-hover);color:var(--accent-action)}
+.mention-links {display:flex;flex-wrap:wrap;gap:4px}
+.mention-links:empty {display:none}
+.mention-links span {display:flex;max-width:100%;background:var(--surface-control);border-radius:var(--radius-control)}
+.mention-links button {color:var(--accent-action);overflow-wrap:anywhere;min-width:0}
