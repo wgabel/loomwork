@@ -2,6 +2,8 @@ import {dayWidth,dayAt} from './atlas-layout.js';
 import {paintNodeGlyph} from './node-glyph.js';
 import {labelCandidates,labelObstacles,projectMarkerRadius} from './labels.js';
 import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
+const monthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const historyDateLabel=iso=>iso.slice(8,10)+'/'+monthNames[Number(iso.slice(5,7))-1];
 const short=(text,n)=>text.length>n?text.slice(0,n-1)+'…':text;
 function line(c,a,b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
 function dot(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
@@ -21,11 +23,17 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
     c.globalAlpha=1-.6*focus;c.strokeStyle=theme.edge;line(c,a,b);
     // Calendar dates retain real spacing, including days with no notes.
     const spacing=scale*dayWidth,step=spacing>=58?1:spacing>=10?7:30;
+    // Full month names are wider than numeric dates. Keep tick positions, but
+    // thin labels deterministically at overview zoom to avoid overlap.
+    const labelWidth=Math.max(...monthNames.map(month=>c.measureText('28/'+month).width))+8;
+    const labelEvery=Math.max(1,Math.ceil(labelWidth/Math.max(1,spacing*step)));
     const start=Math.max(0,Math.floor(bounds.minX/dayWidth)),end=Math.min(scene.last-scene.first,Math.ceil(bounds.maxX/dayWidth));
     for(let offset=Math.floor(start/step)*step;offset<=end;offset+=step){
       const p=world(offset*dayWidth,0),date=dayAt(scene.first+offset);
       c.fillStyle=theme.muted;dot(c,p.x,p.y,2);
-      c.textBaseline='bottom';c.fillText(date.slice(5).replace('-','/'),p.x,p.y-8);c.textBaseline='top';
+      if((offset/step)%labelEvery===0){
+        c.textBaseline='bottom';c.fillText(historyDateLabel(date),p.x,p.y-8);c.textBaseline='top';
+      }
     }
     const notes=index.query(bounds,150/scale),labelBoxes=[];
     for(const node of notes){
