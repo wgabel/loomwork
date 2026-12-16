@@ -39,7 +39,7 @@ export function structureContextActions(model,writable,{spatial=true}={}){
 }
 
 const editorTitles={
-  edit:'Rename',add:'Add child','edit-color':'Change color',
+  edit:'Rename',add:'Add child','create-note':'New note','edit-color':'Change color',
   move:'Change parent','add-root':'Add root node',relationships:'Relationships',
   placement:'Canvas placement',children:'Children','entity-details':'Entity details',
   'edit-work':'Edit work','edit-history':'Edit history entry','read-context':'Details',work:'Work','new-project':'New project','new-task':'New task','new-history':'New history entry'
@@ -156,7 +156,7 @@ export class ContextToolbar {
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
     header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
-    this.#editor={host,wide:this.#surface.dataset.surface==='notes'&&['edit-history','new-history','read-context'].includes(action),borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
+    this.#editor={host,wide:action==='create-note'||this.#surface.dataset.surface==='notes'&&['edit-history','new-history','read-context'].includes(action),borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
     this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:(this.#actionsRoot.querySelector('[data-action=explore]')?'explore':null);
     this.#root.dataset.editorActive='true';this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);

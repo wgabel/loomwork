@@ -187,10 +187,8 @@ function contextAction(action,id){
   }
   if(id==null||session.workspace?.selectedId!==id)return;
   if(contextToolbar.editing&&!closeContextEditor({restoreFocus:false}))return;
-  if(action==='create-project'||action==='create-note'){
-    atlas.createForNode(action==='create-project'?'project':'history',id);return;
-  }
-  if(['edit','add','relationships'].includes(action)){openContextEditor(action,id);return;}
+  if(action==='create-project'){atlas.createProjectForNode(id);return;}
+  if(['edit','add','relationships','create-note'].includes(action)){openContextEditor(action,id);return;}
   if(action==='explore'){toggleEntityFocus(id);return;}
   if(action==='focus'){focus(id);return;}
   if(action==='projects'||action==='history'){atlas.openNodeContext(id,action==='projects'?'projects':'notes');return;}
@@ -385,6 +383,7 @@ function animateProjection(reason,anchorId=null,options={}){
 }
 const inspector=new Inspector(byId('details'),{
   execute:executeCommand,
+  loadImage:(noteId,imageId)=>client.getImage(noteId,imageId),
   name:id=>session.workspace.organization.get(id).name,
   select:id=>viewport.scene.byId.has(id)?select(id):focus(id),
   layout:layoutAction

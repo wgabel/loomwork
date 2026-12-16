@@ -539,3 +539,11 @@ canvas.dragging { cursor:grabbing; }
 @media(prefers-reduced-motion:reduce){
   .atlas-stage[data-layer=projects] [data-surface=projects],.atlas-stage[data-layer=projects] .atlas-rail,.task-editor-panel {transition:none;}
 }
+
+/* Quick note capture: one native writing surface inside the existing shell.
+ * A single blank/text run is roomy; split runs around images remain compact. */
+.note-capture-form .note-block-editor{display:grid;gap:6px}
+.note-capture-form .note-block-heading{justify-content:flex-end}
+.note-capture-form .note-block-row:only-child textarea{min-height:clamp(128px,30dvh,320px)}
+.note-capture-form .note-block-row textarea{line-height:1.55}
+@media(max-width:600px){.note-capture-form .note-block-row:only-child textarea{min-height:clamp(112px,23dvh,220px)}}

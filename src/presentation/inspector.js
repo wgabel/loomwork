@@ -2,20 +2,23 @@ import {element,button,field,searchableNodeSelect,borrowControls} from './dom.js
 import {renderWorkSection} from './work-section.js';
 import {colorEditor} from './color-editor.js';
 import {EditorSession} from './editor-session.js';
+import {nodeNoteEditor} from './history-editor.js';
+import {activateNoteMedia} from './note-media.js';
 
 /** Owns live Structure editor controls and their shared command session.
  * The contextual shell borrows individual forms/sections; this source never opens as a panel. */
 export class Inspector {
-  #root;#callbacks;#session;#key=null;#status=null;#layoutControls=null;
+  #root;#callbacks;#session;#key=null;#status=null;#layoutControls=null;#createNote=null;
   constructor(root,callbacks){this.#root=root;this.#callbacks=callbacks;this.#session=new EditorSession((command,revision)=>callbacks.execute(command,revision));}
   get busy(){return this.#session.busy;}
   announce(message,state=''){if(this.#status){this.#status.textContent=message;this.#status.dataset.state=state;}}
   canLeave(){return this.#session.canLeave({onPending:()=>this.announce('Wait for the current save to finish.','error'),confirmDiscard:()=>window.confirm('Discard unsaved changes to this entity?')});}
-  reset(){this.#status=null;this.#layoutControls=null;this.#key=null;this.#session.reset();this.#root.replaceChildren();}
+  reset(){this.#createNote=null;this.#status=null;this.#layoutControls=null;this.#key=null;this.#session.reset();this.#root.replaceChildren();}
   clearSelection(){this.reset();this.#root.append(element('h2','Structure'),element('p','Select a node to inspect or edit it.','muted'));}
   /** Borrow existing controls and status with live EditorSession bindings.
    * Each loan owns its original slot, including temporarily opened sections. */
   borrowContextForm(action){
+    if(action==='create-note')return this.#createNote?.()??null;
     const selectors={edit:'[name="entity-name"]',add:'[name="child-name"]','edit-color':'[name="entity-color"]',move:'[name="entity-parent"]','add-root':'[name="external-name"]'};
     const sections={relationships:'[data-context-section="relationships"]',placement:'.layout-settings',children:'[data-context-section="children"]','entity-details':'.entity-advanced',work:'.work-section'};
     const selector=selectors[action];
@@ -50,6 +53,20 @@ export class Inspector {
     const header=element('div',undefined,'entity-heading');header.append(heading,subtitle);
     const view=this.#session.beginView({writable,revision,announce:(message,state)=>this.announce(message,state),confirmOtherDraft:()=>window.confirm('Saving this action will discard other unsaved changes. Continue?')});
     const {controls,draftChecks,updateDirty}=view;
+    // Build the notepad only when requested. Hidden node inspectors must not
+    // allocate text drafts or activate screenshot media for every selection.
+    this.#createNote=writable?()=>{
+      const controlCount=controls.length,checkCount=draftChecks.length;
+      const capture=nodeNoteEditor({nodeId:node.id,view,session:this.#session,loadImage:this.#callbacks.loadImage});
+      this.#root.append(capture);
+      const borrowed=borrowControls(capture,capture.querySelector('textarea'),status);
+      const release=borrowed.release,stopMedia=activateNoteMedia(borrowed.content);
+      borrowed.release=()=>{
+        stopMedia();release();capture.remove();
+        controls.splice(controlCount);draftChecks.splice(checkCount);updateDirty();
+      };
+      return borrowed;
+    }:null;
     const form=element('form',undefined,'inspector-form');
     const name=element('input');name.name='entity-name';name.value=node.name;name.required=true;name.maxLength=200;name.disabled=!writable;
     const save=button('Save name',null,'primary');save.type='submit';save.disabled=!writable;controls.push(name,save);

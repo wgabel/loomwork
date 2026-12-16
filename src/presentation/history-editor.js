@@ -1,6 +1,6 @@
 import {button,element,field} from './dom.js';
 import {contextReferenceLabel,searchContextReferences} from '../application/atlas-query.js';
-import {noteDocument} from '../domain/note-document.js';
+import {noteDocument,noteText} from '../domain/note-document.js';
 import {noteBlockEditor} from './note-block-editor.js';
 import {historyKinds} from '../domain/history.js';
 
@@ -71,5 +71,35 @@ export function historyEditor({organization,entry,initialReferences=[],view,sess
   if(onCancel){const cancel=button('Cancel',onCancel,'quiet');view.controls.push(cancel);actions.append(cancel);}
   form.append(field('Title',title),field('Date and time',time),field('Type',kind),note.root,element('h3','References'),list,field('Reference type',type),search,options,add,actions);
   renderReferences();renderChoices();
+  return form;
+}
+
+/** Quick capture is still the ordinary history-add command. The first
+ * meaningful line supplies the required title without another input. */
+export function nodeNoteCommand({id,nodeId,document,attachments=[],timestamp}){
+  const firstLine=noteText(document).split(/\r?\n/).map(line=>line.trim()).find(Boolean);
+  const title=firstLine?.slice(0,200).replace(/[\uD800-\uDBFF]$/,'').trimEnd()||
+    (document.blocks.some(block=>block.type==='image')?'Screenshot note':'');
+  if(!title)return null;
+  return {type:'history-add',id,title,timestamp,kind:'note',document,
+    ...(attachments.length?{attachments}:{}),references:[{type:'node',id:nodeId}]};
+}
+
+/** Minimal form for the selected Structure node. Use the same block editor,
+ * draft lifecycle, attachments and revisioned save as the full History form. */
+export function nodeNoteEditor({nodeId,view,session,loadImage}){
+  const form=element('form',undefined,'inspector-form note-capture-form');
+  const save=element('button','Save','primary');save.type='submit';save.disabled=!view.writable;
+  const note=noteBlockEditor({document:{version:1,blocks:[]},loadImage,view,save,compact:true});
+  const dirty=()=>note.dirty();
+  view.draftChecks.push(dirty);view.controls.push(save);
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(note.pending()||save.disabled)return;
+    const command=nodeNoteCommand({id:crypto.randomUUID(),nodeId,document:note.document(),attachments:note.attachments(),timestamp:new Date().toISOString()});
+    if(!command){view.announce('Write a note or add an image before saving.','error');return;}
+    await session.run(view,command,dirty);
+  });
+  form.append(note.root,save);
   return form;
 }
