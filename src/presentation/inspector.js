@@ -59,7 +59,7 @@ export class Inspector {
       const controlCount=controls.length,checkCount=draftChecks.length;
       const capture=historyEditor({organization,initialReferences:[{type:'node',id:node.id}],view,session:this.#session,loadImage:this.#callbacks.loadImage});
       this.#root.append(capture);
-      const borrowed=borrowControls(capture,capture.querySelector('textarea'),status);
+      const borrowed=borrowControls(capture,capture.querySelector('[name="history-content"]'),status);
       const release=borrowed.release,stopMedia=activateNoteMedia(borrowed.content);
       borrowed.release=()=>{
         stopMedia();release();capture.remove();

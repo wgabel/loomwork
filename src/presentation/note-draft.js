@@ -9,64 +9,74 @@ function run(blocks=[]){
 const textBlocks=part=>part.text===part.initial?part.blocks:[{type:'text',text:part.text}];
 const blockList=parts=>parts.flatMap(part=>part.type==='text'?textBlocks(part):[part.block]);
 const newText=text=>run(text?[{type:'text',text}]:[]);
+const anchors=(left,right)=>JSON.stringify([left,right]);
 
-/** One draft owns ordered runs and only the bytes of newly captured images.
- * Existing image bytes are fetched separately, never copied into commands. */
+/** One document draft. Text runs are storage boundaries only, not UI fields.
+ * Keep original blocks when their visible text has not changed. Image bytes
+ * are retained in a bounded draft-local catalog so native undo can restore
+ * a removed image without refetching or recreating it. */
 export class NoteDraft {
   #original;
+  #originalParts;
   #parts=[];
+  #images=new Map();
   constructor(document){
     this.#original=normalizeNoteDocument(document);
     let text=[];
     for(const block of this.#original.blocks){
       if(block.type==='text')text.push(block);
-      else{this.#parts.push(run(text),{type:'image',block,bytes:null});text=[];}
+      else{
+        const part={type:'image',block,bytes:null};
+        this.#parts.push(run(text),part);this.#images.set(block.id,part);text=[];
+      }
     }
-    this.#parts.push(run(text));
+    this.#parts.push(run(text));this.#originalParts=[...this.#parts];
   }
   get parts(){return [...this.#parts];}
   get dirty(){return JSON.stringify(this.document())!==JSON.stringify(this.#original);}
   document(){return normalizeNoteDocument({version:1,blocks:blockList(this.#parts)});}
   attachments(){return this.#parts.filter(part=>part.type==='image'&&part.bytes).map(part=>({id:part.block.id,bytes:part.bytes}));}
-  setText(part,text){
-    if(!this.#parts.includes(part)||part.type!=='text'||typeof text!=='string')throw new Error('Invalid note text run');
-    part.text=text;
-  }
   setAlt(id,alt){
-    const part=this.#parts.find(part=>part.type==='image'&&part.block.id===id);
+    const part=this.#images.get(id);
     if(!part)throw new Error('Unknown image');
     part.block=normalizeNoteDocument({version:1,blocks:[{...part.block,alt}]}).blocks[0];
   }
-  insert(part,start,end,captures){
-    const index=this.#parts.indexOf(part);
-    if(index<0||part.type!=='text'||!Number.isInteger(start)||!Number.isInteger(end)||start<0||end<start||end>part.text.length||!Array.isArray(captures)||!captures.length)
-      throw new Error('Invalid image insertion');
-    const ids=new Set(this.#parts.filter(p=>p.type==='image').map(p=>p.block.id));
-    if(ids.size+captures.length>maxImagesPerNote)throw new Error('Too many images in note');
-    let total=this.attachments().reduce((sum,a)=>sum+a.bytes.byteLength,0);
-    const inserted=[];
+  /** Replace the document from a single editing surface's ordered tokens.
+   * Validate before committing, including captures that have not yet been
+   * added. Removed screenshot bytes stay draft-only, never sent on save. */
+  replaceContent(tokens,captures=[]){
+    const images=new Map(this.#images);
+    let total=[...images.values()].reduce((sum,part)=>sum+(part.bytes?.byteLength??0),0);
     for(const capture of captures){
       const block=normalizeNoteDocument({version:1,blocks:[capture.block]}).blocks[0],bytes=capture.bytes;
-      if(block.type!=='image'||ids.has(block.id)||!(bytes instanceof Uint8Array)||bytes.byteLength!==block.byteLength)
+      if(block.type!=='image'||images.has(block.id)||!(bytes instanceof Uint8Array)||bytes.byteLength!==block.byteLength)
         throw new Error('Invalid or duplicate image capture');
-      ids.add(block.id);total+=bytes.byteLength;
-      if(total>maxAttachmentBytes)throw new Error('Too much new image data');
-      inserted.push({type:'image',block,bytes});
+      total+=bytes.byteLength;if(total>maxAttachmentBytes)throw new Error('Too much image data in this draft');
+      images.set(block.id,{type:'image',block,bytes});
     }
-    const before=newText(part.text.slice(0,start)),after=newText(part.text.slice(end));
-    // Empty runs between adjacent images remain editable, but are not stored.
-    const middle=inserted.flatMap((image,i)=>i?[run(),image]:[image]);
-    const candidate=[...this.#parts.slice(0,index),before,...middle,after,...this.#parts.slice(index+1)];
-    normalizeNoteDocument({version:1,blocks:blockList(candidate)});
-    // Retain original run identity so the existing textarea stays in place.
-    Object.assign(part,before);
-    this.#parts.splice(index,1,part,...middle,after);
-    return after;
-  }
-  remove(id){
-    const index=this.#parts.findIndex(part=>part.type==='image'&&part.block.id===id);
-    if(index<0)return false;
-    this.#parts.splice(index,1);
-    return true;
+    const remembered=new Map();
+    for(const source of [this.#originalParts,this.#parts]){
+      let left=null;
+      for(let i=0;i<source.length;i++){
+        const part=source[i];
+        if(part.type==='image'){left=part.block.id;continue;}
+        const right=source[i+1]?.block?.id??null,k=anchors(left,right);
+        if(!remembered.has(k))remembered.set(k,[]);
+        remembered.get(k).push(part);
+      }
+    }
+    const next=[],seen=new Set();let text='',left=null;
+    const flush=right=>{
+      const preserved=remembered.get(anchors(left,right))?.find(part=>part.text===text);
+      next.push(preserved??newText(text));text='';left=right;
+    };
+    for(const token of tokens){
+      if(token.type==='text'&&typeof token.text==='string'){text+=nativeText(token.text);continue;}
+      if(token.type!=='image'||!images.has(token.id)||seen.has(token.id)||seen.size>=maxImagesPerNote)
+        throw new Error('Invalid or duplicate image in note');
+      flush(token.id);next.push(images.get(token.id));seen.add(token.id);
+    }
+    flush(null);normalizeNoteDocument({version:1,blocks:blockList(next)});
+    this.#parts=next;this.#images=images;
   }
 }
