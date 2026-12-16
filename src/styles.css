@@ -551,12 +551,14 @@ canvas.dragging { cursor:grabbing; }
 
 /* Manuscript: one calm document surface and a fixed, compact control area. */
 .manuscript-form{display:flex;flex:1 1 0;flex-direction:column;gap:6px;min-width:0;min-height:0;overflow:hidden}
-.manuscript-paper{--paper-margin:clamp(20px,4cqw,56px);flex:1 1 0;display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:color-mix(in srgb,var(--surface-panel) 65%,var(--surface-control));border:1px solid var(--border-subtle);border-radius:6px;padding-block:clamp(12px,2cqw,28px) 4px}
-.manuscript-form .manuscript-title{flex:none;font-size:24px;font-weight:650;line-height:1.3;letter-spacing:-.02em;color:var(--text-primary);padding:4px var(--paper-margin) 8px;min-height:40px;border:0;border-radius:0;background:transparent}
+/* The title and screenshot action sit outside the scrollable writing surface.
+ * Exterior spacing is independent of the text inset and the scrollbar gutter. */
+.manuscript-paper{--paper-margin:clamp(16px,2cqw,28px);flex:1 1 0;display:flex;flex-direction:column;gap:16px;min-width:0;min-height:0;overflow:hidden;padding:4px 16px 8px}
+.manuscript-form .manuscript-title{flex:none;font-size:24px;font-weight:650;line-height:1.3;letter-spacing:-.02em;color:var(--text-primary);caret-color:var(--text-primary);padding:4px 0;min-height:40px;border:0;border-radius:0;background:transparent}
 .manuscript-form .manuscript-title::placeholder{font-weight:500;color:var(--text-secondary)}
-.manuscript-form .note-block-editor{flex:1 1 0;display:flex;flex-direction:column;gap:2px;min-height:0}
+.manuscript-form .note-block-editor{flex:1 1 0;display:flex;flex-direction:column;gap:8px;min-height:0}
 .manuscript-form .note-block-list{flex:1;min-width:0}
-.manuscript-form .note-block-heading{flex:none;justify-content:flex-start;padding-inline:var(--paper-margin)}
+.manuscript-form .note-block-heading{flex:none;justify-content:flex-start}
 .manuscript-attachment{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:12px;color:var(--text-secondary)}
 .manuscript-attachment-icon{font-size:17px}
 .manuscript-image-caption{display:flex;align-items:center;gap:6px}
@@ -593,19 +595,19 @@ canvas.dragging { cursor:grabbing; }
 /* A single native editing surface. Screenshot widgets are inline document
  * content, not separate text fields or independently editable blocks. */
 .note-block-editor{min-width:0}
-.note-document-editor{flex:1 1 0;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable both-edges;scrollbar-width:thin;scrollbar-color:var(--border-control) transparent;padding:8px var(--paper-margin,24px) 28px;color:var(--text-primary);font-size:16px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:none}
+.note-document-editor{flex:1 1 0;min-width:0;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable both-edges;scrollbar-width:thin;scrollbar-color:var(--border-control) transparent;padding:16px var(--paper-margin,24px) 24px;background:color-mix(in srgb,var(--surface-panel) 65%,var(--surface-control));border:1px solid var(--border-subtle);border-radius:6px;color:var(--text-primary);caret-color:var(--text-primary);font-size:16px;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:none}
 .note-document-editor::-webkit-scrollbar{width:8px}
 .note-document-editor::-webkit-scrollbar-track{background:transparent}
 .note-document-editor::-webkit-scrollbar-thumb{background:var(--border-control);border:2px solid transparent;background-clip:padding-box;border-radius:8px}
-.note-document-editor:focus-visible{outline:1px solid var(--accent-selection);outline-offset:-1px}
+.note-document-editor:focus{outline:none;box-shadow:none}
 .note-document-editor[data-empty=true]::before{content:attr(data-placeholder);color:var(--text-secondary);pointer-events:none}
 .note-document-editor .note-inline-image{display:block;white-space:normal;cursor:default;margin:8px 0;min-width:0}
 .note-inline-image .manuscript-image-caption{justify-content:flex-end;flex-wrap:wrap}
 .note-inline-image .manuscript-image-caption input[hidden]{display:none}
 .manuscript-describe{min-height:44px;color:var(--text-secondary);font-size:12px}
 .note-inline-image .manuscript-image-caption input{min-width:0;flex:1 1 140px}
-.manuscript-form .manuscript-title:focus-visible{outline:1px solid var(--accent-selection);outline-offset:-1px}
-@media(max-width:600px){.manuscript-paper{--paper-margin:20px;padding-top:8px}.manuscript-form .manuscript-title{font-size:20px}.note-document-editor,.manuscript-detail-fields input,.manuscript-detail-fields select,.manuscript-form .manuscript-image-caption input{font-size:16px}}
+.manuscript-form .manuscript-title:focus{outline:none;box-shadow:none}
+@media(max-width:600px){.manuscript-paper{--paper-margin:16px;gap:12px;padding:2px 8px 4px}.manuscript-form .manuscript-title{font-size:20px}.note-document-editor,.manuscript-detail-fields input,.manuscript-detail-fields select,.manuscript-form .manuscript-image-caption input{font-size:16px}}
 
 .canvas-context-menu-actions:not([hidden]){display:grid;gap:2px;min-width:160px}
 .canvas-context-menu-actions button{text-align:left;justify-content:flex-start;padding-inline:12px}
