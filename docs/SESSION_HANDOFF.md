@@ -467,3 +467,5 @@ Replaced the left-side labels with the approved inline rounded identity tags ben
 
 ## 2026-12-16 — Compact project blocks
 Replaced the horizontal project/task graph with a vertical ownership tree, rounded identity pills and project blocks containing task rows. Preserved IDs, shared status/progress queries, existing context menu/editor and layer transitions. Chevron disclosure uses the existing ProjectionTransition; keyboard context menu provides the same toggle and task selection reopens a collapsed block. Updated geometry and renderer tests. Full CI and rendered review pending.
+
+Local GitHub clone check failed with DNS resolution. Added browser collapse/expand scenario sampling intermediate task positions and opacity, preserving the header position, verifying hidden hit targets and invoking keyboard context-menu expansion. The isolated renderer test exposed an unnecessary fourth fillText argument after fitting labels; corrected to the existing three-argument text contract.

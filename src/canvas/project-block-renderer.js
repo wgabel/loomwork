@@ -15,7 +15,8 @@ export function projectRowBox(node,camera){
   return box(p.x,p.y,w,h);
 }
 export function projectRegionAt(regions,point){
-  return regions.find(({box:b})=>point.x>=b.left&&point.x<=b.right&&point.y>=b.top&&point.y<=b.bottom)??null;
+  const contains=({box:b})=>point.x>=b.left&&point.x<=b.right&&point.y>=b.top&&point.y<=b.bottom;
+  return regions.find(r=>r.action==='toggle'&&contains(r))??regions.find(contains)??null;
 }
 function fitName(c,value,width){
   if(width<=0)return '';
@@ -31,7 +32,6 @@ export function paintProjectBlocks(c,scene,index,camera,selectedId,width,height,
   const regions=[],occupied=[],rows=new Map(),groups=new Map();
   const opacity=n=>n.opacity??1;
   const emphasis=n=>opacity(n)*(n.id===selectedId?1:1-.72*focus);
-  const selected=scene.byId.get(selectedId);
   const show=n=>opacity(n)>.015;
   // Include all children to calculate a continuous block extent during
   // disclosure, including a header just outside the viewport.
@@ -49,7 +49,7 @@ export function paintProjectBlocks(c,scene,index,camera,selectedId,width,height,
     const name=fitName(c,value,max);if(!name)return;
     const b={left:x,right:x+c.measureText(name).width,top:y,bottom:y+15};
     if(!inView(b,width,height)||reserved.some(r=>intersects(b,r)))return;
-    c.globalAlpha=emphasis(n)*alpha;c.fillStyle=color;c.fillText(name,x,y,max);
+    c.globalAlpha=emphasis(n)*alpha;c.fillStyle=color;c.fillText(name,x,y);
   };
   // Only containment edges between structural owners and project blocks.
   // Task membership is expressed by the shared card, not extra graph levels.
@@ -134,7 +134,6 @@ export function paintProjectBlocks(c,scene,index,camera,selectedId,width,height,
     }else{
       const project=scene.byId.get(n.record.projectId);
       if(project){
-        const header=get(project);
         c.globalAlpha=emphasis(n)*.35;c.strokeStyle=theme.edge;c.beginPath();
         segment(c,b.left,b.top,b.right,b.top);c.stroke();
       }

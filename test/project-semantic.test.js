@@ -7,6 +7,7 @@ import {labelCandidates,labelObstacles,packLabels} from '../src/canvas/labels.js
 import {LabelMotion} from '../src/canvas/label-motion.js';
 import {drawAtlas} from '../src/canvas/atlas-renderer.js';
 import {SpatialIndex} from '../src/canvas/spatial.js';
+import {projectRegionAt} from '../src/canvas/project-block-renderer.js';
 
 const org=createPartnerDemo(),scene=buildProjectMap(org,org.work.projects);
 const candidates=(id,scale,selected=null)=>{
@@ -92,7 +93,9 @@ test('painted project header exposes a chevron, colored identity pills and progr
   for(const name of ['setTransform','beginPath','moveTo','lineTo','stroke','fill','arc','setLineDash','strokeRect','closePath'])ctx[name]=()=>{};
   const theme={background:'#10151e',edge:'#40516a',label:'#cbd5e1',muted:'#9aa8bb',selection:'#8eafff',font:'12px system-ui',identityFont:'14px system-ui'};
   drawAtlas(ctx,compact,new SpatialIndex(compact.nodes),camera,null,1000,600,1,theme,'projects',{now:0,resolveProjectRegions:r=>regions.push(...r)});
-  assert.ok(regions.some(r=>r.id==='demo-project'&&r.action==='toggle'));
+  const chevron=regions.find(r=>r.id==='demo-project'&&r.action==='toggle');
+  assert.ok(chevron);
+  assert.equal(projectRegionAt(regions,{x:(chevron.box.left+chevron.box.right)/2,y:(chevron.box.top+chevron.box.bottom)/2}).action,'toggle');
   assert.ok(regions.some(r=>r.action==='owner'));
   assert.ok(!regions.some(r=>r.id.startsWith('demo-work')));
   assert.ok(rounds.some(r=>r.r===r.h/2&&r.w>r.h));
