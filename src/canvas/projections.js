@@ -1,9 +1,9 @@
 import {buildScene} from './layout.js';
 import {buildClusterScene} from './cluster-layout.js';
 import {applyManualLayout} from './manual-layout.js';
-import {organizationColors} from '../presentation/entity-colors.js';
+import {organizationColors,layerColors} from '../presentation/entity-colors.js';
 import {projectRelationships} from './relationships.js';
-import {nodeContextCounts} from '../application/atlas-query.js';
+import {spatialTree,nodeContextCounts} from '../application/atlas-query.js';
 
 /** A projection maps shared entity IDs to geometry. No domain mutation. */
 export function folderProjection(workspace,{rowHeight=36}={}) {
@@ -25,15 +25,29 @@ const registry=Object.freeze({radial:buildScene,cluster:buildClusterScene,folder
 export const isSpatialProjection=view=>view==='radial'||view==='cluster';
 export function project(workspace,view,options={}) {
   if(!Object.hasOwn(registry,view)) throw new Error('Unknown projection: '+view);
-  const scene=registry[view](workspace,options);
-  // Cluster includes manual anchors in its territory measurement and placement.
-  if(view==='radial'&&options.manualLayout!==false)applyManualLayout(scene,workspace,workspace.layoutFor(view));
   const org=workspace.organization;
+  const tree=isSpatialProjection(view)?spatialTree(org):null;
+  const organization=tree?.organization??org;
+  const layout=organization===org?workspace:{
+    organization,visibleRoots:workspace.visibleRoots,layoutFor:v=>workspace.layoutFor(v),
+    isCollapsed:id=>workspace.isCollapsed(id),
+    visibleChildren:id=>workspace.visibleChildren(id,organization)
+  };
+  const scene=registry[view](layout,options);
+  // Cluster includes manual anchors in its territory measurement and placement.
+  if(view==='radial'&&options.manualLayout!==false)applyManualLayout(scene,layout,workspace.layoutFor(view));
   for(const node of scene.nodes){
-    const related=nodeContextCounts(org,node.id);
-    if(related.projects||related.history)node.contextCounts=related;
+    if(!tree){
+      const counts=nodeContextCounts(org,node.id);
+      if(counts.projects||counts.history)node.contextCounts=counts;
+    }
+    const destination=tree?.destinations.get(node.id);
+    if(destination){
+      node.destination=destination;
+      node.color=destination==='projects'?layerColors.projects:layerColors.notes;
+    }
     const count=org.work.openCount(node.id);if(count)node.openWork=count;
-    const parent=org.get(org.get(node.id)?.parentId);if(parent)node.parentId=parent.id;
+    const parentId=organization.get(node.id).parentId;if(parentId!==null)node.parentId=parentId;
   }
   return scene;
 }

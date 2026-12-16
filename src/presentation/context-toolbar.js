@@ -34,7 +34,7 @@ export function atlasContextActions(node,writable,layer='projects'){
 
 /** Structure projections expose the same operations, except spatial-only Explore. */
 export function structureContextActions(model,writable,{spatial=true}={}){
-  const actions=contextActions(model,writable).filter(action=>!['projects','history','focus'].includes(action));
+  const actions=contextActions(model,writable).filter(action=>action!=='focus');
   return [...actions,spatial?'explore':'focus'];
 }
 

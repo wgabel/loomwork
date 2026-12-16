@@ -22,7 +22,7 @@ async function installStructureProbe(page){
   if(window.forceProbeInstalled)return;
   const {CanvasRenderer}=await import('/src/canvas/renderer.js'),draw=CanvasRenderer.prototype.draw;
   CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
-   window.forceFrame={nodes:scene.nodes.map(n=>({id:n.id,x:n.x,y:n.y,pinned:Boolean(n.pinned),opacity:n.opacity??1})),camera:{x:camera.x,y:camera.y,scale:camera.scale}};
+   window.forceFrame={nodes:scene.nodes.map(n=>({id:n.id,parentId:n.parentId,destination:n.destination,x:n.x,y:n.y,pinned:Boolean(n.pinned),opacity:n.opacity??1})),camera:{x:camera.x,y:camera.y,scale:camera.scale}};
    return draw.call(this,scene,index,camera,...args);
   };
   window.forceProbeInstalled=true;
@@ -152,7 +152,7 @@ try{
     await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
    }finally{ctx.fillRect=original;}
    const map=canvas.getBoundingClientRect();
-   const controls=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, [data-surface=companies] .canvas-controls, #relationship-legend, #navigation-panel, #context-toolbar[data-visible=true], .layer-portal')].filter(el=>!el.hidden);
+   const controls=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, [data-surface=companies] .canvas-controls, #relationship-legend, #navigation-panel, #context-toolbar[data-visible=true]')].filter(el=>!el.hidden);
    const reserved=controls.map(el=>{
     const r=el.getBoundingClientRect();
     return {left:r.left-map.left,top:r.top-map.top,right:r.right-map.left,bottom:r.bottom-map.top};
@@ -1058,44 +1058,30 @@ try{
  await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  if(await historyToolbar.getAttribute('data-focused')==='true')await chooseAction(page,'explore');
  await layer('companies').click();await settle('companies');
- // Explicitly select a populated branch; portals must use native controls and
- // the same source identity and scope as the ordinary layer transition.
+ // Pick the rendered layer leaves and check the same scope via the keyboard menu.
  await page.fill('#search','Engineering');
  await page.locator('#results button').filter({hasText:'Engineering'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
- const projectsPortal=page.locator('.layer-portal[data-kind=projects]'),historyPortal=page.locator('.layer-portal[data-kind=history]');
- await projectsPortal.waitFor({state:'visible'});await historyPortal.waitFor({state:'visible'});
- assert.equal(await projectsPortal.getAttribute('data-entity-id'),'d-0');
- assert.equal(await historyPortal.getAttribute('data-entity-id'),'d-0');
- assert.ok(Number(await projectsPortal.getAttribute('data-count'))>=1);
- assert.ok(Number(await historyPortal.getAttribute('data-count'))>=1);
  await verifyLabelExclusions(page);
- if(screenshotDir)await page.screenshot({path:join(screenshotDir,'structure-context-portals.png')});
- await projectsPortal.focus();await page.keyboard.press('Enter');await settle('projects');
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'structure-layer-nodes.png')});
+ for(const [destination,layerName,scope] of [['projects','projects','#project-scope'],['history','notes','#history-scope']]){
+   await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
+   const link=(await structureFrame(page)).nodes.find(n=>n.parentId==='d-0'&&n.destination===destination);
+   assert.ok(link,'Expected a rendered '+destination+' leaf');
+   const point=await structurePoint(page,link.id);
+   await page.mouse.click(point.x,point.y,{button:'right'});
+   const menu=page.locator('#canvas-context-menu');
+   await menu.locator('[data-action=pin]').waitFor({state:'visible'});
+   assert.equal(await menu.locator('[data-action=delete-node]').count(),0);
+   await page.keyboard.press('Escape');
+   await page.mouse.click(point.x,point.y);await settle(layerName);
+   assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');
+   assert.match(await page.locator(scope).textContent(),/Engineering/);
+   await anchor.click();await settle('companies');
+ }
+ const linksMenu=await openSelectedMenu(page);
+ await linksMenu.locator('[data-action=projects]').focus();await page.keyboard.press('Enter');await settle('projects');
  assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');
- assert.match(await page.locator('#project-scope').textContent(),/Engineering/);
- assert.equal(await projectsPortal.isVisible(),false);
- await anchor.click();await settle('companies');
- await historyPortal.waitFor({state:'visible'});
- await historyPortal.click();await settle('notes');
- assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');
- assert.match(await page.locator('#history-scope').textContent(),/Engineering/);
- await anchor.click();await settle('companies');
- // Capture the rendered arc midpoint rather than guessing world coordinates.
- const orbitPoint=await page.evaluate(async()=>{
-  const canvas=document.querySelector('#canvas'),ctx=canvas.getContext('2d'),original=ctx.arc,arcs=[];
-  ctx.arc=function(x,y,r,start,end,...rest){arcs.push({x,y,r,start,end,color:this.strokeStyle});return original.call(this,x,y,r,start,end,...rest);};
-  try{document.querySelector('#show-work').dispatchEvent(new Event('change'));await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));}finally{ctx.arc=original;}
-  const selected=arcs.find(a=>Math.abs(a.end-a.start-2*Math.PI)<1e-6&&a.color===getComputedStyle(document.documentElement).getPropertyValue('--accent-selection').trim());
-  // Selection stroke is normalized by Canvas2D; if not found by color, use
-  // the matching center of an actual project arc and its selection outline.
-  const orbit=arcs.find(a=>a.color==='#64d8b0'&&Math.abs(a.start-205*Math.PI/180)<1e-6&&(!selected||Math.abs(a.x-selected.x)<1e-6&&Math.abs(a.y-selected.y)<1e-6));
-  if(!orbit)return null;
-  const r=canvas.getBoundingClientRect(),angle=(orbit.start+orbit.end)/2;
-  return {x:r.left+orbit.x+Math.cos(angle)*orbit.r,y:r.top+orbit.y+Math.sin(angle)*orbit.r};
- });
- assert.ok(orbitPoint,'Expected a rendered orbital indicator');
- await page.mouse.click(orbitPoint.x,orbitPoint.y);await settle('projects');
  await layer('companies').click();await settle('companies');
  await page.click('#root');
  await layer('projects').click();await settle('projects');
@@ -1441,8 +1427,8 @@ try{
   await mobile.locator('#results button').filter({hasText:'Engineering'}).first().click();
   assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
   assert.equal(await mobile.locator('#navigation-panel').isVisible(),false);
-  // Portals are a fixed pair of native controls, never per-node DOM.
-  assert.equal(await mobile.locator('.layer-portal').count(),2);
+  // Spatial links must not create their own DOM overlays.
+  assert.equal(await mobile.locator('.layer-portal').count(),0);
   const mobileToolbar=mobile.locator('#context-toolbar');
   await mobile.waitForFunction(()=>{const canvas=document.querySelector('#canvas');return canvas.dataset.cameraTransition==='idle'&&canvas.dataset.transition==='idle';});
   await mobileToolbar.waitFor({state:'hidden'});
@@ -1591,7 +1577,6 @@ try{
   assert.equal(await clearPage.locator('#details h2').textContent(),'Structure');
   assert.equal(await clearPage.locator('#breadcrumbs [aria-current=location]').textContent(),'Structure');
   assert.equal(await clearPage.locator('#context-toolbar').getAttribute('data-visible'),'false');
-  assert.equal(await clearPage.locator('.layer-portal:visible').count(),0);
   await painted(clearPage);
   assert.equal(await clearPage.locator('#zoom').textContent(),zoom);
   assert.equal(await clearPage.locator('#counts').textContent(),counts);
@@ -1656,7 +1641,6 @@ try{
   assert.equal(await touchClear.locator('#details h2').textContent(),'Structure');
   await painted(touchClear);
   assert.equal(await touchClear.locator('#zoom').textContent(),zoom);
-  assert.equal(await touchClear.locator('.layer-portal:visible').count(),0);
  }finally{await touchClear.close();}
  // Exercise HTTP and CLI after visual scenarios, keeping their fixtures unchanged.
  {

@@ -2,9 +2,11 @@ import {element,button,field} from './dom.js';
 import {EditorSession} from './editor-session.js';
 import {structureContextActions,atlasContextActions} from './context-toolbar.js';
 
-const labels={'add-root':'Add root node','create-project':'Create project','create-note':'Create note',edit:'Edit node',add:'Add child',explore:'Explore',focus:'Focus','add-task':'Add task','edit-history':'Edit note','read-context':'Read note','delete-note':'Delete note','delete-node':'Delete node','delete-project':'Delete project','delete-task':'Delete task',pin:'Pin node',unpin:'Unpin node'};
+const labels={projects:'Open Projects',history:'Open History','add-root':'Add root node','create-project':'Create project','create-note':'Create note',edit:'Edit node',add:'Add child',explore:'Explore',focus:'Focus','add-task':'Add task','edit-history':'Edit note','read-context':'Read note','delete-note':'Delete note','delete-node':'Delete node','delete-project':'Delete project','delete-task':'Delete task',pin:'Pin node',unpin:'Unpin node'};
 
 const iconPaths = {
+  projects: "M3 7H9L11 9H21V20H3Z M3 7V4H10L12 6H21V9",
+  history: "M12 8V12L15 14 M3 12a9 9 0 1 0 3-7 M3 3V8H8",
   "edit-history": "M4 20l4-1 12-12-3-3L5 16z M14 7l3 3",
   "edit-work": "M4 20l4-1 12-12-3-3L5 16z M14 7l3 3",
   "add-task": "M12 5v14M5 12h14",
@@ -22,7 +24,7 @@ const iconPaths = {
   "toggle-project": "M4 6h16 M4 12h10 M4 18h10 M17 14l3 3 3-3"
 };
 const groups = [
-  ['explore','focus','read-context','toggle-project'],
+  ['projects','history','explore','focus','read-context','toggle-project'],
   ['edit','edit-work','edit-history','pin','unpin'],
   ['add-root','add','add-task','create-project','create-note'],
   ['delete-node','delete-project','delete-task','delete-note']
@@ -46,6 +48,9 @@ export function canvasContextActions(layer,{node=null,model=null,writable=false,
   if(!node){
     const create={companies:'add-root',projects:'create-project',notes:'create-note'}[layer];
     if(writable&&create)ids.push(create);
+  }else if(layer==='companies'&&node.destination){
+    ids=[node.destination];
+    if(pin)ids.push(pin);
   }else if(layer==='companies'&&model){
     ids=structureContextActions(model,writable,{spatial});
     if(pin&&!focused)ids.push(pin);

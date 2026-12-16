@@ -492,3 +492,7 @@ Select **Projects and notes (demo)** in the Dataset menu for five fictional proj
 ## Explore layout
 
 The shared Explore panel uses the navigation area while open. Browser checks cover desktop and 320px and 390px mobile widths, plus restoration on close.
+
+## Structure layer links
+
+Removed the selected HTML buttons, arc drawing and arc picking. The cached spatial tree derives Projects and Notes leaf records from the original node scopes. Only spatial layouts and their pin preferences use that tree. Data commands, editors, searches and layer navigation always use real identities. The browser suite picks both destinations from the rendered scene and checks keyboard access through the owner.

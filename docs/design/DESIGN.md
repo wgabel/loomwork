@@ -102,3 +102,7 @@ Approved History-inspired design: a compact vertical ownership tree with colored
 Selecting a canvas node keeps the canvas clear. The shared context menu holds the available actions for the hit entity, with icons and dividers separating navigation, editing and placement, creation, and deletion. The existing editor and Explore summary open only when requested. A hold and release on a draggable Structure node opens its menu, while moving after the hold drags the node. Folder rows reuse the menu through right-click or Shift+F10.
 
 Explore temporarily replaces the layer navigation. The summary fills the remaining width beside the selected marker on desktop and below it on mobile, with 8px outer gutters. Tap the canvas outside the summary or press Escape to restore navigation and the previous camera position.
+
+## Structure layer links
+
+Spatial views display Projects and Notes counts as ordinary child nodes in the corresponding layer colors. Their positions, label disclosure, collision handling, drag, pin and branch transitions follow the same rules as other children. Activating a link opens the corresponding layer for its parent. The parent menu provides keyboard access even when a branch is collapsed. Derived links have no independent content to rename or delete. Folder rows retain their inline counts.
