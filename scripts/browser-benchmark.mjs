@@ -34,12 +34,15 @@ async function installAtlasProbe(page){
   const {AtlasMap}=await import('/src/canvas/atlas-map.js'),draw=AtlasMap.prototype.draw;
   AtlasMap.prototype.draw=function(now){
    const running=draw.call(this,now);
-   if(this.active&&!this.layerMorph?.active&&this.scene)window.atlasFrame={
+   if(this.active&&!this.layerMorph?.active&&this.scene){
+    window.atlasProbeMap=this;
+    window.atlasFrame={
     kind:this.kind,selected:this.selectedId,
     moving:this.motion.active||Boolean(this.toolbar?.animating),
     nodes:this.scene.nodes.map(n=>({id:n.id,...this.camera.worldToScreen(n.x,n.y)})),
     scale:this.camera.scale
-   };
+    };
+   }
    return running;
   };
   window.atlasProbeInstalled=true;
@@ -57,6 +60,23 @@ async function atlasPoint(page,kind,id,selected){
  const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,{x,y});
  assert.equal(hit,'canvas','Rendered node must not be covered by shell controls: '+id);
  return {x,y};
+}
+/** Atlas backgrounds can contain calendar ticks, edges and labels. Test the
+ * actual non-mutating hit query instead of requiring a solid-color patch. */
+async function atlasBlankPoint(page,kind){
+ const handle=await page.waitForFunction(kind=>{
+  const map=window.atlasProbeMap,canvas=document.querySelector('#canvas');
+  if(!map||map.kind!==kind||!map.gesturesEnabled()||map.motion.active||map.width!==canvas.clientWidth||map.height!==canvas.clientHeight)return null;
+  const rect=canvas.getBoundingClientRect();
+  if(rect.width<1||rect.height<1)return null;
+  for(let y=24;y<canvas.clientHeight-24;y+=24)for(let x=24;x<canvas.clientWidth-24;x+=24){
+   const clientX=rect.left+x*rect.width/canvas.clientWidth,clientY=rect.top+y*rect.height/canvas.clientHeight;
+   if(document.elementFromPoint(clientX,clientY)!==canvas)continue;
+   if(!map.hitTest({x,y},{touch:false}))return {x:clientX,y:clientY};
+  }
+  return null;
+ },kind);
+ try{return await handle.jsonValue();}finally{await handle.dispose();}
 }
 async function structureFrame(page){
  await page.waitForFunction(()=>window.forceFrame?.nodes.length>0);
@@ -242,6 +262,7 @@ try{
     assert.equal(await focusPage.locator('#details h2').textContent(),'Engineering 1');
      const pinTarget=await structurePoint(focusPage,'d-0-t-0');
      await focusPage.mouse.click(pinTarget.x,pinTarget.y,{button:'right'});
+     await focusPage.locator('#canvas-context-menu [data-action=pin]').click();
      await focusPage.waitForFunction(()=>JSON.parse(localStorage.getItem('loomwork:layout:cluster:v2:shared')??'[]').some(p=>p.id==='d-0-t-0'));
     const stored=await focusPage.evaluate(()=>JSON.parse(localStorage.getItem('loomwork:layout:cluster:v2:shared')??'[]'));
     assert.ok(stored.some(p=>p.id==='d-0-t-0'));
@@ -283,6 +304,7 @@ try{
  assert.ok(!afterDragPins.some(p=>p.id==='d-0'),'ordinary drag must not create a pin');
  const pinPoint=await structurePoint(page,'d-0');
  await page.mouse.click(pinPoint.x,pinPoint.y,{button:'right'});
+ await page.locator('#canvas-context-menu [data-action=pin]').click();
  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').some(p=>p.id==='d-0'&&p.world),layoutKey);
  const storedPins=await page.evaluate(key=>JSON.parse(localStorage.getItem(key)),layoutKey);
  const pin=storedPins.find(p=>p.id==='d-0');
@@ -300,6 +322,7 @@ try{
  assert.equal(await page.locator('#context-toolbar [data-action=more]').count(),0);
  const unpinPoint=await structurePoint(page,'d-0');
  await page.mouse.click(unpinPoint.x,unpinPoint.y,{button:'right'});
+ await page.locator('#canvas-context-menu [data-action=unpin]').click();
  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').length===0,layoutKey);
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
@@ -693,7 +716,7 @@ try{
  await page.mouse.click(emptyRootPoint.x,emptyRootPoint.y);
  assert.equal(await page.locator('#details h2').textContent(),'Structure');
  await page.mouse.click(emptyRootPoint.x,emptyRootPoint.y,{button:'right'});
- const canvasMenu=page.locator('#canvas-root-menu');
+ const canvasMenu=page.locator('#canvas-context-menu');
  await canvasMenu.waitFor({state:'visible'});
  assert.equal(await canvasMenu.getByRole('button',{name:'Add root node',exact:true}).count(),1);
  assert.equal(await page.locator('#details h2').textContent(),'Structure');
@@ -761,9 +784,9 @@ try{
    await taskPanel.getByRole('button',{name:'Save work item',exact:true}).click();
    await page.waitForFunction(expected=>document.querySelector('#atlas-details h2')?.textContent===expected,title);
  }
- await layer('notes').click();
- await settle('notes');await page.click('#history-new');
- await waitDock(page);
+ await page.locator('#canvas').focus();await page.keyboard.press('Shift+F10');
+ await canvasMenu.getByRole('button',{name:'Create note',exact:true}).click();
+ await settle('notes');await waitDock(page);
  assert.match(await creationToolbar.locator('.manuscript-references').textContent(),/Direct task/);
  assert.equal(await creationToolbar.locator('.manuscript-details').evaluate(el=>el.inert),true);
  await creationToolbar.locator('[name=history-title]').fill('Cancelled note');
@@ -773,12 +796,26 @@ try{
  page.once('dialog',dialog=>dialog.accept());
  await creationToolbar.locator('#editor-panel-back').click();
  await waitDockClosed(page);
+ const historyBlank=await atlasBlankPoint(page,'notes');
+ await page.mouse.click(historyBlank.x,historyBlank.y,{button:'right'});
+ assert.equal(await canvasMenu.locator('.canvas-context-menu-actions button').count(),1);
+ await canvasMenu.getByRole('button',{name:'Create note',exact:true}).click();await waitDock(page);
+ await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  await layer('projects').click();await settle('projects');
+ const projectBlank=await atlasBlankPoint(page,'projects');
+ await page.mouse.click(projectBlank.x,projectBlank.y,{button:'right'});
+ assert.equal(await canvasMenu.locator('.canvas-context-menu-actions button').count(),1);
+ assert.equal(await canvasMenu.getByRole('button',{name:'Create project',exact:true}).count(),1);
+ await canvasMenu.getByRole('button',{name:'Create project',exact:true}).click();await waitDock(page);
+ await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  // R0 characterization: project editor retains a draft when navigation is cancelled,
  // surfaces a rejected save, and prevents layer changes while a save is pending.
- await toolbar.locator('[data-action=edit-work]').click();await waitDock(page);
+ await page.locator('#canvas').focus();await page.keyboard.press('Shift+F10');
+ assert.equal(await canvasMenu.getByRole('button',{name:'Add task',exact:true}).count(),1);
+ assert.equal(await canvasMenu.getByRole('button',{name:'Create note',exact:true}).count(),1);
+ await canvasMenu.getByRole('button',{name:'Edit project',exact:true}).click();await waitDock(page);
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  const projectTitleInput=page.locator('#editor-panel input[name="project-edit-title"]');
  const projectTitleSave=page.locator('#editor-panel').getByRole('button',{name:'Save project',exact:true});
@@ -882,7 +919,11 @@ try{
  assert.equal(await page.locator('#history-empty').isVisible(),false);
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Engineering meeting'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Engineering meeting');
- await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitDock(page);
+ const selectedNotePoint=await atlasPoint(page,'notes',captured.id,captured.id);
+ await page.mouse.click(selectedNotePoint.x,selectedNotePoint.y,{button:'right'});
+ assert.equal(await canvasMenu.getByRole('button',{name:'Read note',exact:true}).count(),1);
+ assert.equal(await canvasMenu.getByRole('button',{name:'Delete note',exact:true}).count(),1);
+ await canvasMenu.getByRole('button',{name:'Edit note',exact:true}).click();await waitDock(page);
  assert.match(await creationToolbar.locator('.manuscript-references').textContent(),/Engineering/);
  assert.equal(await creationToolbar.locator('.manuscript-form').count(),1);
  assert.equal(await creationToolbar.locator('.manuscript-details').evaluate(el=>el.inert),true);
@@ -1349,7 +1390,7 @@ try{
   const touchPoints=[{x:cx-30,y:cy,id:1},{x:cx+30,y:cy,id:2}];
   assert.ok(await mobile.evaluate(points=>points.every(p=>document.elementFromPoint(p.x,p.y)?.id==='canvas'),touchPoints),'pinch contacts must hit the Structure canvas');
   const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
-  const blank=await blankPoint(mobile,'#canvas'),menu=mobile.locator('#canvas-root-menu');
+  const blank=await blankPoint(mobile,'#canvas'),menu=mobile.locator('#canvas-context-menu');
   const selection=await mobile.locator('#details h2').textContent();
   await touch('touchStart',[{...blank,id:1}]);
   await menu.waitFor({state:'visible'});

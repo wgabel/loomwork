@@ -428,3 +428,11 @@ User screenshot exposed multiple separate textarea fields around pasted images. 
 
 ### PR #109 browser regression
 CI 49796816532 passed the test job but failed browser persistence: editing a whole text run before a noneditable screenshot in Chromium inserted an extra layout BR, saved as a literal newline. Reproduced using native Chromium input. Track BR identity before single-line text edits, mark newly inserted BRs adjacent to atomic images, and ignore only those marked breaks in serialization. Intentional line/paragraph breaks and existing unmarked BRs remain text. Keep the original persistence assertion and assert token order immediately after each native edit and image removal. Full CI rerun required.
+
+
+## Shared canvas context menu (2026-12-16)
+Generalized CanvasRootMenu to CanvasContextMenu; removed old module and CSS, one persistent native right-click handler and shared bindCanvas menu port across layers. Context hit testing does not change selection until an action is chosen. Background actions use existing root/project/history creation; entity actions reuse context-toolbar policies and editor routes; explicit pin/unpin replaces immediate right-click pin. Work notes carry explicit project/task references into the existing History form. Delete note is confirmed and revisioned. Added cross-layer policy tests, updated browser root/pin tests and exercised Projects/History menu entry points in the existing browser scenario. Full CI and rendered review required.
+
+
+### PR #110 CI failure correction
+Run 49803534333: unit/build job passed; browser passed Structure pin/unpin/root creation and reached the new task-linked History capture, then failed at browser-benchmark.mjs:779 because the old Structure-only solid-color pixel patch finder found no blank patch in the timeline. Extend the existing Atlas test probe with the active map and wait for a stable, correctly sized viewport; use its non-mutating hitTest plus document.elementFromPoint for actual empty-space clicks in Projects and History. Preserve real mouse clicks, verify only the background action is present, and verify opening/closing the shared editor. Structure's existing pixel-based tests remain unchanged. No production change needed for this specific test failure. Full browser rerun required.
