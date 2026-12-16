@@ -276,7 +276,7 @@ canvas.dragging { cursor:grabbing; }
   .folder-disclosure::before {content:"";position:absolute;inset:0 -6px;}
 }
 
-.inspector-field textarea,.note-block-row textarea {min-width:0;width:100%;font:inherit;color:var(--text-primary);background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:6px;padding:8px;resize:vertical;}
+.inspector-field textarea {min-width:0;width:100%;font:inherit;color:var(--text-primary);background:var(--surface-panel);border:1px solid var(--border-subtle);border-radius:6px;padding:8px;resize:vertical;}
 .history-references {display:grid;gap:6px;min-width:0;}
 .history-reference {display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;}
 .history-reference span {overflow-wrap:anywhere;}
@@ -441,13 +441,8 @@ canvas.dragging { cursor:grabbing; }
 
 /* Note blocks stay in the contextual surface; the textarea is native, and
  * the preview reserves its bounded layout before any image bytes arrive. */
-.note-block-editor,.note-block-list,.note-block-row{min-width:0}
 .note-block-heading{display:flex;align-items:center;justify-content:space-between;gap:4px;font-size:12px}
 .note-block-heading input[hidden]{display:none}
-.note-block-list{display:block}
-.note-block-row{display:grid;align-content:start;gap:3px;box-sizing:border-box}
-.note-block-row textarea{display:block;box-sizing:border-box;min-height:64px}
-.note-block-row input{min-width:0;box-sizing:border-box}
 .note-image-frame{display:grid;position:relative;place-items:center;width:100%;max-height:200px;min-height:64px;overflow:hidden;border-radius:4px;background:var(--surface-panel);margin:0;box-sizing:border-box}
 .note-image-frame img{display:block;width:100%;height:100%;min-height:0;max-height:200px;object-fit:contain;opacity:0;transition:opacity 180ms ease-out}
 .note-image-frame[data-state=ready] img{opacity:1}
@@ -455,7 +450,6 @@ canvas.dragging { cursor:grabbing; }
 .note-image-frame[data-state=ready] .note-image-status{visibility:hidden;pointer-events:none}
 @media(prefers-reduced-motion:reduce){.note-image-frame img{transition:none}}
 
-@media(max-width:600px){.note-block-row textarea{font-size:16px}}
 
 
 /* Full-resolution reading is explicitly invoked from a ready preview. */
@@ -526,9 +520,6 @@ canvas.dragging { cursor:grabbing; }
 .manuscript-form .manuscript-title::placeholder{font-weight:500;color:var(--text-secondary)}
 .manuscript-form .note-block-editor{flex:1;display:flex;flex-direction:column;gap:6px;min-height:0}
 .manuscript-form .note-block-list{flex:1;min-width:0}
-.manuscript-form .note-block-row textarea{border:0;border-radius:0;background:transparent;color:var(--text-primary);font-size:14px;line-height:1.7;padding:8px 0;min-height:44px;resize:vertical;field-sizing:content}
-.manuscript-form .note-block-row:only-child textarea{min-height:clamp(150px,30cqw,320px)}
-.manuscript-form .note-block-row textarea:focus-visible,.manuscript-form .manuscript-title:focus-visible{outline:2px solid var(--accent-selection);outline-offset:3px}
 .manuscript-form .note-block-heading{justify-content:flex-start}
 .manuscript-attachment{display:inline-flex;align-items:center;gap:7px;min-height:44px;font-size:12px;color:var(--text-secondary)}
 .manuscript-attachment-icon{font-size:17px}
@@ -561,5 +552,18 @@ canvas.dragging { cursor:grabbing; }
 .manuscript-add-mark{font-size:17px}
 .manuscript-actions{display:flex;justify-content:flex-end;align-items:center;border-top:1px solid var(--border-subtle);padding-top:8px;position:sticky;bottom:0;background:var(--surface-panel)}
 .manuscript-actions button{min-height:44px;min-width:74px}
-@media(max-width:600px){.manuscript-paper{padding-left:9px}.manuscript-form .manuscript-title{font-size:19px}.manuscript-form .note-block-row textarea,.manuscript-detail-fields input,.manuscript-detail-fields select,.manuscript-form .manuscript-image-caption input{font-size:16px}.manuscript-form .note-block-row:only-child textarea{min-height:110px}}
 @media(prefers-reduced-motion:reduce){.manuscript-details,.manuscript-chevron{transition:none}}
+
+/* A single native editing surface. Screenshot widgets are inline document
+ * content, not separate text fields or independently editable blocks. */
+.note-block-editor{min-width:0}
+.note-document-editor{flex:1;min-width:0;min-height:clamp(150px,30cqw,320px);padding:8px 0;color:var(--text-primary);font-size:14px;line-height:1.7;white-space:pre-wrap;overflow-wrap:anywhere;cursor:text;outline:none}
+.note-document-editor:focus-visible{outline:2px solid var(--accent-selection);outline-offset:3px}
+.note-document-editor[data-empty=true]::before{content:attr(data-placeholder);color:var(--text-secondary);pointer-events:none}
+.note-document-editor .note-inline-image{display:block;white-space:normal;cursor:default;margin:8px 0;min-width:0}
+.note-inline-image .manuscript-image-caption{justify-content:flex-end;flex-wrap:wrap}
+.note-inline-image .manuscript-image-caption input[hidden]{display:none}
+.manuscript-describe{min-height:44px;color:var(--text-secondary);font-size:12px}
+.note-inline-image .manuscript-image-caption input{min-width:0;flex:1 1 140px}
+.manuscript-form .manuscript-title:focus-visible{outline:2px solid var(--accent-selection);outline-offset:3px}
+@media(max-width:600px){.manuscript-paper{padding-left:9px}.manuscript-form .manuscript-title{font-size:19px}.note-document-editor,.manuscript-detail-fields input,.manuscript-detail-fields select,.manuscript-form .manuscript-image-caption input{font-size:16px}.note-document-editor{min-height:110px}}

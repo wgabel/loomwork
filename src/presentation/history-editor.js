@@ -1,6 +1,6 @@
 import {button,element,field} from './dom.js';
 import {contextEntity,contextReferenceLabel,searchContextReferences} from '../application/atlas-query.js';
-import {noteDocument,noteText} from '../domain/note-document.js';
+import {noteDocument} from '../domain/note-document.js';
 import {noteBlockEditor} from './note-block-editor.js';
 import {historyKinds} from '../domain/history.js';
 
@@ -12,7 +12,7 @@ export function localHistoryTime(timestamp){
 
 /** Same command builder for all capture and edit entry points. */
 export function manuscriptCommand({entry=null,id,title='',timestamp,kind='note',document,attachments=[],references=[]}){
-  const firstLine=noteText(document).split(/\r?\n/).map(line=>line.trim()).find(Boolean);
+  const firstLine=document.blocks.reduce((text,block)=>text+(block.type==='text'?block.text:'\n'),'').split(/\r?\n/).map(line=>line.trim()).find(Boolean);
   const automatic=firstLine?.slice(0,200).replace(/[\uD800-\uDBFF]$/,'').trimEnd()||
     (document.blocks.some(block=>block.type==='image')?'Screenshot note':'');
   const name=title.trim()?title:automatic;

@@ -46,3 +46,8 @@ test('editing preserves explicit title, timestamp, kind, typed references and or
 test('a title-only entry remains valid',()=>{
   assert.equal(manuscriptCommand({id:'title-only',timestamp,title:'Reminder',document:{version:1,blocks:[]}}).title,'Reminder');
 });
+
+test('automatic titles never join separate text around a screenshot',()=>{
+  const document={version:1,blocks:[{type:'text',text:'Before'}, {type:'image',id:'screenshot',mime:'image/png',width:1,height:1,byteLength:69,alt:''},{type:'text',text:'After'}]};
+  assert.equal(make(document).title,'Before');
+});

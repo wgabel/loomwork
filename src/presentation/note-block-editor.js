@@ -4,57 +4,159 @@ import {attachNoteMedia,capturePng,encodeScreenshot} from './note-media.js';
 import {maxImageBytes,maxImagesPerNote,maxAttachmentBytes} from '../domain/note-image.js';
 
 const reduced=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
-/** DOM-only spatial change: preserve the existing run and animate the
- * introduced or retired row from its actual rendered height. */
 function animateRow(row,enter,onDone=()=>{}){
   if(reduced()){onDone();return;}
-  const height=row.getBoundingClientRect().height;
-  const from=enter?0:height,to=enter?height:0;
+  const height=row.getBoundingClientRect().height,from=enter?0:height,to=enter?height:0;
   row.style.overflow='hidden';
   const animation=row.animate([{maxHeight:from+'px',opacity:enter?0:1},{maxHeight:to+'px',opacity:enter?1:0}],{duration:200,easing:'ease-out',fill:'both'});
   animation.finished.then(()=>{animation.cancel();row.style.removeProperty('overflow');onDone();},()=>onDone());
 }
 
-/** Native text editing, no HTML parsing. New bytes are draft-only until
- * EditorSession commits the existing history command. */
+/** Read native editing DOM as literal text and atomic screenshot identities.
+ * Browser paragraph containers express newlines; a terminal BR is only a
+ * caret placeholder. Image chrome is never document text or persisted HTML. */
+export function readNoteTokens(root){
+  const tokens=[];
+  const append=text=>{
+    if(!text)return;
+    const tail=tokens.at(-1);
+    if(tail?.type==='text')tail.text+=text;else tokens.push({type:'text',text});
+  };
+  function walk(container){
+    const children=[...container.childNodes].filter(n=>n.nodeType===3?Boolean(n.nodeValue):n.nodeType===1&&!n.dataset?.retired);
+    let seen=false,previousBlock=false;
+    for(const [i,node] of children.entries()){
+      if(node.nodeType===1&&node.dataset?.imageId){
+        tokens.push({type:'image',id:node.dataset.imageId});seen=true;previousBlock=false;continue;
+      }
+      if(node.tagName==='BR'){
+        if(i!==children.length-1)append('\n');
+        seen=true;previousBlock=false;continue;
+      }
+      const block=['DIV','P','LI'].includes(node.tagName);
+      if(seen&&(block||previousBlock))append('\n');
+      if(node.nodeType===3)append(node.nodeValue);else walk(node);
+      seen=true;previousBlock=block;
+    }
+  }
+  walk(root);return tokens;
+}
+
+/** One contenteditable document with one selection/caret. Screenshot widgets
+ * are atomic children, never separate editors. Reuse NoteDraft, note media,
+ * screenshot validation and the revisioned save lifecycle. */
 export function noteBlockEditor({document,noteId,loadImage,view,save}){
   const draft=new NoteDraft(document),root=element('section',undefined,'note-block-editor');
-  const heading=element('div',undefined,'note-block-heading');
-  const picker=element('input');picker.type='file';picker.accept='image/png';picker.multiple=true;picker.hidden=true;
-  const list=element('div',undefined,'note-block-list');
-  const rows=new Map();
-  let active=false,epoch=0,pending=false,lastText=null,disabled=[],previousSave=false;
-  const controls=[];
+  const body=element('div',undefined,'note-document-editor');
+  body.setAttribute('name','history-content');body.setAttribute('role','textbox');
+  body.setAttribute('aria-label','Notes text');body.setAttribute('aria-multiline','true');
+  body.dataset.placeholder='Write a note…';body.tabIndex=0;
+  // Bridge the existing EditorSession control contract to a contenteditable.
+  Object.defineProperty(body,'disabled',{get:()=>body.contentEditable!=='true',set:value=>{
+    body.contentEditable=String(!value);body.setAttribute('aria-readonly',String(Boolean(value)));
+  }});
+  body.disabled=!view.writable;
+  const heading=element('div',undefined,'note-block-heading'),picker=element('input');
+  picker.type='file';picker.accept='image/png';picker.multiple=true;picker.hidden=true;
+  let active=false,epoch=0,pending=false,lastRange=null,previousSave=false,disabled=[];
+  const widgets=new Map(),controls=[];
   const register=control=>{controls.push(control);view.controls.push(control);return control;};
   const unregister=control=>{for(const array of [controls,view.controls]){const i=array.indexOf(control);if(i>=0)array.splice(i,1);}};
-  const media=attachNoteMedia(root,value=>{
-    active=value;
-    if(!value){epoch++;endCapture();}
-  });
-  const choose=register(button(undefined,()=>picker.click(),'quiet manuscript-attachment'));
+  register(body);
+  const media=attachNoteMedia(root,value=>{active=value;if(!value){epoch++;endCapture();}});
+  const choose=register(button(undefined,()=>{rememberSelection();picker.click();},'quiet manuscript-attachment'));
   const icon=element('span','▧','manuscript-attachment-icon');icon.setAttribute('aria-hidden','true');
-  choose.append(icon,element('span','Insert screenshot'));choose.setAttribute('aria-label','Insert PNG screenshot');choose.title='Insert PNG screenshot or paste into the text';
-  register(picker);heading.append(choose,picker);
-  root.append(list,heading);
-
+  choose.append(icon,element('span','Insert screenshot'));choose.setAttribute('aria-label','Insert PNG screenshot');
+  choose.title='Insert PNG screenshot or paste into the text';choose.disabled=!view.writable;
+  register(picker);heading.append(choose,picker);root.append(body,heading);
+  const doc=body.ownerDocument;
+  const inBody=range=>body.contains(range.startContainer)&&body.contains(range.endContainer)&&
+    !range.startContainer.parentElement?.closest('[data-image-id]')&&!range.endContainer.parentElement?.closest('[data-image-id]');
+  function rememberSelection(){
+    const selection=doc.getSelection();
+    if(selection?.rangeCount&&inBody(selection.getRangeAt(0)))lastRange=selection.getRangeAt(0).cloneRange();
+  }
+  function insertionRange(){
+    rememberSelection();
+    if(lastRange&&inBody(lastRange))return lastRange.cloneRange();
+    const range=doc.createRange();range.selectNodeContents(body);range.collapse(false);return range;
+  }
+  function focusRange(range){
+    body.focus({preventScroll:true});const selection=doc.getSelection();selection.removeAllRanges();selection.addRange(range);
+    lastRange=range.cloneRange();
+  }
+  function ensureCaret(){
+    if(!body.childNodes.length||body.lastChild?.nodeType===1&&body.lastChild.dataset?.imageId)body.append(doc.createElement('br'));
+  }
+  function destroy(widget){
+    media.remove(widget.preview);for(const control of widget.controls)unregister(control);
+    if(widgets.get(widget.id)===widget)widgets.delete(widget.id);
+  }
+  function refreshWidgets(keep=null){
+    const current=new Set(draft.parts.filter(p=>p.type==='image').map(p=>p.block.id));
+    for(const widget of [...widgets.values()]){
+      if(widget===keep||widget.row.dataset.retired)continue;
+      if(!current.has(widget.id)||!body.contains(widget.row))destroy(widget);
+    }
+    // Browser undo may restore a cloned noneditable widget. Reattach its
+    // real preview handlers and identity rather than trusting copied HTML.
+    for(const row of body.querySelectorAll('[data-image-id]:not([data-retired])')){
+      const part=draft.parts.find(p=>p.type==='image'&&p.block.id===row.dataset.imageId);
+      if(part&&widgets.get(part.block.id)?.row!==row){
+        const previous=widgets.get(part.block.id);if(previous)destroy(previous);
+        row.replaceWith(mountImage(part));
+      }
+    }
+  }
+  function sync(captures=[],keep=null){
+    draft.replaceContent(readNoteTokens(body),captures);refreshWidgets(keep);
+    body.dataset.empty=String(!draft.document().blocks.length);
+    view.updateDirty();
+  }
+  function mountImage(part){
+    const block=part.block,row=element('div',undefined,'note-inline-image');
+    row.dataset.imageId=block.id;row.contentEditable='false';
+    const preview=media.preview(block,()=>part.bytes?Promise.resolve({mime:block.mime,bytes:part.bytes}):loadImage(noteId,block.id));
+    preview.querySelector('img').draggable=false;
+    const caption=element('div',undefined,'manuscript-image-caption');
+    const alt=register(element('input'));alt.type='text';alt.maxLength=500;alt.value=block.alt;alt.placeholder='Describe screenshot';alt.setAttribute('aria-label','Screenshot description');alt.hidden=true;alt.disabled=!view.writable;
+    const describe=register(button('Description',()=>{
+      alt.hidden=!alt.hidden;describe.setAttribute('aria-expanded',String(!alt.hidden));
+      if(!alt.hidden)alt.focus();else describe.focus();
+    },'quiet manuscript-describe'));
+    describe.setAttribute('aria-expanded','false');describe.disabled=!view.writable;
+    alt.addEventListener('input',()=>{draft.setAlt(block.id,alt.value);preview.querySelector('img').alt=alt.value||'Screenshot';view.updateDirty();});
+    const remove=register(button('×',()=>{
+      if(save.disabled||body.disabled||row.dataset.retired)return;
+      const range=doc.createRange();range.setStartBefore(row);range.collapse(true);
+      row.dataset.retired='true';row.inert=true;sync([],widget);
+      animateRow(row,false,()=>{destroy(widget);row.remove();ensureCaret();});
+      focusRange(range);
+    },'quiet manuscript-remove'));
+    remove.setAttribute('aria-label','Remove image');remove.title='Remove screenshot';remove.disabled=!view.writable;
+    caption.append(describe,alt,remove);row.append(preview,caption);
+    const widget={id:block.id,row,preview,controls:[describe,alt,remove]};widgets.set(block.id,widget);
+    return row;
+  }
+  for(const part of draft.parts){
+    if(part.type==='text'){if(part.text)body.append(doc.createTextNode(part.text));}
+    else body.append(mountImage(part));
+  }
+  ensureCaret();body.dataset.empty=String(!draft.document().blocks.length);
   function endCapture(){
     if(!pending)return;
-    pending=false;
-    for(const [control,wasDisabled] of disabled)control.disabled=wasDisabled;
+    pending=false;for(const [control,wasDisabled] of disabled)control.disabled=wasDisabled;
     disabled=[];save.disabled=previousSave;view.updateDirty();
   }
-  async function insertFiles(files,target){
-    if(!active||pending||save.disabled||!target||!rows.has(target)||!files.length)return;
-    const existing=draft.parts.filter(p=>p.type==='image').length;
-    const newBytes=draft.attachments().reduce((sum,a)=>sum+a.bytes.byteLength,0);
-    if(existing+files.length>maxImagesPerNote||files.some(file=>file.type!=='image/png'||file.size>maxImageBytes)||
-      newBytes+files.reduce((sum,file)=>sum+file.size,0)>maxAttachmentBytes){
+  async function insertFiles(files,range){
+    if(!active||pending||save.disabled||body.disabled||!files.length)return;
+    const count=draft.parts.filter(p=>p.type==='image').length;
+    const bytes=draft.attachments().reduce((sum,a)=>sum+a.bytes.byteLength,0);
+    if(count+files.length>maxImagesPerNote||files.some(file=>file.type!=='image/png'||file.size>maxImageBytes)||
+      bytes+files.reduce((sum,file)=>sum+file.size,0)>maxAttachmentBytes){
       view.announce('Choose PNG screenshots within the image count and size limits.','error');return;
     }
-    const input=rows.get(target).input,start=input.selectionStart,end=input.selectionEnd;
-    draft.setText(target,input.value);
-    const token=++epoch;
-    pending=true;previousSave=save.disabled;save.disabled=true;
+    const token=++epoch;pending=true;previousSave=save.disabled;save.disabled=true;
     disabled=controls.map(control=>[control,control.disabled]);for(const [control] of disabled)control.disabled=true;
     view.updateDirty();view.announce('Reading screenshot…');
     try{
@@ -63,56 +165,54 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
         captures.push(await capturePng(file,crypto.randomUUID()));
         if(!active||token!==epoch||root.closest('[inert]'))return;
       }
-      const tail=draft.insert(target,start,end,captures);
-      input.value=target.text;
-      const parts=draft.parts,first=parts.indexOf(target)+1,last=parts.indexOf(tail);
-      let anchor=rows.get(target).row;
-      for(const part of parts.slice(first,last+1)){
-        const row=mount(part);anchor.after(row);anchor=row;animateRow(row,true,()=>{
-          if(part===tail&&globalThis.document.activeElement===rows.get(tail)?.input)rows.get(tail).input.scrollIntoView({block:'nearest',behavior:reduced()?'auto':'smooth'});
-        });
+      if(!inBody(range))return;
+      // Validate the full projected document before touching the live DOM.
+      const before=doc.createRange();before.selectNodeContents(body);before.setEnd(range.startContainer,range.startOffset);
+      const after=doc.createRange();after.selectNodeContents(body);after.setStart(range.endContainer,range.endOffset);
+      const inserted=captures.map(({block})=>({type:'image',id:block.id}));
+      draft.replaceContent([...readNoteTokens(before.cloneContents()),...inserted,...readNoteTokens(after.cloneContents())],captures);
+      const fragment=doc.createDocumentFragment(),rows=[];
+      for(const capture of captures){
+        const part=draft.parts.find(p=>p.type==='image'&&p.block.id===capture.block.id);
+        const row=mountImage(part);rows.push(row);fragment.append(row);
       }
-      lastText=tail;view.announce('Screenshot added — save to keep it.');endCapture();
-      const next=rows.get(tail).input;next.focus({preventScroll:!reduced()});next.setSelectionRange(0,0);
-    }catch(error){
-      if(active&&token===epoch)view.announce(error.message||'Unable to read screenshot','error');
-    }finally{if(token===epoch)endCapture();}
+      range.deleteContents();range.insertNode(fragment);ensureCaret();
+      sync();const caret=doc.createRange();caret.setStartAfter(rows.at(-1));caret.collapse(true);
+      endCapture();focusRange(caret);
+      for(const row of rows)animateRow(row,true);
+      view.announce('Screenshot added — save to keep it.');
+    }catch(error){if(active&&token===epoch)view.announce(error.message||'Unable to read screenshot','error');}
+    finally{if(token===epoch)endCapture();}
   }
-  function mount(part){
-    const row=element('div',undefined,'note-block-row');
-    if(part.type==='text'){
-      const input=register(element('textarea'));input.name='history-content';input.rows=4;
-      input.value=part.text;input.setAttribute('aria-label','Notes text');
-      input.placeholder='Write a note…';
-      input.addEventListener('focus',()=>{lastText=part;});
-      input.addEventListener('input',()=>{draft.setText(part,input.value);view.updateDirty();});
-      input.addEventListener('paste',event=>{
-        const data=event.clipboardData;
-        const candidates=data?.files?.length?[...data.files]:[...(data?.items??[])].filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);
-        const files=candidates.filter(file=>file.type.startsWith('image/'));
-        if(!files.length)return;event.preventDefault();insertFiles(files,part);
-      });
-      row.append(input);rows.set(part,{row,input});return row;
-    }
-    const block=part.block;row.dataset.imageId=block.id;
-    const preview=media.preview(block,()=>part.bytes?Promise.resolve({mime:block.mime,bytes:part.bytes}):loadImage(noteId,block.id));
-    const alt=register(element('input'));alt.type='text';alt.maxLength=500;alt.value=block.alt;alt.placeholder='Describe screenshot (optional)';alt.setAttribute('aria-label','Screenshot description');
-    alt.addEventListener('input',()=>{draft.setAlt(block.id,alt.value);preview.querySelector('img').alt=alt.value||'Screenshot';view.updateDirty();});
-    const remove=register(button('×',()=>{
-      if(save.disabled||!draft.remove(block.id))return;
-      row.inert=true;unregister(alt);unregister(remove);rows.delete(part);view.updateDirty();
-      animateRow(row,false,()=>{media.remove(preview);row.remove();});
-      const next=lastText&&rows.get(lastText)?.input;if(next)next.focus({preventScroll:true});
-    },'quiet'));
-    remove.setAttribute('aria-label','Remove image');remove.title='Remove screenshot';
-    const caption=element('div',undefined,'manuscript-image-caption');caption.append(alt,remove);
-    row.append(preview,caption);rows.set(part,{row});return row;
-  }
-  for(const part of draft.parts){list.append(mount(part));if(part.type==='text')lastText=part;}
-  picker.addEventListener('change',()=>{
-    const files=[...picker.files];picker.value='';insertFiles(files,lastText);
+  for(const event of ['keyup','pointerup','focusout'])body.addEventListener(event,rememberSelection);
+  choose.addEventListener('pointerdown',rememberSelection);
+  body.addEventListener('input',event=>{if(event.target!==body||body.disabled)return;sync();rememberSelection();});
+  body.addEventListener('beforeinput',event=>{
+    if(event.target!==body)return;
+    if(body.disabled||event.inputType?.startsWith('format')||event.inputType==='insertFromDrop')event.preventDefault();
   });
-  return {root,dirty:()=>pending||draft.dirty,pending:()=>pending,
-    document:()=>draft.document(),
+  body.addEventListener('dragover',event=>event.preventDefault());
+  body.addEventListener('drop',event=>event.preventDefault());
+  body.addEventListener('paste',event=>{
+    if(event.target!==body)return;
+    event.preventDefault();if(body.disabled||save.disabled)return;
+    const data=event.clipboardData;
+    const candidates=data?.files?.length?[...data.files]:[...(data?.items??[])].filter(item=>item.kind==='file').map(item=>item.getAsFile()).filter(Boolean);
+    const files=candidates.filter(file=>file.type.startsWith('image/'));
+    const range=insertionRange();
+    if(files.length){insertFiles(files,range);return;}
+    const plain=data?.getData('text/plain')??'';
+    if(!plain)return;
+    focusRange(range);
+    // Native insertion keeps the browser's text undo stack; HTML is never
+    // inserted. Fall back to an explicit Range for browsers without it.
+    if(!doc.execCommand('insertText',false,plain.replace(/\r\n?/g,'\n'))){
+      range.deleteContents();const node=doc.createTextNode(plain.replace(/\r\n?/g,'\n'));range.insertNode(node);
+      range.setStartAfter(node);range.collapse(true);focusRange(range);
+    }
+    sync();rememberSelection();
+  });
+  picker.addEventListener('change',()=>{const files=[...picker.files];picker.value='';insertFiles(files,insertionRange());});
+  return {root,dirty:()=>pending||draft.dirty,pending:()=>pending,document:()=>draft.document(),
     attachments:()=>draft.attachments().map(({id,bytes})=>({id,data:encodeScreenshot(bytes)}))};
 }
