@@ -553,7 +553,7 @@ function updatePanels(targetScene=viewport.scene) {
       contextToolbar.setEntity(model,writable,{explore:spatial()});
       if(explorationId===node.id){explorationModel=model;explorationFacts=focusSummary(model);contextToolbar.setFocus(true,explorationFacts);}
     }
-    inspector.render(model,{writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(layoutPrefs().get(node.id,node.parentId)?.world),spatial:spatial()}});
+    inspector.render(model,{organization:org,writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(layoutPrefs().get(node.id,node.parentId)?.world),spatial:spatial()}});
   }else if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.hide();
   if(byId('atlas-stage').dataset.layer==='companies'&&folder.visible&&view()==='folder'&&!transition.target)showFolder();
   atlas.update();

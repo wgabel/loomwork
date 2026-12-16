@@ -124,7 +124,7 @@ export class AtlasController {
       content.append(...this.readContext(node,this.deck.active));
       borrowed={content,input:null,release:()=>{}};
     }else{
-      const selector=action==='edit-work'?'[name="project-edit-title"],[name="work-edit-title"]':action==='edit-color'?'[name="entity-color"]':'[name="history-title"]';
+      const selector=action==='edit-work'?'[name="project-edit-title"],[name="work-edit-title"]':action==='edit-color'?'[name="entity-color"]':'[name="history-content"]';
       const input=root.querySelector(selector);
       if(!input||input.disabled)return;
       borrowed=borrowControls(input.closest('form'),input,root.querySelector('[role="status"]'));
@@ -349,7 +349,7 @@ export class AtlasController {
     // opens from its explicit header control, even on an empty map.
     map.selectedId=kind==='task'?projectId:null;map.correctionPending=false;
     this.renderDetails();this.renderBreadcrumbs();
-    const root=byId('atlas-details'),form=root.querySelector('form'),input=form?.querySelector('input:not([type=search])');
+    const root=byId('atlas-details'),form=root.querySelector('form'),input=form?.querySelector(kind==='history'?'[name="history-content"]':'input:not([type=search])');
     const borrowed=borrowControls(form,input,root.querySelector('[role="status"]'));
     if(!borrowed){this.creation=null;map.selectedId=returnId;this.detailKey=null;this.renderDetails();this.syncToolbar();return;}
     this.showEditor(kind==='task'?projectId:nodeId,borrowed,kind==='history'?'New note':kind==='task'?'New task':'New project','create');
@@ -514,7 +514,7 @@ export class AtlasController {
       const status=element('p','','muted');status.setAttribute('role','status');
       const view=this.editorSession.beginView({writable:true,revision:edit.revision,announce:message=>{status.textContent=message;}});
       const refs=this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor];
-      const editor=historyEditor({organization:org,entry,initialReferences:refs,view,loadImage:this.loadImage,session:this.editorSession,onSaved:id=>this.historySaved(id),onCancel:!entry?()=>this.cancelCreation():null});
+      const editor=historyEditor({organization:org,entry,initialReferences:refs,view,loadImage:this.loadImage,session:this.editorSession,onSaved:id=>this.historySaved(id)});
       root.replaceChildren(element('h2',entry?.title??'New history entry'),editor,status);return;
     }
     if(!node){

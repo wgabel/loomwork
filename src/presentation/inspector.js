@@ -2,7 +2,7 @@ import {element,button,field,searchableNodeSelect,borrowControls} from './dom.js
 import {renderWorkSection} from './work-section.js';
 import {colorEditor} from './color-editor.js';
 import {EditorSession} from './editor-session.js';
-import {nodeNoteEditor} from './history-editor.js';
+import {historyEditor} from './history-editor.js';
 import {activateNoteMedia} from './note-media.js';
 
 /** Owns live Structure editor controls and their shared command session.
@@ -41,7 +41,7 @@ export class Inspector {
     reset.disabled=!layout?.spatial;
     for(const control of [...arrows,mode])control.disabled=!layout?.enabled;
   }
-  render(model,{writable,revision,color,layout}){
+  render(model,{organization,writable,revision,color,layout}){
     const {node,parent,candidates,findParents,actions,children,canAddExternal,linkCandidates,findLinkTargets,links}=model;
     const key=JSON.stringify([node.id,revision,writable,node.name,node.parentId,children.length,color]);
     if(key===this.#key){this.syncLayout(layout);return;}
@@ -57,7 +57,7 @@ export class Inspector {
     // allocate text drafts or activate screenshot media for every selection.
     this.#createNote=writable?()=>{
       const controlCount=controls.length,checkCount=draftChecks.length;
-      const capture=nodeNoteEditor({nodeId:node.id,view,session:this.#session,loadImage:this.#callbacks.loadImage});
+      const capture=historyEditor({organization,initialReferences:[{type:'node',id:node.id}],view,session:this.#session,loadImage:this.#callbacks.loadImage});
       this.#root.append(capture);
       const borrowed=borrowControls(capture,capture.querySelector('textarea'),status);
       const release=borrowed.release,stopMedia=activateNoteMedia(borrowed.content);

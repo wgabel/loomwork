@@ -80,3 +80,7 @@ Optional Cluster (workspace settings → Structure display → Layout) groups ne
 ## Approved 2026-12-10 refinement
 
 [Visual memory roadmap](VISUAL_MEMORY_ROADMAP.md) supersedes older inspector, repeated title/type and ratio-ring examples in this design baseline. Selection is for acting, exploration for understanding; nonredundant visuals, real data and predictable semantic slots. Rich notes with database-backed screenshots and shared todos will contribute to this same exploration surface.
+
+
+## Manuscript note editor (approved 2026-12-16)
+One document-first editor for Structure capture and History create/update, in the existing 40% docked panel (48% vertical mobile). Editable title; derive absent title from the first nonblank line or screenshot fallback. Borderless native text runs and inline screenshots form a writing surface with a subtle margin. A quiet Insert screenshot action retains PNG paste/file input, original-view, alt text and removal. Date, kind and typed linked entities read as editorial footnotes. A single animated Details disclosure exposes date/type, bounded unified reference search and removal only on demand; the document and draft stay mounted. One Save action; existing Back/Escape handles cancellation and draft confirmation. New capture defaults to current time at save and its initiating reference (or no reference for All); explicit timestamps and stored metadata survive edits. Preserve image bytes, text order, revision guards, read-only rules and headless commands. No new editor host, form lifecycle or schema.
