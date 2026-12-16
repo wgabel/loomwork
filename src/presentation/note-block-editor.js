@@ -23,7 +23,7 @@ export function readNoteTokens(root){
     if(tail?.type==='text')tail.text+=text;else tokens.push({type:'text',text});
   };
   function walk(container){
-    const children=[...container.childNodes].filter(n=>n.nodeType===3?Boolean(n.nodeValue):n.nodeType===1&&!n.dataset?.retired);
+    const children=[...container.childNodes].filter(n=>n.nodeType===3?Boolean(n.nodeValue):n.nodeType===1&&!n.dataset?.retired&&n.dataset?.noteLayoutBreak===undefined);
     let seen=false,previousBlock=false;
     for(const [i,node] of children.entries()){
       if(node.nodeType===1&&node.dataset?.imageId){
@@ -42,6 +42,19 @@ export function readNoteTokens(root){
   walk(root);return tokens;
 }
 
+/** Chromium sometimes inserts a BR beside a block-level noneditable image
+ * during a single-line text edit. It expresses layout, not a typed newline.
+ * Mark only newly created adjacent BRs; existing breaks and explicit
+ * paragraph/line-break input remain ordinary document text. */
+function markImageLayoutBreaks(body,previous){
+  for(const br of body.querySelectorAll('br')){
+    if(previous.has(br)||br.closest('[data-image-id]'))continue;
+    if(br.previousSibling?.dataset?.imageId||br.nextSibling?.dataset?.imageId)br.dataset.noteLayoutBreak='';
+  }
+}
+const singleLineEdit=event=>['insertText','insertReplacementText','insertCompositionText'].includes(event.inputType)&&
+  typeof event.data==='string'&&!/[\r\n]/.test(event.data);
+
 /** One contenteditable document with one selection/caret. Screenshot widgets
  * are atomic children, never separate editors. Reuse NoteDraft, note media,
  * screenshot validation and the revisioned save lifecycle. */
@@ -58,7 +71,7 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
   body.disabled=!view.writable;
   const heading=element('div',undefined,'note-block-heading'),picker=element('input');
   picker.type='file';picker.accept='image/png';picker.multiple=true;picker.hidden=true;
-  let active=false,epoch=0,pending=false,lastRange=null,previousSave=false,disabled=[];
+  let active=false,epoch=0,pending=false,lastRange=null,previousSave=false,disabled=[],textEditBreaks=null;
   const widgets=new Map(),controls=[];
   const register=control=>{controls.push(control);view.controls.push(control);return control;};
   const unregister=control=>{for(const array of [controls,view.controls]){const i=array.indexOf(control);if(i>=0)array.splice(i,1);}};
@@ -185,10 +198,16 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
   }
   for(const event of ['keyup','pointerup','focusout'])body.addEventListener(event,rememberSelection);
   choose.addEventListener('pointerdown',rememberSelection);
-  body.addEventListener('input',event=>{if(event.target!==body||body.disabled)return;sync();rememberSelection();});
+  body.addEventListener('input',event=>{
+    if(event.target!==body||body.disabled)return;
+    if(textEditBreaks){markImageLayoutBreaks(body,textEditBreaks);textEditBreaks=null;}
+    sync();rememberSelection();
+  });
   body.addEventListener('beforeinput',event=>{
     if(event.target!==body)return;
-    if(body.disabled||event.inputType?.startsWith('format')||event.inputType==='insertFromDrop')event.preventDefault();
+    textEditBreaks=null;
+    if(body.disabled||event.inputType?.startsWith('format')||event.inputType==='insertFromDrop'){event.preventDefault();return;}
+    if(singleLineEdit(event))textEditBreaks=new Set(body.querySelectorAll('br'));
   });
   body.addEventListener('dragover',event=>event.preventDefault());
   body.addEventListener('drop',event=>event.preventDefault());
@@ -205,10 +224,12 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
     focusRange(range);
     // Native insertion keeps the browser's text undo stack; HTML is never
     // inserted. Fall back to an explicit Range for browsers without it.
+    textEditBreaks=/[\r\n]/.test(plain)?null:new Set(body.querySelectorAll('br'));
     if(!doc.execCommand('insertText',false,plain.replace(/\r\n?/g,'\n'))){
       range.deleteContents();const node=doc.createTextNode(plain.replace(/\r\n?/g,'\n'));range.insertNode(node);
       range.setStartAfter(node);range.collapse(true);focusRange(range);
     }
+    if(textEditBreaks){markImageLayoutBreaks(body,textEditBreaks);textEditBreaks=null;}
     sync();rememberSelection();
   });
   picker.addEventListener('change',()=>{const files=[...picker.files];picker.value='';insertFiles(files,insertionRange());});

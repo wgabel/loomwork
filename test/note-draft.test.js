@@ -53,3 +53,10 @@ test('empty root, adjacent images and terminal browser caret placeholder do not 
  assert.deepEqual(readNoteTokens(el('DIV',[el('BR')])),[]);
  assert.deepEqual(readNoteTokens(el('DIV',[el('DIV',[],{imageId:'a'}),el('DIV',[],{imageId:'b'}),el('BR')])),[ref('a'),ref('b')]);
 });
+
+test('browser-inserted image layout breaks are not text, but deliberate breaks remain',()=>{
+ const img=el('DIV',[],{imageId:'a'});
+ const layout=el('BR',[],{noteLayoutBreak:''}),intentional=el('BR');
+ assert.deepEqual(readNoteTokens(el('DIV',[text('Before '),layout,img,text(' After')])),[textBlock('Before '),ref('a'),textBlock(' After')]);
+ assert.deepEqual(readNoteTokens(el('DIV',[text('Before '),intentional,layout,img,text(' After')])),[textBlock('Before \n'),ref('a'),textBlock(' After')]);
+});

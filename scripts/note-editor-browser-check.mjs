@@ -225,13 +225,16 @@ export async function verifyInlineScreenshotNotes(browser,url){
         r.setStart(first,0);r.setEnd(first,first.length);s.removeAllRanges();s.addRange(r);
       });
       await page.keyboard.insertText('Edited before ');
+      assert.deepEqual(await tokens(),[{type:'text',text:'Edited before '},...ids.map(id=>({type:'image',id})),{type:'text',text:' After'}],'editing before a screenshot must not insert a logical newline');
       await text.evaluate(el=>{
         const r=document.createRange(),s=document.getSelection(),last=el.lastChild;
         r.setStart(last,0);r.setEnd(last,last.length);s.removeAllRanges();s.addRange(r);
       });
       await page.keyboard.insertText(' Edited after');
+      assert.deepEqual(await tokens(),[{type:'text',text:'Edited before '},...ids.map(id=>({type:'image',id})),{type:'text',text:' Edited after'}]);
       await shell.locator('[data-image-id]').first().getByRole('button',{name:'Remove image',exact:true}).click();
       await page.waitForFunction(()=>document.querySelectorAll('#editor-panel [data-image-id]').length===1);
+      assert.deepEqual(await tokens(),[{type:'text',text:'Edited before '},{type:'image',id:ids[1]},{type:'text',text:' Edited after'}]);
       await shell.getByRole('button',{name:'Save',exact:true}).click();await waitClosed();
       saved=(await readSnapshot()).history.find(entry=>entry.title===title);
       assert.equal(saved.content,'Edited before  Edited after');
