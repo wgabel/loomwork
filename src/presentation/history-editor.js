@@ -61,9 +61,10 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
   const references=original.references.map(ref=>({...ref})),list=element('div',undefined,'history-references manuscript-link-list');
   const search=element('input');search.type='search';search.placeholder='Find a node, project or task…';search.setAttribute('aria-label','Find reference');search.disabled=!view.writable;
   const matches=element('div',undefined,'manuscript-matches');matches.setAttribute('aria-label','Matching references');
-  fields.append(dates,element('h3','Linked context'),list,search,matches);inner.append(fields);details.append(inner);
+  fields.append(dates,element('h3','Linked context'),search,list,matches);inner.append(fields);details.append(inner);
   metadata.append(summary,chips,details);
-  let expanded=false,removals=[],choices=[];
+  let expanded=false,removals=[],choices=[],referencePage=0,choicePage=0;
+  const pageSize=2;
   const key=ref=>JSON.stringify([ref.type,ref.id]);
   function setExpanded(value){
     expanded=value;
@@ -74,6 +75,19 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
   function unregister(controls){
     for(const control of controls){const i=view.controls.indexOf(control);if(i>=0)view.controls.splice(i,1);}
   }
+  // Page metadata rather than making a second scrollable region. Search and
+  // linked references share the same bounded slot, while the draft is untouched.
+  function appendPageControls(target,controls,page,total,change,label){
+    const count=Math.ceil(total/pageSize);
+    if(count<=1)return;
+    const nav=element('div',undefined,'manuscript-page-controls');
+    const prev=button('‹',()=>{if(!save.disabled)change(page-1);},'quiet');
+    const next=button('›',()=>{if(!save.disabled)change(page+1);},'quiet');
+    prev.setAttribute('aria-label','Previous '+label);next.setAttribute('aria-label','Next '+label);
+    prev.disabled=!view.writable||page===0;next.disabled=!view.writable||page===count-1;
+    nav.append(prev,element('span',(page+1)+' / '+count),next);target.append(nav);
+    controls.push(prev,next);
+  }
   function refreshStamp(){
     const date=new Date(time.value);
     const dateText=Number.isFinite(date.getTime())?dateLabel.format(date)+' · '+(!entry&&time.value===initialTime?'at save':timeLabel.format(date)):'Choose a date';
@@ -82,26 +96,31 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
   function renderChoices(){
     unregister(choices);choices=[];matches.replaceChildren();
     const query=search.value.trim();
+    list.hidden=Boolean(query);
     if(!query)return;
     const candidates=['node','project','ticket'].flatMap(type=>searchContextReferences(organization,query,10,type))
       .filter(candidate=>!references.some(ref=>key(ref)===key(candidate.reference)));
-    for(const {reference,label} of candidates){
+    choicePage=Math.max(0,Math.min(choicePage,Math.ceil(candidates.length/pageSize)-1));
+    for(const {reference,label} of candidates.slice(choicePage*pageSize,(choicePage+1)*pageSize)){
       const choice=button(undefined,()=>{
         if(save.disabled)return;
-        references.push({...reference});search.value='';search.removeAttribute('aria-invalid');renderReferences();renderChoices();view.updateDirty();search.focus({preventScroll:true});
+        references.push({...reference});referencePage=Math.floor((references.length-1)/pageSize);choicePage=0;search.value='';search.removeAttribute('aria-invalid');renderReferences();renderChoices();view.updateDirty();search.focus({preventScroll:true});
       },'quiet manuscript-match');
       choice.setAttribute('aria-label','Add reference '+label);choice.disabled=!view.writable;
       choice.append(referenceMark(reference.type),element('span',label),element('small',typeLabel[reference.type]),element('span','+','manuscript-add-mark'));choices.push(choice);matches.append(choice);
     }
-    view.controls.push(...choices);
     if(!choices.length)matches.append(element('p','No additional matching entities','muted'));
+    appendPageControls(matches,choices,choicePage,candidates.length,page=>{choicePage=page;renderChoices();search.focus({preventScroll:true});},'matching references');
+    view.controls.push(...choices);
   }
   function renderReferences(){
     unregister(removals);removals=[];chips.replaceChildren();list.replaceChildren();
+    referencePage=Math.max(0,Math.min(referencePage,Math.ceil(references.length/pageSize)-1));
     for(const [i,ref] of references.entries()){
       const entity=contextEntity(organization,ref),label=contextReferenceLabel(organization,ref),name=entity?.name??entity?.title??label;
       const chip=element('span',undefined,'manuscript-chip');chip.title=typeLabel[ref.type]+': '+label;
-      chip.append(referenceMark(ref.type),element('span',name));chips.append(chip);
+      if(i<2){chip.append(referenceMark(ref.type),element('span',name));chips.append(chip);}
+      if(i<referencePage*pageSize||i>=(referencePage+1)*pageSize)continue;
       const row=element('div',undefined,'history-reference');
       const remove=button('×',()=>{
         if(save.disabled)return;
@@ -110,13 +129,15 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
       remove.setAttribute('aria-label','Remove reference '+label);remove.title='Remove reference';remove.disabled=!view.writable;
       removals.push(remove);row.append(referenceMark(ref.type),element('span',label),remove);list.append(row);
     }
+    if(references.length>2)chips.append(element('span','+'+(references.length-2),'manuscript-reference-count'));
+    appendPageControls(list,removals,referencePage,references.length,page=>{referencePage=page;renderReferences();search.focus({preventScroll:true});},'linked references');
     view.controls.push(...removals);
     if(!references.length){
       chips.append(element('span','Linked context required','muted'));
       list.append(element('p','Link a node, project or task before saving.','muted'));
     }
   }
-  search.addEventListener('input',renderChoices);
+  search.addEventListener('input',()=>{choicePage=0;renderChoices();});
   time.addEventListener('input',refreshStamp);kind.addEventListener('change',refreshStamp);
   const dirty=()=>title.value!==original.title||time.value!==initialTime||kind.value!==original.kind||note.dirty()||JSON.stringify(references)!==JSON.stringify(original.references);
   view.draftChecks.push(dirty);view.controls.push(title,time,kind,search,toggle,save);

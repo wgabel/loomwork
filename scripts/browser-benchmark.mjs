@@ -109,7 +109,7 @@ try{
  const editorShell=target=>target.locator('#context-toolbar');
  const waitEditor=target=>target.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  const waitEditorClosed=target=>target.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
- const waitDock=target=>target.waitForFunction(()=>{const w=document.querySelector('#atlas-workspace'),p=document.querySelector('#editor-panel');const mobile=innerWidth<=600;return w.dataset.editorOpen==='true'&&Math.abs((mobile?p.clientHeight/w.clientHeight:p.clientWidth/w.clientWidth)-(mobile ? .48 : .4))<.005;});
+ const waitDock=target=>target.waitForFunction(()=>{const w=document.querySelector('#atlas-workspace'),p=document.querySelector('#editor-panel');const mobile=innerWidth<=600;return w.dataset.editorOpen==='true'&&Math.abs((mobile?p.clientHeight/w.clientHeight:p.clientWidth/w.clientWidth)-(p.dataset.document==='true' ? .7 : mobile ? .48 : .4))<.005;});
  const waitDockClosed=target=>target.waitForFunction(()=>{const w=document.querySelector('#atlas-workspace'),p=document.querySelector('#editor-panel');return w.dataset.editorOpen==='false'&&(innerWidth<=600?p.clientHeight:p.clientWidth)<1;});
  const openQuick=async(target,action)=>{
    await waitEditorClosed(target);
@@ -886,7 +886,7 @@ try{
  assert.ok(noteFrames.every(frame=>frame.layer==='companies'&&Math.abs(frame.gap)<2&&Math.abs(frame.width+frame.canvas-frame.total)<2),'no overlap or uncovered gap during split');
  assert.ok(noteFrames.some(frame=>frame.width>1&&frame.width<noteFrames.at(-1).width-1),'real intermediate pane width');
  const splitNote=noteFrames.at(-1);
- assert.ok(Math.abs(splitNote.width/splitNote.total-.4)<.005&&Math.abs(splitNote.canvas/splitNote.total-.6)<.005,'exact 40/60 desktop split');
+ assert.ok(Math.abs(splitNote.width/splitNote.total-.7)<.005&&Math.abs(splitNote.canvas/splitNote.total-.3)<.005,'exact 70/30 desktop note split');
  assert.equal(await notePanel.getAttribute('data-entity-id'),'d-0');
  assert.equal(await notePanel.locator('.manuscript-form').count(),1);
   assert.equal(await notePanel.locator('[name=history-content][contenteditable=true]').count(),1);
@@ -898,6 +898,36 @@ try{
  assert.equal(await notePanel.locator('[name=history-content]').evaluate(el=>el===document.activeElement),true);
  assert.equal(await toolbar.isVisible(),false);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'desktop-docked-notepad.png')});
+ // Long notes scroll only inside the writing surface; the chrome and
+ // text measure must remain unchanged when overflow appears.
+ const noteWritingGeometry=()=>page.evaluate(()=>{
+   const body=document.querySelector('.note-document-editor'),paper=document.querySelector('.manuscript-paper'),pane=document.querySelector('#editor-panel-content'),save=document.querySelector('.manuscript-actions button'),style=getComputedStyle(body),box=body.getBoundingClientRect();
+   return {width:body.clientWidth,height:body.clientHeight,scrollHeight:body.scrollHeight,overflow:style.overflowY,gutter:style.scrollbarGutter,padding:parseFloat(style.paddingRight),paper:getComputedStyle(paper).backgroundColor,workspace:getComputedStyle(document.querySelector('.editor-panel-inner')).backgroundColor,paneOverflow:getComputedStyle(pane).overflowY,paneScroll:pane.scrollHeight-pane.clientHeight,saveTop:save.getBoundingClientRect().top,left:box.left};
+ });
+ const shortGeometry=await noteWritingGeometry();
+ await notePanel.locator('[name=history-content]').fill('A long note with stable margins.\n'.repeat(120));
+ const longGeometry=await noteWritingGeometry();
+ assert.ok(longGeometry.scrollHeight>longGeometry.height,'long document overflows internally');
+ assert.equal(longGeometry.overflow,'auto');assert.equal(longGeometry.paneOverflow,'hidden');
+ assert.ok(longGeometry.paneScroll<=1,'outer inspector does not scroll');
+ assert.ok(longGeometry.gutter.includes('stable')&&longGeometry.padding>=16,'reserved scroll gutter and internal margins');
+ assert.notEqual(longGeometry.paper,longGeometry.workspace,'document has its own surface');
+ assert.equal(shortGeometry.width,longGeometry.width);assert.equal(shortGeometry.left,longGeometry.left);assert.equal(shortGeometry.saveTop,longGeometry.saveTop);
+ await notePanel.locator('[name=history-content]').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+ assert.ok(await notePanel.locator('[name=history-content]').evaluate(el=>el.scrollTop>0));
+ const noteFocusFrames=await notePanel.locator('#editor-panel-expand').evaluate(async button=>{
+   const pane=document.querySelector('#editor-panel'),workspace=document.querySelector('#atlas-workspace'),frames=[],start=performance.now();
+   button.click();return new Promise(resolve=>{function tick(now){frames.push(pane.clientWidth/workspace.clientWidth);if(now-start>420)resolve(frames);else requestAnimationFrame(tick);}requestAnimationFrame(tick);});
+ });
+ assert.ok(noteFocusFrames.some(r=>r>.71&&r<.99),'focus mode animates through real intermediate widths');
+ assert.ok(noteFocusFrames.at(-1)>.995,'focus mode fills workspace');
+ assert.ok(await notePanel.locator('[name=history-content]').textContent().then(t=>t.includes('A long note')));
+ await page.keyboard.press('Escape');await waitDock(page);
+ assert.equal(await notePanel.locator('#editor-panel-expand').getAttribute('aria-pressed'),'false');
+ const noteResizeDivider=notePanel.locator('#editor-panel-divider');
+ await noteResizeDivider.focus();await page.keyboard.press('ArrowRight');
+ await page.waitForFunction(()=>Math.abs(document.querySelector('#editor-panel').clientWidth/document.querySelector('#atlas-workspace').clientWidth-.65)<.005);
+ await page.keyboard.press('ArrowLeft');await waitDock(page);
  const noteText='Engineering meeting\nDecision: review API\n\nŻółć <img src=x onerror=alert(1)>';
  await notePanel.locator('[name=history-content]').fill(noteText);
  page.once('dialog',dialog=>dialog.dismiss());
@@ -1390,7 +1420,7 @@ try{
   await mobile.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#folder-table').hidden);
   await mobileToolbar.locator('[data-action=create-note]').tap();
   const mobileNote=mobile.locator('#editor-panel');
-  await mobile.waitForFunction(()=>{const panel=document.querySelector('#editor-panel'),workspace=document.querySelector('#atlas-workspace');return workspace.dataset.editorOpen==='true'&&Math.abs(panel.getBoundingClientRect().height/workspace.clientHeight-.48)<.005;});
+  await mobile.waitForFunction(()=>{const panel=document.querySelector('#editor-panel'),workspace=document.querySelector('#atlas-workspace');return workspace.dataset.editorOpen==='true'&&Math.abs(panel.getBoundingClientRect().height/workspace.clientHeight-.7)<.005;});
   assert.equal(await mobile.locator('#atlas-stage').getAttribute('data-layer'),'companies');
   assert.equal(await mobileNote.getAttribute('data-entity-id'),'d-0');
   assert.equal(await mobileNote.locator('.manuscript-form').count(),1);

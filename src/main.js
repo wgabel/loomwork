@@ -677,6 +677,7 @@ canvas.addEventListener('contextmenu',event=>{
 // the active selection without sending a second request or stealing input.
 document.addEventListener('keydown',event=>{
   if(event.target?.closest?.('dialog[data-screenshot-viewer]'))return;
+  if(event.key==='Escape'&&editorPanel.focused){event.preventDefault();event.stopImmediatePropagation();editorPanel.setFocus(false);return;}
   if(event.key==='Escape'&&atlas.taskEditorOpen){event.preventDefault();event.stopImmediatePropagation();atlas.closeTaskPanel();return;}
   if(event.key==='Escape'&&(editorPanel.open||contextToolbar.editing||contextToolbar.editorTransitioning)){event.preventDefault();event.stopImmediatePropagation();closeContextEditor();}
 },true);
