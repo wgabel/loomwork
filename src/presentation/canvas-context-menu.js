@@ -6,13 +6,13 @@ const labels={'add-root':'Add root node','create-project':'Create project','crea
 
 /** The same availability policies used by the contextual toolbar, with
  * background creation and explicit menu-only actions. No domain rules here. */
-export function canvasContextActions(layer,{node=null,model=null,writable=false,pin=null}={}){
+export function canvasContextActions(layer,{node=null,model=null,writable=false,pin=null,spatial=true}={}){
   let ids=[];
   if(!node){
     const create={companies:'add-root',projects:'create-project',notes:'create-note'}[layer];
     if(writable&&create)ids.push(create);
   }else if(layer==='companies'&&model){
-    ids=structureContextActions(model,writable);
+    ids=structureContextActions(model,writable,{spatial});
     if(pin)ids.push(pin);
     if(writable&&model.canDelete)ids.push('delete-node');
   }else if(layer==='projects'&&['project','ticket'].includes(node.kind)){

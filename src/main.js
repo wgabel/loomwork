@@ -680,7 +680,7 @@ byId('folder-table').addEventListener('contextmenu',event=>{
   if(!row||!folder.visible||byId('atlas-stage').dataset.layer!=='companies'||!session.workspace||inspector.busy||editorPanel.open||contextToolbar.editing)return;
   event.preventDefault();
   const node=folder.scene?.byId.get(row.dataset.entityId);
-  if(node)openTargetMenu({layer:'companies',node,writable:isWritable(),model:describeEntity(session.workspace.organization,node.id)},{x:event.clientX,y:event.clientY});
+  if(node)openTargetMenu({layer:'companies',node,writable:isWritable(),spatial:false,model:describeEntity(session.workspace.organization,node.id)},{x:event.clientX,y:event.clientY});
 });
 dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:structureGesturesEnabled,
   contextMenu:{
