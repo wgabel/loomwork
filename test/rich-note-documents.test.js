@@ -52,7 +52,7 @@ test('legacy rows lacking the optional field stay untouched on unrelated command
  assert.deepEqual(delta.upsert,[]);assert.deepEqual(delta.remove,[]);
 });
 test('new note can be created with document alone and empty text is valid',()=>{
- const s=initial(),next=executeWorkspace(s,{type:'history-add',id:'empty',title:'Empty',timestamp:legacy.timestamp,document:{version:1,blocks:[]}},0);
+ const s=initial(),next=executeWorkspace(s,{type:'history-add',id:'empty',title:'Empty',timestamp:legacy.timestamp,document:{version:1,blocks:[]},references:[{type:'node',id:'root'}]},0);
  assert.equal(next.history[1].content,'');
  assert.deepEqual(next.history[1].document,{version:1,blocks:[]});
 });

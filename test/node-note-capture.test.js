@@ -29,10 +29,10 @@ test('screenshot-only capture keeps attachments and gets a meaningful fallback t
   assert.deepEqual(command.attachments,attachments);
 });
 
-test('general capture and explicit metadata use the same command',()=>{
+test('unlinked capture is rejected; linked capture preserves explicit metadata',()=>{
   const document=textDocument('First line\nSecond line');
   const general=manuscriptCommand({id:'general',timestamp,document});
-  assert.equal(general.title,'First line');assert.deepEqual(general.references,[]);
+  assert.equal(general,null);
   const references=[{type:'project',id:'project'},{type:'ticket',id:'task'}];
   assert.deepEqual(manuscriptCommand({id:'new',timestamp,document,title:'Explicit title',kind:'decision',references}),
     {type:'history-add',id:'new',timestamp,document,title:'Explicit title',kind:'decision',references});
@@ -44,7 +44,7 @@ test('editing preserves explicit title, timestamp, kind, typed references and or
     {type:'history-update',id:'existing',title:'Original title',timestamp,kind:'meeting',references,document});
 });
 test('a title-only entry remains valid',()=>{
-  assert.equal(manuscriptCommand({id:'title-only',timestamp,title:'Reminder',document:{version:1,blocks:[]}}).title,'Reminder');
+  assert.equal(manuscriptCommand({id:'title-only',timestamp,title:'Reminder',document:{version:1,blocks:[]},references:[{type:'node',id:'d-0'}]}).title,'Reminder');
 });
 
 test('automatic titles never join separate text around a screenshot',()=>{

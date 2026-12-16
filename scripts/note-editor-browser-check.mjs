@@ -71,6 +71,18 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.equal(await text.getAttribute('contenteditable'),'true');
       assert.equal(await shell.locator('textarea').count(),0);
       const tokens=()=>text.evaluate(async el=>(await import('/src/presentation/note-block-editor.js')).readNoteTokens(el));
+      // Removing the inherited context must not permit an unlinked save.
+      await shell.getByRole('button',{name:'Details',exact:true}).click();
+      const removes=shell.getByRole('button',{name:/Remove reference /});
+      while(await removes.count())await removes.first().click();
+      await text.fill('Unlinked draft');
+      await shell.getByRole('button',{name:'Save',exact:true}).click();
+      await shell.locator('[role=status]').filter({hasText:'Link a node, project or task before saving'}).waitFor();
+      assert.equal((await readSnapshot()).history.some(entry=>entry.title===title),false);
+      assert.equal(await text.textContent(),'Unlinked draft');
+      await shell.getByRole('searchbox',{name:'Find reference'}).fill('Loomwork Company');
+      await shell.getByRole('button',{name:'Add reference Loomwork Company',exact:true}).click();
+      await shell.getByRole('button',{name:'Details',exact:true}).click();
       await text.fill('Before replace After');
       await text.evaluate(el=>{
         el.focus();const range=document.createRange(),selection=document.getSelection();
