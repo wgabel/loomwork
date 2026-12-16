@@ -101,4 +101,4 @@ Approved History-inspired design: a compact vertical ownership tree with colored
 
 Selecting a canvas node keeps the canvas clear. The shared context menu holds the available actions for the hit entity, with icons and dividers separating navigation, editing and placement, creation, and deletion. The existing editor and Explore summary open only when requested. A hold and release on a draggable Structure node opens its menu, while moving after the hold drags the node. Folder rows reuse the menu through right-click or Shift+F10.
 
-Explore temporarily replaces the layer navigation. The summary fills the remaining width beside the selected marker on desktop and below it on mobile, with 8px outer gutters. Closing Explore restores navigation.
+Explore temporarily replaces the layer navigation. The summary fills the remaining width beside the selected marker on desktop and below it on mobile, with 8px outer gutters. Tap the canvas outside the summary or press Escape to restore navigation and the previous camera position.

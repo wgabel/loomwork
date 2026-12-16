@@ -1465,7 +1465,7 @@ try{
   assert.ok(Math.abs(info.x-mapBounds.x-8)<2&&Math.abs(info.width-mapBounds.width+16)<2,'Explore uses both mobile gutters');
   assert.equal(await mobile.locator('.atlas-rail').isVisible(),false);
   if(screenshotDir)await mobile.screenshot({path:join(screenshotDir,'mobile-explore-'+width+'.png')});
-  await chooseAction(mobile,'explore');
+  await mobile.touchscreen.tap(mapBounds.x+24,mapBounds.y+72);
   await mobile.locator('.atlas-rail').waitFor({state:'visible'});
   await mobileToolbar.waitFor({state:'hidden'});
   const zoomBeforeEdit=await mobile.locator('#zoom').textContent();

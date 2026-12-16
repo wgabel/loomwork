@@ -117,6 +117,7 @@ export class ContextToolbar {
     this.#measure();
   }
   get size(){return this.#size;}
+  get exploring(){return this.#fixed&&this.#focused;}
   get editing(){return this.#editorOpen;}
   get editorTransitioning(){return this.#editMotion.active;}
   showEditor(action,borrowed,onBack){
