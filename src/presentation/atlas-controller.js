@@ -419,18 +419,17 @@ export class AtlasController {
     if(this.creation){map.invalidate();return;}
     if(this.editorPanel.open){this.toolbar.hide();map.invalidate();return;}
     if(!node){this.toolbar.hide();map.invalidate();return;}
-    const writable=this.getEditState().writable&&!(map.kind==='projects'?this.sampleProjects:this.sampleHistory);
-    this.toolbar.setActions(node,atlasContextActions(node,writable,map.kind));
+    this.toolbar.setNode(node);
     if(map.focusId===node.id)this.toolbar.setFocus(true,this.focusSummary(node,map.kind));
     map.invalidate();
   }
   /** Read-only hit testing: opening a menu never changes selection or camera. */
   canvasMenuContext(point,options={}){
     const layer=this.deck.active,map=this.maps[layer];
-    if(!map?.gesturesEnabled()||this.busy||!this.getWorkspace())return null;
+    if(!map?.gesturesEnabled({contextMenu:true})||this.busy||!this.getWorkspace())return null;
     const node=options.keyboard?map.targetScene?.byId.get(map.selectedId):map.hitTest(point,options);
     const writable=this.getEditState().writable&&!(layer==='projects'?this.sampleProjects:this.sampleHistory);
-    return {layer,node:node??null,writable};
+    return {layer,node:node??null,writable,focused:Boolean(node&&map.focusId===node.id)};
   }
   runCanvasAction(layer,action,id){
     if(this.deck.active!==layer)return;

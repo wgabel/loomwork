@@ -7,7 +7,7 @@ const fixture=Buffer.from(png,'base64');
 
 /** Isolated final browser scenario: native paste, actual database persistence,
  * discard, retry and media lifetime. No real screenshot or user information. */
-export async function verifyInlineScreenshotNotes(browser,url){
+export async function verifyInlineScreenshotNotes(browser,url,chooseAction){
   const client=new OrganizationClient(url);
   for(const local of [false,true]){
     const page=await browser.newPage({viewport:local?{width:390,height:844}:{width:1440,height:900},hasTouch:local,isMobile:local,reducedMotion:local?'reduce':'no-preference'});
@@ -221,7 +221,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.deepEqual(saved.document.blocks.filter(block=>block.type==='image').map(block=>block.id),ids);
       assert.ok(!JSON.stringify(saved).includes(png));
       for(const [i,id] of ids.entries())assert.equal(await readImage(saved.id,id),imageData[i]);
-      await toolbar.getByRole('button',{name:'Explore selected entity'}).click();
+      await chooseAction(page,'explore');
       await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1);
       await toolbar.locator('.context-note-preview').first().click();await waitOpen('read');
       const frames=shell.locator('.atlas-reading-body .note-image-frame');
@@ -283,10 +283,10 @@ export async function verifyInlineScreenshotNotes(browser,url){
         }
       }
       await shell.locator('#editor-panel-back').click();await waitClosed();
-      await toolbar.getByRole('button',{name:'Exit entity focus'}).click();
+      await chooseAction(page,'explore');
       await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
       await page.waitForFunction(()=>window.notePreviewUrls.size===0);
-      await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen('edit');
+      await chooseAction(page,'edit-history');await waitOpen('edit');
       assert.equal(await text.count(),1);
       const reopened=await tokens();
       assert.equal(reopened[0].text,'Before ');assert.equal(reopened.at(-1).text,' After');
@@ -313,7 +313,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.equal(await readImage(saved.id,ids[0]),null);
       assert.equal(await readImage(saved.id,ids[1]),largePng);
       // Discard another removal; committed bytes and note stay intact.
-      await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen('edit');
+      await chooseAction(page,'edit-history');await waitOpen('edit');
       await shell.getByRole('button',{name:'Remove image',exact:true}).click();
       page.once('dialog',dialog=>dialog.accept());
       await shell.locator('#editor-panel-back').click();await waitClosed();

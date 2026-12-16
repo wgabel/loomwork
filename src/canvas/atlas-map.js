@@ -36,7 +36,7 @@ export class AtlasMap {
   get targetScene(){return this.projectTransition.target??this.scene;}
   get index(){return this.viewport.index;}
   get active(){return this.surface?.dataset.position==='active';}
-  gesturesEnabled(){return this.active&&!this.layerMorph?.active&&(!this.editorOpen()||this.taskEditing())&&this.focusId===null;}
+  gesturesEnabled({contextMenu=false}={}){return this.active&&!this.layerMorph?.active&&(!this.editorOpen()||this.taskEditing())&&(contextMenu||this.focusId===null);}
   reset(){this.finishProjectTransition();this.projectRegions=[];this.referenceRegions=[];this.leaveFocus({restore:false,immediate:true});this.labelMotion.reset();this.cancelMotion();this.initial=true;this.selectedId=null;this.viewport.setScene(null);this.invalidate();}
   resize(){
     if(!this.active)return;

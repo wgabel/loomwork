@@ -274,7 +274,7 @@ function resolveContextToolbar(anchor,labels,reserved){
 }
 const atlas=new AtlasController({root:byId('atlas-stage'),editorPanel,loadImage:(noteId,imageId)=>client.getImage(noteId,imageId),getWorkspace:()=>session.workspace,structureAnchorPoint,structureScene:()=>folder.visible?null:screenScene(viewport.scene,camera,'companies',width,height),layerMorph,contextMenu:{eligible:canvasMenuEligible,open:showCanvasMenu,dismiss:dismissCanvasMenu,keyboard:keyboardCanvasMenu},onSelection:()=>navigation.revealSelection(),canChangeLayer,onReturn:()=>{
   contextToolbar.mount(companySurface);
-  if(session.workspace?.selectedId!=null){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model,isWritable(),{explore:spatial()});}else contextToolbar.hide();
+  if(session.workspace?.selectedId!=null){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model);}else contextToolbar.hide();
   resize();if(folder.visible&&folder.scene)showFolder();else viewport.invalidate();
 },onLayerChange:()=>{if(transition.active){const target=transition.target;transition.cancel();viewport.setScene(target);canvas.dataset.transition='idle';}announceWorkspace();leaveEntityFocus({restore:true});cancelLayoutDrag();contextToolbar.hide();layerPortals.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,feedback:announceWorkspace,getEditState:()=>({revision:session.revision,writable:isWritable()})});
 /** Return a marker in surface-local coordinates; the anchor adapter converts
@@ -551,7 +551,7 @@ function updatePanels(targetScene=viewport.scene) {
   if(node){
     const model=describeEntity(org,node.id),writable=isWritable();
     if(byId('atlas-stage').dataset.layer==='companies'){
-      contextToolbar.setEntity(model,writable,{explore:spatial()});
+      contextToolbar.setEntity(model);
       if(explorationId===node.id){explorationModel=model;explorationFacts=focusSummary(model);contextToolbar.setFocus(true,explorationFacts);}
     }
     inspector.render(model,{organization:org,writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(layoutPrefs().get(node.id,node.parentId)?.world),spatial:spatial()}});
@@ -630,10 +630,10 @@ function canvasMenuContext(point,options={}){
   if(!session.workspace)return null;
   const layer=byId('atlas-stage').dataset.layer;
   if(layer!=='companies')return atlas.canvasMenuContext(point,options);
-  if(!structureGesturesEnabled()||transition.active||contextToolbar.editorTransitioning||inspector.busy||activeDrag)return null;
+  if(layerMorph.active||!spatial()||folder.visible||editorPanel.open||contextToolbar.editing||transition.active||contextToolbar.editorTransitioning||inspector.busy||activeDrag)return null;
   const node=options.keyboard?(contextSelected?viewport.scene?.byId.get(session.workspace.selectedId):null):hit(point,options);
   if(!node&&!options.keyboard&&orbitAt(point,options))return null;
-  return {layer,node:node??null,writable:isWritable(),model:node?describeEntity(session.workspace.organization,node.id):null,
+  return {layer,node:node??null,writable:isWritable(),focused:Boolean(node&&explorationId===node.id),model:node?describeEntity(session.workspace.organization,node.id):null,
     pin:node&&layoutEnabled(node.id)?(currentForce()?.isPinned(node.id)?'unpin':'pin'):null};
 }
 function canvasMenuEligible(point,options={}){
@@ -648,7 +648,7 @@ function showCanvasMenu(point,options={}){
   const r=canvas.getBoundingClientRect();
   return openTargetMenu(target,{x:r.left+point.x*r.width/canvas.clientWidth,y:r.top+point.y*r.height/canvas.clientHeight});
 }
-function openTargetMenu(target,point){
+function openTargetMenu(target,point,returnFocus=canvas){
   const {layer,node}=target,actions=canvasContextActions(layer,target);
   const revision=session.revision,organization=session.workspace.organization;
   return canvasMenu.open(point,revision,actions,action=>{
@@ -658,7 +658,7 @@ function openTargetMenu(target,point){
     if(!node)return;
     if(action==='pin'||action==='unpin'){layoutAction(action,node.id);return;}
     if((contextSelected&&session.workspace.selectedId===node.id)||select(node.id))contextAction(action,node.id);
-  });
+  },returnFocus);
 }
 function confirmDeletion(action,target,revision,organization){
   const types={'delete-node':'node-remove','delete-project':'project-remove','delete-task':'work-remove','delete-note':'history-remove'};
@@ -674,17 +674,25 @@ function confirmDeletion(action,target,revision,organization){
     Promise.resolve().then(()=>executeCommand(command,revision)).catch(error=>announceWorkspace(error.message,'error'));
   }catch(error){announceWorkspace(error.message,'error');}
 }
-// Folder rows use the same menu and confirmation, with their own native hit target.
-byId('folder-table').addEventListener('contextmenu',event=>{
-  const row=event.target.closest('.folder-row');
-  if(!row||!folder.visible||byId('atlas-stage').dataset.layer!=='companies'||!session.workspace||inspector.busy||editorPanel.open||contextToolbar.editing)return;
-  event.preventDefault();
+// Folder rows use the shared popover with native row hit targets and focus.
+const folderGrid=byId('folder-grid');
+function openFolderRowMenu(row,point){
+  if(!row||!folder.visible||byId('atlas-stage').dataset.layer!=='companies'||!session.workspace||inspector.busy||editorPanel.open||contextToolbar.editing||contextToolbar.editorTransitioning)return false;
   const node=folder.scene?.byId.get(row.dataset.entityId);
-  if(node)openTargetMenu({layer:'companies',node,writable:isWritable(),spatial:false,model:describeEntity(session.workspace.organization,node.id)},{x:event.clientX,y:event.clientY});
+  return Boolean(node&&openTargetMenu({layer:'companies',node,writable:isWritable(),spatial:false,model:describeEntity(session.workspace.organization,node.id)},point,folderGrid));
+}
+byId('folder-table').addEventListener('contextmenu',event=>{
+  if(openFolderRowMenu(event.target.closest('.folder-row'),{x:event.clientX,y:event.clientY}))event.preventDefault();
+});
+folderGrid.addEventListener('keydown',event=>{
+  if(event.key!=='ContextMenu'&&!(event.key==='F10'&&event.shiftKey))return;
+  const row=folderGrid.querySelector('.folder-row[aria-selected=true]');
+  const rect=row?.getBoundingClientRect();
+  if(rect&&openFolderRowMenu(row,{x:rect.left+16,y:rect.top+rect.height/2}))event.preventDefault();
 });
 dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:structureGesturesEnabled,
   contextMenu:{
-    eligible:(p,options)=>!hit(p,options)&&canvasMenuEligible(p,options),
+    eligible:canvasMenuEligible,
     open:showCanvasMenu,
     dismiss:dismissCanvasMenu,
     keyboard:keyboardCanvasMenu

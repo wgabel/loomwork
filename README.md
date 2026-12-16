@@ -42,7 +42,7 @@ npm run benchmark:browser
 
 The browser benchmark launches an isolated temporary local workspace and measures four 10,513-node transitions in Chromium, then verifies CLI-to-browser synchronization. It reports frame interval p95 and CPU update/draw p95 separately. CI installs browser tooling only for the browser job.
 
-Select a node to reveal contextual actions; explicitly open the inspector to edit. Save its name, move it to a valid parent, or add an allowed child. Changes use the shared command API and are persisted. The large demo datasets are read-only. Close the inspector to gain canvas space; selecting a node does not open it automatically.
+Right-click a node or select it and press Shift+F10 to open its actions. Choose Edit node to rename it. Save its name, move it to a valid parent, or add an allowed child. Changes use the shared command API and are persisted. The large demo datasets are read-only. Close the inspector to gain canvas space; selecting a node does not open it automatically.
 
 ## Public GitHub Pages demo
 
