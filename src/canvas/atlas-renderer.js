@@ -1,10 +1,10 @@
 import {dayWidth,dayAt} from './atlas-layout.js';
+import {paintNodeGlyph} from './node-glyph.js';
 import {labelCandidates,labelObstacles,projectMarkerRadius} from './labels.js';
 import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
 const short=(text,n)=>text.length>n?text.slice(0,n-1)+'…':text;
 function line(c,a,b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
 function dot(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
-function diamond(c,x,y,r){c.beginPath();c.moveTo(x,y-r);c.lineTo(x+r,y);c.lineTo(x,y+r);c.lineTo(x-r,y);c.closePath();c.fill();}
 const inside=(edge,b)=>edge.minX<=b.maxX&&edge.maxX>=b.minX&&edge.minY<=b.maxY&&edge.maxY>=b.minY;
 export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme,kind,{motion=null,now=performance.now(),reducedMotion=false,reserved=[],resolveOverlay=null,focusProgress=0}={}){
   c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle=theme.background;c.fillRect(0,0,width,height);
@@ -31,9 +31,8 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
     for(const node of notes){
       const p=world(node.x,node.y),timelinePoint=world(node.x,0),chosen=node.id===selectedId;
       c.globalAlpha=alphaFor(node);c.strokeStyle=theme.edge;line(c,timelinePoint,p);
-      c.fillStyle=node.kind==='decision'?'#f3c879':'#8eafff';
       const r=chosen?7+7*focus:Math.max(3,Math.min(6,scale*8));
-      if(node.kind==='decision')diamond(c,p.x,p.y,r);else dot(c,p.x,p.y,r);
+      paintNodeGlyph(c,node,p.x,p.y,r,theme);
       if(chosen){setSelectedAnchor(p,r+7);c.strokeStyle=theme.selection;c.beginPath();c.arc(p.x,p.y,r+5,0,Math.PI*2);c.stroke();}
       if(spacing>=105||chosen){
         c.textAlign='left';
@@ -71,25 +70,9 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
   for(const node of visible){
     const p=world(node.x,node.y),chosen=node.id===selectedId,r=projectMarkerRadius(node,scale),alpha=alphaFor(node);
     c.globalAlpha=alpha;
-    if(node.kind==='project'){
-      c.fillStyle=node.color;c.globalAlpha=.22*alpha;dot(c,p.x,p.y,r);c.globalAlpha=alpha;
-      c.strokeStyle=node.color;c.lineWidth=1.5;c.beginPath();c.arc(p.x,p.y,r,0,Math.PI*2);c.stroke();
-      c.lineWidth=3;c.strokeStyle=node.color;c.beginPath();c.arc(p.x,p.y,r+2,-Math.PI/2,-Math.PI/2+Math.PI*2*(node.total?node.done/node.total:0));c.stroke();c.lineWidth=1;
-      if(r>=13){c.fillStyle=theme.label;c.textBaseline='middle';c.fillText(node.done+'/'+node.total,p.x,p.y);c.textBaseline='top';}
-    }else if(node.kind==='structure'){
-      c.globalAlpha=.72*alpha;c.fillStyle=node.color??theme.muted;dot(c,p.x,p.y,r);
-    }else{
-      c.fillStyle=node.color;
-      if(node.record.status==='todo'){c.strokeStyle=c.fillStyle;c.strokeRect(p.x-r,p.y-r,2*r,2*r);}
-      else c.fillRect(p.x-r,p.y-r,2*r,2*r);
-      if(r>=8&&node.record.status!=='todo'){
-        c.strokeStyle=theme.background;c.lineWidth=2;c.beginPath();
-        if(node.record.status==='done'){c.moveTo(p.x-r*.5,p.y);c.lineTo(p.x-r*.1,p.y+r*.4);c.lineTo(p.x+r*.55,p.y-r*.45);}
-        else{c.moveTo(p.x-r*.5,p.y);c.lineTo(p.x+r*.5,p.y);}
-        c.stroke();c.lineWidth=1;
-      }
-      if(node.blocked&&node.record.status!=='done'&&r>=5){c.strokeStyle='#f3c879';c.strokeRect(p.x-r-3,p.y-r-3,2*r+6,2*r+6);}
-    }
+    if(node.kind==='structure')c.globalAlpha=.72*alpha;
+    paintNodeGlyph(c,node,p.x,p.y,r,theme);
+    c.globalAlpha=alpha;
     if(chosen){setSelectedAnchor(p,r+8);c.strokeStyle=theme.selection;c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,r+6,0,Math.PI*2);c.stroke();c.lineWidth=1;}
   }
   c.globalAlpha=1;motion?.beginFrame(now,{reducedMotion});

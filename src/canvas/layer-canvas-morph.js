@@ -1,4 +1,5 @@
 import {SceneMorph} from './morph.js';
+import {paintNodeGlyph} from './node-glyph.js';
 import {projectMarkerRadius,structureMarkerRadius} from './labels.js';
 
 /** Convert a displayed scene into CSS-pixel geometry. No second canvas or RAF.
@@ -51,11 +52,7 @@ export class LayerCanvasMorph {
     for(const n of scene.nodes){
       const alpha=n.opacity??1,r=n.radius;
       if(alpha<.015||r<.2||n.x<-100||n.x>w+100||n.y<-100||n.y>h+100)continue;
-      c.globalAlpha=alpha;c.fillStyle=n.color??this.theme.muted;c.beginPath();
-      if(n.kind==='ticket')c.rect(n.x-r,n.y-r,2*r,2*r);
-      else if(n.kind==='project'){c.moveTo(n.x,n.y-r);c.lineTo(n.x+r,n.y);c.lineTo(n.x,n.y+r);c.lineTo(n.x-r,n.y);c.closePath();}
-      else c.arc(n.x,n.y,r,0,Math.PI*2);
-      c.fill();
+      c.globalAlpha=alpha;paintNodeGlyph(c,n,n.x,n.y,r,this.theme);
       if(r>=7&&alpha>.45){c.fillStyle=this.theme.label;c.fillText(n.name,n.x,n.y+r+5,150);}
     }
     c.globalAlpha=1;return true;
