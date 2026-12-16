@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {Organization} from '../src/domain/organization.js';
 import {buildHistoryMap} from '../src/canvas/atlas-layout.js';
 import {exampleHistory} from '../src/infrastructure/history-example.js';
 import {drawAtlas} from '../src/canvas/atlas-renderer.js';
@@ -46,4 +47,42 @@ test('full month names do not overlap at overview zoom',()=>{
     const [previous,x]=dates[i-1],[current,nextX]=dates[i];
     assert.ok(nextX-x>=(previous.length+current.length)*3+8);
   }
+});
+
+const org=new Organization([
+  {id:'root',name:'Workspace',parentId:null,color:'#90aaff'},
+  {id:'child',name:'Child',parentId:'root',color:'#45c1ad'},
+  {id:'leaf',name:'Leaf',parentId:'child',color:'#e5b763'},
+  {id:'other',name:'Other root',parentId:null,color:'#b49aee'}
+],[],{projects:[{id:'p',title:'Project',ownerId:'child'}],items:[{id:'t',title:'Task',projectId:'p',assigneeId:'leaf',status:'done'}]});
+const entry=(id,references)=>({id,kind:'note',title:'Fixture '+id,content:'Body',timestamp:'2026-12-16T10:00:00Z',references});
+const refs=[{type:'node',id:'leaf'},{type:'project',id:'p'},{type:'ticket',id:'t'},{type:'node',id:'other'}];
+test('history projection preserves chronology and exposes real relative context without duplicate notes',()=>{
+  const entries=[entry('n',refs),entry('direct',[{type:'node',id:'root'}])];
+  const branch=buildHistoryMap(entries,{org,anchor:{type:'node',id:'root'},scope:'branch'});
+  const plain=buildHistoryMap(entries);
+  assert.deepEqual(branch.nodes.map(n=>[n.id,n.x,n.y]),plain.nodes.map(n=>[n.id,n.x,n.y]));
+  const contexts=branch.byId.get('n').contexts;
+  assert.deepEqual(contexts.map(c=>c.path),['Child › Leaf','Child › Project','Child › Project › Task','Other root']);
+  assert.equal(contexts[0].color,'#e5b763');
+  assert.equal(branch.byId.get('direct').contexts[0].path,'Workspace');
+  const all=buildHistoryMap(entries,{org,anchor:{type:'node',id:'root'},scope:'all'});
+  assert.equal(all.byId.get('n').contexts[0].path,'Workspace › Child › Leaf');
+  const direct=buildHistoryMap(entries,{org,anchor:{type:'node',id:'root'},scope:'direct'});
+  assert.deepEqual(direct.byId.get('direct').contexts,[]);
+  assert.equal(direct.byId.get('n').contexts.length,4);
+  const project=buildHistoryMap([entry('task',[refs[2]])],{org,anchor:{type:'project',id:'p'},scope:'branch'});
+  assert.equal(project.nodes[0].contexts[0].path,'Task');
+});
+test('history renderer draws contextual path left of the note and only exposes painted hit regions',()=>{
+  const scene=buildHistoryMap([entry('n',refs.slice(0,2))],{org,anchor:{type:'node',id:'root'},scope:'branch'});
+  const index=new SpatialIndex(scene.nodes),camera=new Camera();
+  camera.scale=1.5;camera.center(0,70,800,600);
+  const rows=[],hits=[],ctx={font:'',measureText:s=>({width:s.length*6}),fillText(...args){rows.push(args);}};
+  for(const name of ['setTransform','fillRect','strokeRect','beginPath','moveTo','lineTo','stroke','fill','arc','closePath'])ctx[name]=()=>{};
+  drawAtlas(ctx,scene,index,camera,null,800,600,1,theme,'notes',{resolveReferences:regions=>hits.push(...regions)});
+  assert.ok(rows.some(r=>r[0]==='Child › Leaf'&&r[1]<400));
+  assert.ok(rows.some(r=>r[0]==='Child › Project'&&r[1]<400));
+  assert.deepEqual(hits.map(h=>h.ref),refs.slice(0,2));
+  assert.ok(hits.every(h=>h.box.right<400&&h.noteId==='n'));
 });
