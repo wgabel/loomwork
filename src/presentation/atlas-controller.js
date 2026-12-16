@@ -34,7 +34,7 @@ export class AtlasController {
     this.breadcrumbs=new Breadcrumbs(byId('breadcrumbs'));this.detailKey=null;this.creation=null;
     this.editorSession=new EditorSession((command,revision)=>this.execute(command,revision));this.discardDraft=null;
     this.sample=createPartnerDemo();this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;
-    this.projectOrg=null;this.sampleProjects=false;this.projectContext=null;this.projectScope='all';
+    this.projectOrg=null;this.sampleProjects=false;this.projectContext=null;this.projectScope='all';this.collapsedProjects=new Set();
     this.historyAnchor=null;this.historyScope='all';this.historySource=null;this.historyKey=null;this.sampleHistory=false;
     const theme=readCanvasTheme(document.documentElement);
     this.maps={
@@ -42,6 +42,9 @@ export class AtlasController {
       notes:new AtlasMap(byId('canvas'),byId('history-zoom'),'notes',theme,node=>this.selected('notes',node),id=>(!this.creation&&(!this.editorPanel.open||this.taskEditorOpen)&&id===this.maps.notes.selectedId)||this.canLeave(),()=>this.deselect('notes'),layerMorph)
     };
     this.maps.notes.onReference=ref=>this.returnToAnchor(ref);
+    this.maps.projects.onProjectToggle=id=>this.toggleProject(id);
+    this.maps.projects.onProjectOwner=id=>{if(!this.sampleProjects&&this.canLeave())this.goOrganization(id);};
+    this.maps.projects.onRevealTask=id=>this.setProjectCollapsed(id,false);
     this.deck=new LayerDeck(root,(layer,previous)=>this.change(layer,previous),()=>this.canLeave()&&this.canChangeLayer(),(layer,previous)=>{this.layerFrom=this.layerMorph?.capture(this.screenScene(previous));this.captureAnchor(layer,previous);});
     for(const map of Object.values(this.maps)){
       map.contextMenu=contextMenu;map.toolbar=this.toolbar;map.editorOpen=()=>this.editorPanel.open;map.taskEditing=()=>this.taskEditorOpen;
@@ -170,7 +173,7 @@ export class AtlasController {
     this.layerMorph?.cancel();this.visualAnchor.hide();this.anchorFlight=null;
     this.creation=null;this.detailKey=null;this.editorSession.reset();this.discardDraft=null;
     this.anchor=null;this.lastAnchor=undefined;this.source=null;this.lastScope=undefined;this.projectOrg=null;this.projectContext=null;
-    this.projectScope='all';this.historyAnchor=null;this.historyScope='all';this.historySource=null;this.historyKey=null;this.sampleHistory=false;
+    this.collapsedProjects.clear();this.projectScope='all';this.historyAnchor=null;this.historyScope='all';this.historySource=null;this.historyKey=null;this.sampleHistory=false;
     for(const map of Object.values(this.maps))map.reset();
     this.deck.go('companies');
   }
@@ -185,7 +188,7 @@ export class AtlasController {
     
     const departing=this.maps[previous];
     if(departing){
-      departing.leaveFocus({restore:true,immediate:true});departing.motion.cancel();
+      departing.finishProjectTransition();departing.leaveFocus({restore:true,immediate:true});departing.motion.cancel();
       departing.output.textContent=Math.round(departing.camera.scale*1000)/10+'%';
     }
     byId('canvas').dataset.cameraTransition='idle';
@@ -297,13 +300,27 @@ export class AtlasController {
     if(this.source!==source||this.lastScope!==key){
       const refit=this.lastScope!==key||!this.source||!this.maps.projects.scene?.nodes.length;
       this.source=source;this.lastScope=key;this.projectOrg=source;
-      this.maps.projects.setScene(buildProjectMap(source,projectsInContext(source,anchor,scope),{anchorId:anchor}),{refit});
+      this.maps.projects.setScene(buildProjectMap(source,projectsInContext(source,anchor,scope),{anchorId:anchor,collapsed:this.collapsedProjects}),{refit});
       const selected=this.maps.projects.scene.byId.get(this.maps.projects.selectedId);
       this.projectContext=selected?(selected.kind==='project'?selected.id:selected.record.projectId):null;
     }
     const label=scope==='all'?'All projects':contextReferenceLabel(org,{type:'node',id:anchor});
     byId('project-scope').textContent=(this.sampleProjects?'Example · not saved · ':'')+label;
     byId('project-empty').hidden=Boolean(this.maps.projects.scene?.nodes.some(n=>n.kind==='project'));
+  }
+  setProjectCollapsed(id,collapsed){
+    const org=this.projectOrg,map=this.maps.projects;
+    if(!org?.work.project(id)||!org.work.inProject(id).length||this.collapsedProjects.has(id)===collapsed)return false;
+    if(collapsed)this.collapsedProjects.add(id);else this.collapsedProjects.delete(id);
+    const anchor=this.projectFallback?null:this.anchor,scope=this.projectFallback?'all':this.projectScope;
+    map.setScene(buildProjectMap(org,projectsInContext(org,anchor,scope),{anchorId:anchor,collapsed:this.collapsedProjects}),{animate:true});
+    return true;
+  }
+  toggleProject(id){
+    if(this.deck.active!=='projects'||!this.canLeave())return false;
+    const map=this.maps.projects,closing=!this.collapsedProjects.has(id),selected=map.scene?.byId.get(map.selectedId);
+    if(closing&&selected?.kind==='ticket'&&selected.record.projectId===id){map.clearSelection({refit:false});this.projectContext=null;this.detailKey=null;this.renderDetails();this.renderBreadcrumbs();this.syncToolbar();}
+    return this.setProjectCollapsed(id,closing);
   }
   updateHistory(){
     const org=this.getWorkspace()?.organization;if(!org)return;
@@ -419,6 +436,7 @@ export class AtlasController {
     }
     const node=map.scene?.byId.get(id);
     if(!node)return;
+    if(action==='toggle-project')return this.toggleProject(id);
     // Selection invokes the same live task editor and draft protections as
     // a normal canvas click, but only after choosing the action.
     if(map.selectedId!==id&&!map.select(id,{center:true}))return;

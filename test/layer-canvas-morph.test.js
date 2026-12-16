@@ -9,7 +9,7 @@ test('project ownership context remains the same ID and moves continuously',()=>
   const org=createPartnerDemo(),projects=org.work.projects,to=buildProjectMap(org,projects);
   const project=to.byId.get(projects[0].id),owner=to.byId.get(project.record.ownerId);
   assert.equal(owner.kind,'structure');assert.ok(owner.x<project.x);
-  const task=to.nodes.find(n=>n.kind==='ticket');assert.ok(task.x>project.x);
+  const task=to.nodes.find(n=>n.kind==='ticket');assert.equal(task.x,project.x);assert.ok(task.y>project.y);
   const original={...owner,x:900,y:300,radius:25};
   const source={nodes:[original],byId:new Map([[original.id,original]]),edges:[],bounds:to.bounds};
   const camera=new Camera(),a=screenScene(source,camera,'companies',1000,600),b=screenScene(to,camera,'projects',1000,600);

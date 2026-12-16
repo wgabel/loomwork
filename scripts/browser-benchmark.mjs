@@ -38,7 +38,7 @@ async function installAtlasProbe(page){
     window.atlasProbeMap=this;
     window.atlasFrame={
     kind:this.kind,selected:this.selectedId,
-    moving:this.motion.active||Boolean(this.toolbar?.animating),
+    moving:this.motion.active||this.projectTransition.active||Boolean(this.toolbar?.animating),
     nodes:this.scene.nodes.map(n=>({id:n.id,...this.camera.worldToScreen(n.x,n.y)})),
     scale:this.camera.scale
     };
@@ -491,6 +491,40 @@ try{
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Platform migration'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  assert.ok(parseFloat(await page.locator('#project-zoom').textContent())>=initialCamera.scale*100-0.1);
+ // Actual disclosure hit geometry and keyboard equivalent.
+ const collapseHandle=await page.waitForFunction(()=>{
+   const map=window.atlasProbeMap,canvas=document.querySelector('#canvas');
+   if(map?.kind!=='projects'||map.motion.active||map.projectTransition.active)return null;
+   const region=map.projectRegions.find(r=>r.id==='demo-project'&&r.action==='toggle');
+   if(!region)return null;
+   const b=region.box,rect=canvas.getBoundingClientRect();
+   const x=rect.left+(b.left+b.right)/2*rect.width/canvas.clientWidth,y=rect.top+(b.top+b.bottom)/2*rect.height/canvas.clientHeight;
+   return document.elementFromPoint(x,y)===canvas?{x,y}:null;
+ });
+ const collapsePoint=await collapseHandle.jsonValue();await collapseHandle.dispose();
+ const initialBlock=await page.evaluate(()=>{
+   const map=window.atlasProbeMap,p=map.scene.byId.get('demo-project'),t=map.scene.byId.get('demo-work-1');
+   return {headerY:p.y,taskY:t.y};
+ });
+ await page.evaluate(()=>{
+   window.projectDisclosureFrames=[];
+   const start=performance.now();
+   const sample=()=>{
+     const map=window.atlasProbeMap,t=map.scene.byId.get('demo-work-1'),p=map.scene.byId.get('demo-project');
+     window.projectDisclosureFrames.push({y:t.y,opacity:t.opacity??1,headerY:p.y});
+     if(performance.now()-start<2000&&(!p.collapsed||map.projectTransition.active))requestAnimationFrame(sample);
+   };
+   requestAnimationFrame(sample);
+ });
+ await page.mouse.click(collapsePoint.x,collapsePoint.y);
+ await page.waitForFunction(()=>window.atlasProbeMap?.scene.byId.get('demo-project')?.collapsed&&!window.atlasProbeMap.projectTransition.active);
+ const disclosure=await page.evaluate(()=>({frames:window.projectDisclosureFrames,regions:window.atlasProbeMap.projectRegions.map(r=>r.id)}));
+ assert.ok(disclosure.frames.some(f=>f.y>initialBlock.headerY&&f.y<initialBlock.taskY&&f.opacity>0&&f.opacity<1),'collapse paints intermediate task geometry');
+ assert.ok(disclosure.frames.every(f=>f.headerY===initialBlock.headerY),'project header stays anchored');
+ assert.ok(!disclosure.regions.includes('demo-work-1'),'collapsed tasks have no painted hit region');
+ await page.locator('#canvas').focus();await page.keyboard.press('Shift+F10');
+ await page.locator('#canvas-context-menu').getByRole('button',{name:'Expand tasks',exact:true}).click();
+ await page.waitForFunction(()=>!window.atlasProbeMap?.scene.byId.get('demo-project')?.collapsed&&!window.atlasProbeMap.projectTransition.active);
  const ticketPoint=await atlasPoint(page,'projects','demo-work-1','demo-project');
  await page.mouse.click(ticketPoint.x,ticketPoint.y);
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Review integration requirements'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');

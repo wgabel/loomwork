@@ -12,7 +12,7 @@ function result(nodes,edges,bounds,extra={}){
 }
 /** A deterministic, pruned ownership tree. Ancestors are context, not projects.
  * Cross-branch participants/assignees do not change the actual owner. */
-export function buildProjectMap(org,projects,{anchorId=null}={}){
+export function buildProjectMap(org,projects,{anchorId=null,collapsed=new Set()}={}){
   const nodes=[],edges=[],byId=new Map(),included=new Map(),owned=new Map();
   const add=n=>{nodes.push(n);byId.set(n.id,n);return n;};
   for(const p of projects){
@@ -30,37 +30,37 @@ export function buildProjectMap(org,projects,{anchorId=null}={}){
   const compare=(a,b)=>a.id.localeCompare(b.id);
   roots.sort(compare);for(const list of children.values())list.sort(compare);
   for(const list of owned.values())list.sort(compare);
-  let y=80,maxX=300;
-  const depthStep=62,rowHeight=120;
-  let maxIndent=0;
-  const depthQueue=roots.map(n=>({n,indent:0}));
-  while(depthQueue.length){const {n,indent}=depthQueue.pop();maxIndent=Math.max(maxIndent,indent);const list=children.get(n.id)??[];for(const child of list)depthQueue.push({n:child,indent:indent+(list.length>1?1:0)});}
-  const projectX=Math.max(260,230+maxIndent*depthStep);
-  const pending=roots.map(n=>({n,depth:0,x:60})).reverse();
+  // A compact ordered tree with real card bounds. Project headers and their
+  // tasks share one column; the existing containment IDs remain unchanged.
+  let y=44,maxX=0;
+  const depthStep=28,cardWidth=480,headerHeight=54,taskHeight=42;
+  const pending=roots.map(n=>({n,depth:0})).reverse();
   while(pending.length){
-    const {n,depth,x}=pending.pop();
-    const owner=add({id:n.id,kind:'structure',name:n.name,x,y,radius:8,color:organizationColor(org,n.id),record:n,parentId:n.parentId,root:depth===0,depth});
+    const {n,depth}=pending.pop(),left=32+depth*depthStep;
+    const pillWidth=Math.max(84,Math.min(190,44+Array.from(n.name).length*8));
+    const owner=add({id:n.id,kind:'structure',name:n.name,x:left+pillWidth/2,y:y+15,radius:8,boxWidth:pillWidth,boxHeight:30,color:organizationColor(org,n.id),record:n,parentId:n.parentId,root:depth===0,depth});
+    maxX=Math.max(maxX,left+pillWidth+24);
     const parent=byId.get(n.parentId);if(parent)edges.push(edge(parent,owner,'hierarchy'));
-    const list=owned.get(n.id)??[];
-    if(!list.length)y+=rowHeight;
-    for(const p of list){
-      const items=org.work.inProject(p.id),root=add({id:p.id,kind:'project',name:p.title,x:projectX,y,radius:29,record:p,color:projectColor(p),...projectProgress(items),ownerName:n.name});
+    y+=42;
+    for(const p of owned.get(n.id)??[]){
+      const items=org.work.inProject(p.id),closed=items.length>0&&collapsed.has(p.id);
+      const projectLeft=left+32,x=projectLeft+cardWidth/2,headerY=y+headerHeight/2;
+      const root=add({id:p.id,kind:'project',name:p.title,x,y:headerY,radius:29,boxWidth:cardWidth,boxHeight:headerHeight,collapsed:closed,record:p,color:projectColor(p),...projectProgress(items),ownerName:n.name});
       edges.push(edge(owner,root,'hierarchy'));
-      const cols=5,rows=Math.max(1,Math.ceil(items.length/cols));
       items.forEach((item,i)=>{
-        const col=i%cols,row=Math.floor(i/cols);
-        const t=add({id:item.id,kind:'ticket',name:item.title,x:projectX+180+col*175,y:y+38+row*rowHeight,radius:11,record:item,color:ticketColor(org,item),blocked:org.work.isBlocked(item.id),assigneeName:org.get(item.assigneeId).name});
-        edges.push(edge(root,t,'hierarchy'));maxX=Math.max(maxX,t.x+100);
+        const t=add({id:item.id,kind:'ticket',name:item.title,x,y:closed?headerY:y+headerHeight+taskHeight*(i+.5),radius:11,boxWidth:cardWidth-16,boxHeight:taskHeight,opacity:closed?0:1,record:item,color:ticketColor(org,item),blocked:org.work.isBlocked(item.id),assigneeName:org.get(item.assigneeId).name});
+        edges.push(edge(root,t,'hierarchy'));
       });
-      maxX=Math.max(maxX,projectX+100);y+=rows*rowHeight;
+      maxX=Math.max(maxX,projectLeft+cardWidth+24);
+      y+=headerHeight+(closed?0:items.length*taskHeight)+16;
     }
     const descendants=children.get(n.id)??[];
-    for(let i=descendants.length-1;i>=0;i--)pending.push({n:descendants[i],depth:depth+1,x:x+(descendants.length>1?depthStep:0)});
+    for(let i=descendants.length-1;i>=0;i--)pending.push({n:descendants[i],depth:depth+1});
   }
   for(const node of nodes)if(node.kind==='ticket')for(const dep of node.record.dependsOn){
     const predecessor=byId.get(dep);if(predecessor)edges.push(edge(predecessor,node,'dependency'));
   }
-  return result(nodes,edges,{minX:0,maxX,minY:0,maxY:Math.max(180,y)});
+  return result(nodes,edges,{minX:0,maxX:Math.max(160,maxX),minY:0,maxY:Math.max(100,y+16)});
 }
 const pad=n=>String(n).padStart(2,'0');
 function calendarEntry(entry){

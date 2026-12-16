@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {drawAtlas} from '../src/canvas/atlas-renderer.js';
+import {paintNodeGlyph} from '../src/canvas/node-glyph.js';
 
 function capture(node,kind='projects'){
   const paths=[],fills=[],strokes=[];
@@ -15,7 +16,9 @@ function capture(node,kind='projects'){
   const n={id:'n',name:'Example',x:200,y:200,radius:12,color:'#64d8b0',record:{status:'todo',time:'09:00',body:'Example'},done:1,total:2,...node};
   const scene={nodes:[n],byId:new Map([[n.id,n]]),edges:[],first:0,last:0};
   const camera={scale:1,bounds:()=>({minX:0,maxX:400,minY:0,maxY:400}),worldToScreen:(x,y)=>({x,y})};
-  drawAtlas(ctx,scene,{query:()=>[n]},camera,null,400,400,1,{background:'#10151e',edge:'#40516a',label:'#cbd5e1',muted:'#9aa8bb',font:'12px system-ui'},kind,{now:0});
+  const theme={background:'#10151e',edge:'#40516a',label:'#cbd5e1',muted:'#9aa8bb',font:'12px system-ui'};
+  if(kind==='projects')paintNodeGlyph(ctx,n,n.x,n.y,n.radius,theme);
+  else drawAtlas(ctx,scene,{query:()=>[n]},camera,null,400,400,1,theme,kind,{now:0});
   return {fills,strokes};
 }
 test('project uses a filled diamond, not a circular progress marker',()=>{

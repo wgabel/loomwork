@@ -7,6 +7,7 @@ import {labelCandidates,labelObstacles,packLabels} from '../src/canvas/labels.js
 import {LabelMotion} from '../src/canvas/label-motion.js';
 import {drawAtlas} from '../src/canvas/atlas-renderer.js';
 import {SpatialIndex} from '../src/canvas/spatial.js';
+import {projectRegionAt} from '../src/canvas/project-block-renderer.js';
 
 const org=createPartnerDemo(),scene=buildProjectMap(org,org.work.projects);
 const candidates=(id,scale,selected=null)=>{
@@ -58,7 +59,7 @@ test('shared packing preserves full geometry and yields to reserved controls',()
 });
 test('actual project draw uses shared fonts, readable status and motion state',()=>{
   const rows=[],ctx={font:'',globalAlpha:1,measureText:s=>({width:Array.from(s).length*6}),fillText(...args){rows.push({text:args[0],font:this.font,alpha:this.globalAlpha,args:args.length});}};
-  for(const name of ['setTransform','fillRect','beginPath','moveTo','lineTo','stroke','fill','arc','setLineDash','strokeRect','closePath'])ctx[name]=()=>{};
+  for(const name of ['setTransform','fillRect','beginPath','moveTo','lineTo','stroke','fill','arc','setLineDash','strokeRect','closePath','roundRect'])ctx[name]=()=>{};
   const theme={background:'#10151e',edge:'#40516a',label:'#cbd5e1',muted:'#9aa8bb',selection:'#8eafff',font:'12px system-ui',identityFont:'14px system-ui',detailFont:'12px system-ui'};
   const n=scene.byId.get('demo-work-3'),c=new Camera();c.scale=3;c.center(n.x,n.y,800,600);
   const motion=new LabelMotion(),index=new SpatialIndex(scene.nodes);
@@ -71,4 +72,34 @@ test('actual project draw uses shared fonts, readable status and motion state',(
   drawAtlas(ctx,scene,index,c,n.id,800,600,1,theme,'projects',{motion,now:20,reducedMotion:true});
   assert.ok(rows.some(row=>row.text==='Assigned: Project team'&&row.alpha===1));
   assert.equal(motion.active,false);
+});
+
+test('compact blocks contain vertical tasks, keep all IDs and progress, and collapse without changing earlier landmarks',()=>{
+  const project=scene.byId.get('demo-project'),tasks=scene.nodes.filter(n=>n.kind==='ticket');
+  assert.ok(tasks.every(t=>t.x===project.x&&t.y>project.y));
+  for(let i=1;i<tasks.length;i++)assert.ok(tasks[i].y-tasks[i-1].y>=tasks[i].boxHeight);
+  const compact=buildProjectMap(org,org.work.projects,{collapsed:new Set([project.id])});
+  assert.deepEqual(compact.nodes.map(n=>n.id),scene.nodes.map(n=>n.id));
+  const header=compact.byId.get(project.id);
+  assert.equal(header.done,project.done);assert.equal(header.total,project.total);
+  assert.equal(header.collapsed,true);
+  assert.ok(tasks.every(t=>compact.byId.get(t.id).opacity===0&&compact.byId.get(t.id).y===header.y));
+  assert.ok(compact.bounds.maxY<scene.bounds.maxY);
+});
+test('painted project header exposes a chevron, colored identity pills and progress; hidden rows are not interactive',()=>{
+  const compact=buildProjectMap(org,org.work.projects,{collapsed:new Set(['demo-project'])}),camera=new Camera();
+  camera.center(compact.byId.get('demo-project').x,compact.byId.get('demo-project').y,1000,600);
+  const regions=[],rounds=[],fills=[],ctx={font:'',measureText:s=>({width:s.length*6}),fillText(){},roundRect(x,y,w,h,r){rounds.push({x,y,w,h,r});},fillRect(x,y,w,h){fills.push({x,y,w,h,color:this.fillStyle});}};
+  for(const name of ['setTransform','beginPath','moveTo','lineTo','stroke','fill','arc','setLineDash','strokeRect','closePath'])ctx[name]=()=>{};
+  const theme={background:'#10151e',edge:'#40516a',label:'#cbd5e1',muted:'#9aa8bb',selection:'#8eafff',font:'12px system-ui',identityFont:'14px system-ui'};
+  drawAtlas(ctx,compact,new SpatialIndex(compact.nodes),camera,null,1000,600,1,theme,'projects',{now:0,resolveProjectRegions:r=>regions.push(...r)});
+  const chevron=regions.find(r=>r.id==='demo-project'&&r.action==='toggle');
+  assert.ok(chevron);
+  assert.equal(projectRegionAt(regions,{x:(chevron.box.left+chevron.box.right)/2,y:(chevron.box.top+chevron.box.bottom)/2}).action,'toggle');
+  assert.ok(regions.some(r=>r.action==='owner'));
+  assert.ok(!regions.some(r=>r.id.startsWith('demo-work')));
+  assert.ok(rounds.some(r=>r.r===r.h/2&&r.w>r.h));
+  const bars=fills.filter(r=>r.h===4);
+  assert.equal(bars.length,2);
+  assert.ok(Math.abs(bars[1].w/bars[0].w-1/3)<1e-8);
 });

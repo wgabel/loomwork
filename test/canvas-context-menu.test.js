@@ -21,3 +21,11 @@ test('example records remain read-only and structural projection anchors are not
   assert.deepEqual(ids('notes',{node:{kind:'note'},writable:false}),['read-context','explore']);
   assert.deepEqual(ids('projects',{node:{kind:'structure'},writable:true}),[]);
 });
+
+test('project disclosure is available from the shared keyboard context menu even when read-only',()=>{
+  for(const collapsed of [false,true]){
+    const actions=canvasContextActions('projects',{node:{kind:'project',total:3,collapsed},writable:false});
+    assert.deepEqual(actions.at(-1),{id:'toggle-project',label:collapsed?'Expand tasks':'Collapse tasks'});
+  }
+  assert.ok(!ids('projects',{node:{kind:'project',total:0},writable:true}).includes('toggle-project'));
+});

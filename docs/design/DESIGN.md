@@ -95,3 +95,6 @@ Projects and History no longer have standalone top-left creation buttons. Use th
 
 ### History note identity tags (2026-12-16)
 The approved note layout supersedes the earlier left-side context labels: time left of the chronological marker, slightly larger note glyph, bold title and preview to its right, then compact rounded identity tags beneath the text. Tags reuse actual entity colors and silhouettes, link only explicit references, and retain full paths in the reader and navigation. The existing dark theme, chronological coordinates, scope filtering, and navigation lifecycle remain unchanged. At distant zoom reduce tags to glyphs or hide them; bound long names and multiple links within the calendar lane.
+
+### Compact Projects view (2026-12-16)
+Approved History-inspired design: a compact vertical ownership tree with colored structure pills, project blocks with bold titles and task completion bars, and contained task rows. Use actual containment only; no extra level or detached task graph. Chevron disclosure is presentation state, preserves project/task IDs and total counts, and uses the existing projection transition. Right-click remains the shared action surface; no ellipsis menu or new task mutation. Task search reveals its owning block. The dark theme and shared editors remain.
