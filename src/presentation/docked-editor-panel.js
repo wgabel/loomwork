@@ -9,6 +9,7 @@ export class DockedEditorPanel {
     this.divider=panel.querySelector('#editor-panel-divider');
     this.expand=panel.querySelector('#editor-panel-expand');
     this.stage=workspace.querySelector?.('#atlas-stage');
+    this.navigation=workspace.parentElement?.querySelector('#navigation-panel');
     this.narrow=globalThis.matchMedia?.('(max-width:600px)');
     try {
       const stored=Number(globalThis.localStorage?.getItem('loomwork.noteWorkspaceShare'));
@@ -56,6 +57,7 @@ export class DockedEditorPanel {
     const label=value?'Restore note workspace':'Expand note workspace';
     this.expand.setAttribute('aria-label',label);this.expand.title=label;
     if(this.stage)this.stage.inert=value;
+    if(this.navigation)this.navigation.inert=value;
     // Do not move or rebuild the borrowed form: caret, scroll and draft survive.
     return true;
   }
@@ -116,6 +118,7 @@ export class DockedEditorPanel {
     if(!this.open)return;
     this.endResize();
     if(this.stage&&this.#focused)this.stage.inert=false;
+    if(this.navigation&&this.#focused)this.navigation.inert=false;
     this.workspace.dataset.editorOpen='false';this.panel.inert=true;
     this.cancelInputFocus();
     if(restoreFocus)this.focusCanvas();
@@ -135,6 +138,7 @@ export class DockedEditorPanel {
     this.content.replaceChildren();delete this.panel.dataset.entityId;delete this.panel.dataset.mode;
     if(this.panel.dataset.document==='true'){
       if(this.stage&&this.#focused)this.stage.inert=false;
+      if(this.navigation&&this.#focused)this.navigation.inert=false;
       this.#focused=false;this.#drag=null;
       delete this.panel.dataset.document;delete this.panel.dataset.focused;delete this.panel.dataset.resizing;
       this.panel.style.removeProperty('--note-share');
