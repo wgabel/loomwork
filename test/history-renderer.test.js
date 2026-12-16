@@ -86,3 +86,34 @@ test('history renderer draws contextual path left of the note and only exposes p
   assert.deepEqual(hits.map(h=>h.ref),refs.slice(0,2));
   assert.ok(hits.every(h=>h.box.right<400&&h.noteId==='n'));
 });
+
+test('ordinary zoom uses the empty first-day lane for full context and overview retains only identity glyphs',()=>{
+  const longOrg=new Organization([
+    {id:'root',name:'Workspace',parentId:null},
+    {id:'a',name:'Long department name',parentId:'root'},
+    {id:'b',name:'Authentication team',parentId:'a',color:'#45c1ad'}
+  ]);
+  const reference={type:'node',id:'b'};
+  const scene=buildHistoryMap([entry('note',[reference])],{org:longOrg,anchor:{type:'node',id:'root'},scope:'branch'});
+  const index=new SpatialIndex(scene.nodes);
+  function paint(scale){
+    const camera=new Camera();camera.scale=scale;camera.center(0,70,1000,600);
+    const rows=[],hits=[],colors=[],ctx={font:'',measureText:s=>({width:s.length*6}),fillText(...args){rows.push(args);},fill(){colors.push(this.fillStyle);}};
+    for(const name of ['setTransform','fillRect','strokeRect','beginPath','moveTo','lineTo','stroke','arc','closePath'])ctx[name]=()=>{};
+    drawAtlas(ctx,scene,index,camera,null,1000,600,1,theme,'notes',{resolveReferences:regions=>hits.push(...regions)});
+    return {rows,hits,colors};
+  }
+  const normal=paint(1);
+  assert.ok(normal.rows.some(r=>r[0]==='Long department name › Authentication team'&&r[1]<500));
+  assert.equal(normal.hits.length,1);
+  assert.deepEqual(normal.hits[0].ref,reference);
+  assert.ok(normal.colors.includes('#45c1ad'));
+  const medium=paint(.9);
+  assert.ok(medium.rows.some(r=>r[0]==='Authentication team'));
+  const overview=paint(.5);
+  assert.ok(!overview.rows.some(r=>r[0].includes('Authentication')));
+  assert.equal(overview.hits.length,1);
+  assert.ok(overview.colors.includes('#45c1ad'));
+  assert.ok(overview.hits[0].box.right-overview.hits[0].box.left<=14);
+  assert.equal(paint(.2).hits.length,0);
+});

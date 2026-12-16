@@ -46,7 +46,7 @@ function paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,re
       const ref=refs[i],y=p.y+(i-(count-1)/2)*18,x=p.x-25;
       const marker={left:x-7,right:x+7,top:y-8,bottom:y+8};
       if(!visible(marker)||reserved.some(b=>intersects(marker,b)))continue;
-      if(detailed&&(obstacles.some(b=>intersects(marker,b))||markerBoxes.some(b=>intersects(marker,b))))continue;
+      if(obstacles.some(b=>intersects(marker,b))||markerBoxes.some(b=>intersects(marker,b)))continue;
       c.globalAlpha=alphaFor(node)*clamp01((spacing-48)/16);
       if(c.globalAlpha<=0)continue;
       c.strokeStyle=theme.edge;line(c,{x:x+6,y},{x:p.x-9,y:p.y});
@@ -54,11 +54,14 @@ function paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,re
       let box=marker;
       if(detailed&&textAlpha>0){
         const right=x-9;
-        let left=Math.max(4,p.x-Math.min(270,spacing-16));
+        // The first calendar column has no preceding day to protect. Use
+        // its otherwise empty left-hand space, even at ordinary zoom.
+        const budget=node.x===0?270:Math.min(270,spacing-16);
+        let left=Math.max(4,p.x-budget);
         const band={left,right,top:y-8,bottom:y+8};
         for(const other of [...obstacles,...markerBoxes])if(intersects(band,other))left=Math.max(left,other.right+4);
         const available=right-left;
-        const value=fitContextText(c,scale>=1.15||node.id===selectedId?ref.path:ref.name,available);
+        const value=fitContextText(c,scale>=1||node.id===selectedId?ref.path:ref.name,available);
         if(value){
           c.globalAlpha=alphaFor(node)*textAlpha;
           c.textAlign='right';c.fillStyle=theme.label;c.fillText(value,right,y-7);c.textAlign='center';
@@ -66,7 +69,7 @@ function paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,re
         }
       }
       hits.push({noteId:node.id,ref:ref.ref,box});
-      if(detailed){obstacles.push(box);labelBoxes.push(box);}
+      obstacles.push(box);labelBoxes.push(box);
     }
     if(detailed&&refs.length>count&&textAlpha>0){
       const value='+'+(refs.length-count),x=p.x-25,y=p.y+24;
@@ -108,7 +111,8 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
         c.textBaseline='bottom';c.fillText(historyDateLabel(date),p.x,p.y-8);c.textBaseline='top';
       }
     }
-    const notes=index.query(bounds,150/scale),labelBoxes=[];
+    // Context labels may extend 270 CSS pixels left of their marker.
+    const notes=index.query(bounds,280/scale),labelBoxes=[];
     for(const node of notes){
       const p=world(node.x,node.y),timelinePoint=world(node.x,0),chosen=node.id===selectedId;
       c.globalAlpha=alphaFor(node);c.strokeStyle=theme.edge;line(c,timelinePoint,p);
