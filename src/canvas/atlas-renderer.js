@@ -10,73 +10,73 @@ function dot(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
 const inside=(edge,b)=>edge.minX<=b.maxX&&edge.maxX>=b.minX&&edge.minY<=b.maxY&&edge.maxY>=b.minY;
 const intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
 const clamp01=n=>Math.max(0,Math.min(1,n));
-function fitContextText(c,value,width){
-  if(width<12)return '';
+function fitTagName(c,value,width){
   if(c.measureText(value).width<=width)return value;
-  // Keep the leaf of a hierarchy visible; trim the leading ancestors first.
-  const parts=value.split(' › ');
-  while(parts.length>1){
-    parts.shift();const tail='… › '+parts.join(' › ');
-    if(c.measureText(tail).width<=width)return tail;
-  }
-  const leaf=parts[0];if(c.measureText(leaf).width<=width)return leaf;
-  let lo=0,hi=Math.min(leaf.length,160);
-  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(c.measureText(leaf.slice(0,mid)+'…').width<=width)lo=mid;else hi=mid-1;}
-  return lo?leaf.slice(0,lo)+'…':'';
+  let lo=0,hi=Math.min(value.length,160);
+  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(c.measureText(value.slice(0,mid)+'…').width<=width)lo=mid;else hi=mid-1;}
+  return lo?value.slice(0,lo)+'…':'';
 }
+const historyMarkerRadius=(scale,chosen,focus)=>chosen?9+7*focus:Math.max(3,Math.min(8,scale*10));
+const historyTextX=(p,chosen,focus)=>p.x+16+(chosen?7*focus:0);
+const historyHasPreview=scale=>scale>=1.15;
 
-/** Context belongs to the left of the chronological marker, not to another
- * graph node. Paint only bounded, actually visible targets; all explicit
- * references remain available in the keyboard-accessible reader. */
-function paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,reserved,labelBoxes,selectedId){
+/** Explicit references are inline identity tags, never extra timeline nodes.
+ * Keep actual painted hit rectangles and the note's original navigation.
+ * At overview zoom retain compact glyphs rather than unreadable text. */
+function paintHistoryTags(c,notes,world,scale,width,height,theme,alphaFor,reserved,labelBoxes,selectedId,focus,include){
   const hits=[],spacing=scale*dayWidth;
   if(spacing<48)return hits;
   const obstacles=[...reserved,...labelBoxes];
-  const markerBoxes=notes.map(node=>{const p=world(node.x,node.y);return {left:p.x-12,right:p.x+12,top:p.y-14,bottom:p.y+14};});
-  const visible=(box)=>box.left>=2&&box.right<=width-2&&box.top>=2&&box.bottom<=height-2;
+  const markerBoxes=notes.map(node=>{
+    const p=world(node.x,node.y),r=historyMarkerRadius(scale,node.id===selectedId,focus)+5;
+    return {left:p.x-r,right:p.x+r,top:p.y-r,bottom:p.y+r};
+  });
+  const free=box=>box.left>=2&&box.right<=width-2&&box.top>=2&&box.bottom<=height-2&&
+    !obstacles.some(b=>intersects(box,b))&&!markerBoxes.some(b=>intersects(box,b));
+  const add=(node,ref,box)=>{
+    hits.push({noteId:node.id,ref:ref.ref,box});
+    obstacles.push(box);labelBoxes.push(box);
+    if(node.id===selectedId)include(box);
+  };
   for(const node of notes){
     const refs=node.contexts??[];if(!refs.length)continue;
-    const p=world(node.x,node.y);
-    // At overview zoom use a compact identity glyph; reveal names and then
-    // relative paths as there is room. Do not spread adjacent day columns.
-    const detailed=scale>=.72||node.id===selectedId;
-    const count=detailed?Math.min(2,refs.length):1;
-    const textAlpha=node.id===selectedId?1:clamp01((scale-.72)/.25);
-    for(let i=0;i<count;i++){
-      const ref=refs[i],y=p.y+(i-(count-1)/2)*18,x=p.x-25;
-      const marker={left:x-7,right:x+7,top:y-8,bottom:y+8};
-      if(!visible(marker)||reserved.some(b=>intersects(marker,b)))continue;
-      if(obstacles.some(b=>intersects(marker,b))||markerBoxes.some(b=>intersects(marker,b)))continue;
-      c.globalAlpha=alphaFor(node)*clamp01((spacing-48)/16);
-      if(c.globalAlpha<=0)continue;
-      c.strokeStyle=theme.edge;line(c,{x:x+6,y},{x:p.x-9,y:p.y});
-      paintNodeGlyph(c,ref,x,y,4.5,theme);
-      let box=marker;
-      if(detailed&&textAlpha>0){
-        const right=x-9;
-        // The first calendar column has no preceding day to protect. Use
-        // its otherwise empty left-hand space, even at ordinary zoom.
-        const budget=node.x===0?270:Math.min(270,spacing-16);
-        let left=Math.max(4,p.x-budget);
-        const band={left,right,top:y-8,bottom:y+8};
-        for(const other of [...obstacles,...markerBoxes])if(intersects(band,other))left=Math.max(left,other.right+4);
-        const available=right-left;
-        const value=fitContextText(c,scale>=1||node.id===selectedId?ref.path:ref.name,available);
-        if(value){
-          c.globalAlpha=alphaFor(node)*textAlpha;
-          c.textAlign='right';c.fillStyle=theme.label;c.fillText(value,right,y-7);c.textAlign='center';
-          box={left:right-c.measureText(value).width-3,right:marker.right,top:marker.top,bottom:marker.bottom};
-        }
+    const p=world(node.x,node.y),chosen=node.id===selectedId,alpha=alphaFor(node)*clamp01((spacing-48)/16);
+    if(alpha<=0)continue;
+    const detailed=scale>=.85||chosen;
+    const x0=historyTextX(p,chosen,focus);
+    const top=p.y+(detailed?19+19*clamp01((scale-.85)/.30):10);
+    const right=Math.min(width-2,p.x+spacing-8,x0+320);
+    let x=x0;
+    const rowHeight=20,gap=5;
+    if(!detailed){
+      const box={left:x,right:x+14,top,bottom:top+14};
+      if(free(box)){
+        c.globalAlpha=alpha;paintNodeGlyph(c,refs[0],x+7,top+7,5,theme);add(node,refs[0],box);
       }
-      hits.push({noteId:node.id,ref:ref.ref,box});
-      obstacles.push(box);labelBoxes.push(box);
+      continue;
     }
-    if(detailed&&refs.length>count&&textAlpha>0){
-      const value='+'+(refs.length-count),x=p.x-25,y=p.y+24;
-      const box={left:x-c.measureText(value).width/2-2,right:x+c.measureText(value).width/2+2,top:y-2,bottom:y+14};
-      if(visible(box)&&![...obstacles,...markerBoxes].some(b=>intersects(box,b))){
-        c.globalAlpha=alphaFor(node)*textAlpha;c.fillStyle=theme.muted;c.fillText(value,x,y);
-        obstacles.push(box);labelBoxes.push(box);
+    let painted=0;
+    const limit=Math.min(2,refs.length);
+    for(let i=0;i<limit;i++){
+      const ref=refs[i],remaining=right-x;
+      const budget=i===0&&limit>1?Math.max(remaining/2,remaining-70-gap):remaining;
+      const value=fitTagName(c,ref.name,budget-28);
+      if(!value)break;
+      const w=c.measureText(value).width+28;
+      const box={left:x,right:x+w,top,bottom:top+rowHeight};
+      if(!free(box))break;
+      c.globalAlpha=alpha*.22;c.fillStyle=ref.color??theme.muted;
+      c.beginPath();c.roundRect(x,top,w,rowHeight,rowHeight/2);c.fill();
+      c.globalAlpha=alpha;paintNodeGlyph(c,ref,x+10,top+rowHeight/2,4.5,theme);
+      c.fillStyle=theme.label;c.textAlign='left';c.fillText(value,x+19,top+3);
+      c.textAlign='center';add(node,ref,box);painted++;x+=w+gap;
+    }
+    if(painted&&refs.length>painted){
+      const value='+'+(refs.length-painted),w=c.measureText(value).width+8;
+      const box={left:x,right:x+w,top,bottom:top+rowHeight};
+      if(box.right<=right&&free(box)){
+        c.globalAlpha=alpha;c.fillStyle=theme.muted;c.textAlign='left';c.fillText(value,x+4,top+3);c.textAlign='center';
+        obstacles.push(box);labelBoxes.push(box);if(chosen)include(box);
       }
     }
   }
@@ -111,28 +111,36 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
         c.textBaseline='bottom';c.fillText(historyDateLabel(date),p.x,p.y-8);c.textBaseline='top';
       }
     }
-    // Context labels may extend 270 CSS pixels left of their marker.
-    const notes=index.query(bounds,280/scale),labelBoxes=[];
+    // Inline tags may extend beyond the marker into the note's text lane.
+    const notes=index.query(bounds,340/scale),labelBoxes=[];
     for(const node of notes){
       const p=world(node.x,node.y),timelinePoint=world(node.x,0),chosen=node.id===selectedId;
       c.globalAlpha=alphaFor(node);c.strokeStyle=theme.edge;line(c,timelinePoint,p);
-      const r=chosen?7+7*focus:Math.max(3,Math.min(6,scale*8));
+      const r=historyMarkerRadius(scale,chosen,focus);
       paintNodeGlyph(c,node,p.x,p.y,r,theme);
       if(chosen){setSelectedAnchor(p,r+7);c.strokeStyle=theme.selection;c.beginPath();c.arc(p.x,p.y,r+5,0,Math.PI*2);c.stroke();}
       if(spacing>=105||chosen){
         c.textAlign='left';
+        const x=historyTextX(p,chosen,focus);
         const text=(value,y,max=Infinity)=>{
-          const x=p.x+12+(chosen?7*focus:0),box={left:x-2,right:x+Math.min(max,c.measureText(value).width)+2,top:y-2,bottom:y+16};
+          const box={left:x-2,right:x+Math.min(max,c.measureText(value).width)+2,top:y-2,bottom:y+16};
           labelBoxes.push(box);if(chosen)include(box);
           if(Number.isFinite(max))c.fillText(value,x,y,max);else c.fillText(value,x,y);
         };
-        c.fillStyle=theme.muted;text(node.record.time,p.y-15);
-        c.fillStyle=chosen?theme.selection:theme.label;text(short(node.name,36),p.y,Math.max(60,Math.min(200,spacing-20)));
-        if(scale>=1.5){c.fillStyle=theme.muted;text(short(node.record.body,48),p.y+18,Math.min(240,spacing-16));}
+        const timeX=p.x-r-10,timeY=p.y-7,timeWidth=c.measureText(node.record.time).width;
+        const timeBox={left:timeX-timeWidth-2,right:timeX+2,top:timeY-2,bottom:timeY+16};
+        if(timeBox.left>=2){
+          c.textAlign='right';c.fillStyle=theme.muted;c.fillText(node.record.time,timeX,timeY);
+          labelBoxes.push(timeBox);if(chosen)include(timeBox);
+        }
+        c.textAlign='left';c.font='600 '+theme.font;
+        c.fillStyle=chosen?theme.selection:theme.label;text(short(node.name,36),p.y-7,Math.max(40,Math.min(200,spacing-74)));
+        c.font=theme.font;
+        if(historyHasPreview(scale)){c.fillStyle=theme.muted;text(short(node.record.body,48),p.y+18,Math.min(240,spacing-24));}
         c.textAlign='center';
       }
     }
-    const referenceRegions=paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,reserved,labelBoxes,selectedId);
+    const referenceRegions=paintHistoryTags(c,notes,world,scale,width,height,theme,alphaFor,reserved,labelBoxes,selectedId,focus,include);
     c.globalAlpha=1;resolveOverlay?.(selectedAnchor,labelBoxes);
     resolveReferences?.(referenceRegions);
     return;

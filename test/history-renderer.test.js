@@ -74,46 +74,58 @@ test('history projection preserves chronology and exposes real relative context 
   const project=buildHistoryMap([entry('task',[refs[2]])],{org,anchor:{type:'project',id:'p'},scope:'branch'});
   assert.equal(project.nodes[0].contexts[0].path,'Task');
 });
-test('history renderer draws contextual path left of the note and only exposes painted hit regions',()=>{
-  const scene=buildHistoryMap([entry('n',refs.slice(0,2))],{org,anchor:{type:'node',id:'root'},scope:'branch'});
+function paintLinked(scene,{scale=1.5,selected=null,reserved=[]}={}){
   const index=new SpatialIndex(scene.nodes),camera=new Camera();
-  camera.scale=1.5;camera.center(0,70,800,600);
-  const rows=[],hits=[],ctx={font:'',measureText:s=>({width:s.length*6}),fillText(...args){rows.push(args);}};
-  for(const name of ['setTransform','fillRect','strokeRect','beginPath','moveTo','lineTo','stroke','fill','arc','closePath'])ctx[name]=()=>{};
-  drawAtlas(ctx,scene,index,camera,null,800,600,1,theme,'notes',{resolveReferences:regions=>hits.push(...regions)});
-  assert.ok(rows.some(r=>r[0]==='Child › Leaf'&&r[1]<400));
-  assert.ok(rows.some(r=>r[0]==='Child › Project'&&r[1]<400));
+  camera.scale=scale;camera.center(0,70,1000,600);
+  const rows=[],hits=[],pills=[],colors=[],arcs=[];
+  const ctx={font:'',measureText:s=>({width:s.length*6}),
+    fillText(value,x,y){rows.push({value,x,y,font:this.font,align:this.textAlign});},
+    fill(){colors.push(this.fillStyle);},roundRect(x,y,w,h,r){pills.push({x,y,w,h,r,color:this.fillStyle});},
+    arc(x,y,r){arcs.push({x,y,r});}};
+  for(const name of ['setTransform','fillRect','strokeRect','beginPath','moveTo','lineTo','stroke','closePath'])ctx[name]=()=>{};
+  drawAtlas(ctx,scene,index,camera,selected,1000,600,1,theme,'notes',{now:0,reserved,resolveReferences:regions=>hits.push(...regions)});
+  return {rows,hits,pills,colors,arcs};
+}
+test('history note has a bold title, time to the left, and linked identity pills beneath its preview',()=>{
+  const scene=buildHistoryMap([entry('n',refs.slice(0,2))],{org,anchor:{type:'node',id:'root'},scope:'branch'});
+  const {rows,hits,pills,colors}=paintLinked(scene);
+  const title=rows.find(r=>r.value==='Fixture n'),body=rows.find(r=>r.value==='Body');
+  const time=rows.find(r=>r.value===scene.nodes[0].record.time);
+  assert.match(title.font,/^(bold|600|700) /);
+  assert.ok(time.x<500&&time.align==='right');
+  assert.ok(body.x>500);
   assert.deepEqual(hits.map(h=>h.ref),refs.slice(0,2));
-  assert.ok(hits.every(h=>h.box.right<400&&h.noteId==='n'));
+  assert.equal(pills.length,2);
+  assert.ok(pills.every(p=>p.x>500&&p.y>body.y+12&&p.w>p.h&&p.r===p.h/2));
+  assert.equal(pills[0].color,'#e5b763');
+  assert.ok(colors.includes('#e5b763'));
+  assert.ok(rows.some(r=>r.value==='Leaf'&&r.x>500));
+  assert.ok(rows.some(r=>r.value==='Project'&&r.x>500));
+  assert.ok(hits.every((h,i)=>h.noteId==='n'&&h.box.left===pills[i].x&&h.box.top===pills[i].y&&h.box.right===pills[i].x+pills[i].w));
 });
-
-test('ordinary zoom uses the empty first-day lane for full context and overview retains only identity glyphs',()=>{
+test('linked identity tags stay bounded and shrink to glyphs at overview zoom',()=>{
   const longOrg=new Organization([
     {id:'root',name:'Workspace',parentId:null},
-    {id:'a',name:'Department name',parentId:'root'},
-    {id:'b',name:'Authentication team',parentId:'a',color:'#45c1ad'}
+    {id:'b',name:'A very long authentication team name that will not fit in the tag',parentId:'root',color:'#45c1ad'}
   ]);
   const reference={type:'node',id:'b'};
-  const scene=buildHistoryMap([entry('note',[reference])],{org:longOrg,anchor:{type:'node',id:'root'},scope:'branch'});
-  const index=new SpatialIndex(scene.nodes);
-  function paint(scale){
-    const camera=new Camera();camera.scale=scale;camera.center(0,70,1000,600);
-    const rows=[],hits=[],colors=[],ctx={font:'',measureText:s=>({width:s.length*6}),fillText(...args){rows.push(args);},fill(){colors.push(this.fillStyle);}};
-    for(const name of ['setTransform','fillRect','strokeRect','beginPath','moveTo','lineTo','stroke','arc','closePath'])ctx[name]=()=>{};
-    drawAtlas(ctx,scene,index,camera,null,1000,600,1,theme,'notes',{resolveReferences:regions=>hits.push(...regions)});
-    return {rows,hits,colors};
-  }
-  const normal=paint(1);
-  assert.ok(normal.rows.some(r=>r[0]==='Department name › Authentication team'&&r[1]<500));
+  const scene=buildHistoryMap([entry('n',[reference])],{org:longOrg,scope:'all'});
+  const normal=paintLinked(scene,{scale:1});
   assert.equal(normal.hits.length,1);
-  assert.deepEqual(normal.hits[0].ref,reference);
-  assert.ok(normal.colors.includes('#45c1ad'));
-  const medium=paint(.9);
-  assert.ok(medium.rows.some(r=>r[0]==='Authentication team'));
-  const overview=paint(.5);
-  assert.ok(!overview.rows.some(r=>r[0].includes('Authentication')));
+  assert.ok(normal.rows.some(r=>r.value.startsWith('A very long')&&r.value.endsWith('…')));
+  assert.ok(normal.pills[0].x+normal.pills[0].w<680);
+  const overview=paintLinked(scene,{scale:.5});
+  assert.equal(overview.pills.length,0);
   assert.equal(overview.hits.length,1);
   assert.ok(overview.colors.includes('#45c1ad'));
-  assert.ok(overview.hits[0].box.right-overview.hits[0].box.left<=14);
-  assert.equal(paint(.2).hits.length,0);
+  assert.ok(overview.hits[0].box.left>500);
+  assert.equal(paintLinked(scene,{scale:.2}).hits.length,0);
+  assert.equal(paintLinked(scene,{reserved:[{left:510,right:900,top:330,bottom:390}]}).hits.length,0);
+});
+test('linked note rows do not overlap at normal zoom',()=>{
+  const scene=buildHistoryMap([entry('n',refs),entry('second',refs)],{org,scope:'all'});
+  const {hits,rows}=paintLinked(scene,{scale:1});
+  assert.ok(hits.some(h=>h.noteId==='n')&&hits.some(h=>h.noteId==='second'));
+  const next=rows.find(r=>r.value==='Fixture second');
+  assert.ok(hits.filter(h=>h.noteId==='n').every(h=>h.box.bottom<next.y));
 });
