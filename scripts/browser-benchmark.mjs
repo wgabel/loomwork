@@ -675,11 +675,17 @@ try{
  await executeFixture({type:'link',id:'browser-vendor-link',externalId:vendorId,internalId:'d-0-t-0'});
  await executeFixture({type:'project-add',id:'browser-project',title:'Browser project',ownerId:'company'});
  await executeFixture({type:'project-update',id:'browser-project',color:'#8459dd'});
- await executeFixture({type:'work-add',id:'browser-task',title:'Browser task',projectId:'browser-project',assigneeId:'browser-sync',status:'in-progress'});
+ const seeded=await executeFixture({type:'work-add',id:'browser-task',title:'Browser task',projectId:'browser-project',assigneeId:'browser-sync',status:'in-progress'});
+ // Wait for the LAST fixture command, not merely the earlier link. The
+ // editor freezes its revision at opening; polling stops while it is open.
  await page.waitForFunction(()=>document.querySelector('#details [data-context-section=relationships]')?.textContent.includes('Engineering 1'));
+ await page.fill('#search','Renamed in browser');
+ await page.locator('#results button').filter({hasText:'Renamed in browser'}).first().click();
+ await page.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Renamed in browser'&&document.querySelector('#details .work-section')?.textContent.includes('Browser task · In progress'));
  // Direct project creation from a non-root Structure node.
  await page.fill('#search','Engineering');
  await page.locator('#results button').filter({hasText:'Engineering'}).first().click();
+ await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.entityId==='d-0'&&document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
  await toolbar.locator('[data-action=create-project]').click();
  await settle('projects');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
@@ -690,7 +696,12 @@ try{
  await creationToolbar.locator('summary').filter({hasText:'Participants'}).click();
  await creationToolbar.locator('[name="participant-search"]').fill('Engineering 1');
  await creationToolbar.getByRole('button',{name:'Add participant',exact:true}).click();
- await creationToolbar.getByRole('button',{name:'Create project',exact:true}).click();
+ const [createdProjectResponse]=await Promise.all([
+  page.waitForResponse(response=>response.url()===url+'/api/organization/commands'&&response.request().method()==='POST'&&response.request().postDataJSON().command.type==='project-add'),
+  creationToolbar.getByRole('button',{name:'Create project',exact:true}).click()
+ ]);
+ assert.equal(createdProjectResponse.request().postDataJSON().revision,seeded.revision,'project editor must capture the final fixture revision');
+ assert.ok(createdProjectResponse.ok(),'direct project save failed: '+await createdProjectResponse.text());
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details h2')?.textContent==='Direct project');
  let directSnapshot=await (await page.request.get(url+'/api/organization')).json();
  const directProject=directSnapshot.work.projects.find(p=>p.title==='Direct project');
