@@ -18,7 +18,7 @@ export async function verifyNodePhysicsLab(browser,url){
    await lab.evaluate(async()=>{
     const {CanvasRenderer}=await import('/src/canvas/renderer.js'),original=CanvasRenderer.prototype.draw;
     CanvasRenderer.prototype.draw=function(scene,index,camera,...args){
-     window.physicsFrame={nodes:scene.nodes.map(n=>({id:n.id,x:n.x,y:n.y,pinned:Boolean(n.pinned)})),
+     window.physicsFrame={nodes:scene.nodes.map(n=>({id:n.id,x:n.x,y:n.y,radius:n.radius,markerCap:n.markerCap,pinned:Boolean(n.pinned)})),
       camera:{x:camera.x,y:camera.y,scale:camera.scale}};
      return original.call(this,scene,index,camera,...args);
     };
@@ -62,6 +62,13 @@ export async function verifyNodePhysicsLab(browser,url){
     else await lab.mouse.up();
     await tick();
    }
+   const initial=await frame();
+   // Equal descendant counts, not hierarchy depth, determine world marker size.
+   assert.ok(get(initial,'root').radius>get(initial,'product').radius);
+   assert.ok(get(initial,'product').radius>get(initial,'design').radius);
+   assert.equal(get(initial,'design').radius,get(initial,'operations').radius);
+   assert.equal(get(initial,'product').radius,get(initial,'engineering').radius);
+   assert.equal(get(initial,'roadmap').radius,12);
    const protectedIds=['product','design','roadmap','features'];
    await select('product');await click('#pin');await tick();
    assert.equal(get(await frame(),'product').pinned,true);
@@ -80,9 +87,11 @@ export async function verifyNodePhysicsLab(browser,url){
    // A pin survives hidden membership and is not inherited.
    await fit();await select('root');await click('#disclose');
    await lab.waitForFunction(()=>window.physicsFrame?.nodes.length===1);
+   assert.equal(get(await frame(),'root').radius,get(initial,'root').radius);
    await click('#disclose');
    await lab.waitForFunction(()=>window.physicsFrame?.nodes.some(n=>n.id==='product'&&n.pinned));
    assert.ok(distance(get(before,'product'),get(await frame(),'product'))<1e-6);
+   assert.equal(get(await frame(),'product').radius,get(initial,'product').radius);
    await fit();await select('product');await click('#pin');await tick();
    assert.equal(get(await frame(),'product').pinned,false);
    await fit();

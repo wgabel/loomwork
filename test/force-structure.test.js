@@ -4,6 +4,7 @@ import {Camera} from '../src/canvas/camera.js';
 import {organizationFocusCamera} from '../src/canvas/organization-focus.js';
 import {ForceStructure} from '../src/canvas/force-structure.js';
 import {createPhysicsWorkspace} from '../src/node-physics-lab/fixture.js';
+import {descendantMarkerSize} from '../src/node-physics-lab/descendant-marker-size.js';
 
 const xy=n=>({x:n.x,y:n.y});
 test('real workspace disclosure and rendering scene use the force engine',()=>{
@@ -74,4 +75,19 @@ for(const view of ['radial','cluster'])test(view+' force body size does not chan
   assert.equal(n.focusRadius,focusRadius);
   assert.equal(organizationFocusCamera(n,1200,800,camera).scale,expected,id);
  }
+});
+
+test('experimental node size represents full branch size and survives disclosure',()=>{
+ const w=createPhysicsWorkspace(),force=new ForceStructure(w,'radial',{markerSize:(n,org)=>descendantMarkerSize(org.descendantCount(n.id))});
+ const initial=force.scene(),root=initial.byId.get('root'),product=initial.byId.get('product'),design=initial.byId.get('design');
+ assert.equal(root.radius,descendantMarkerSize(22).radius);
+ assert.equal(product.radius,descendantMarkerSize(6).radius);
+ assert.equal(design.radius,descendantMarkerSize(3).radius);
+ assert.equal(design.radius,initial.byId.get('operations').radius);
+ assert.equal(initial.byId.get('roadmap').radius,12);
+ force.toggle('design');assert.equal(force.scene().byId.get('design').radius,design.radius);
+ assert.equal(force.scene().byId.get('ux').radius,12);
+ force.toggle('root');assert.equal(force.scene().byId.get('root').radius,root.radius);
+ force.toggle('root');assert.equal(force.scene().byId.get('product').radius,product.radius);
+ const ordinary=new ForceStructure(createPhysicsWorkspace());assert.equal(ordinary.scene().byId.get('root').radius,32);
 });

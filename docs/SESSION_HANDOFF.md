@@ -359,3 +359,7 @@ User approved the pinned-ancestor drag boundary in PR #95 and asked for producti
 ## Retire superseded movement experiments (2026-12-11)
 
 PR #96 merged and main CI/Pages passed at f528e5114947c674b704c7fd3cf0b9e5d3c3f267. Follow-up `engine/retire-legacy-node-motion` removes island/live-disclosure solvers and their test-only UI, redirects the legacy lab link, and benchmarks/tests the approved force engine instead. Preserve production morph, cold seeding, and all unrelated integration tests. See [Node physics rebuild](design/NODE_PHYSICS_REBUILD.md). New CI pending.
+
+## Descendant-size visual experiment (2026-12-12)
+
+PR #97 merged. User asked to experiment with node size after discussing data glyphs. Lab-only smooth bounded descendant-count sizing and a matching marker cap; production unchanged. One version in the existing lab, no selector. See [Node size experiment](design/NODE_SIZE_EXPERIMENT.md). The user also reported stiff inherited drag and wants elastic follow-through; that remains a separate unresolved behavior item. Do not treat size work as resolving it. Performance studies deferred at user request. Await visual approval and CI before production adoption.
