@@ -43,3 +43,49 @@ export function createPartnerDemo(){
     {id:'demo-work-3',title:'Validate vendor integration',projectId:'demo-project',assigneeId:'ext-systems-t',status:'todo',dependsOn:['demo-work-2']}
   ]});
 }
+
+/** Read-only example using the same node, project and journal records as a saved workspace. */
+export function createWorkDemo(){
+  const nodes=Array.from(createDemo(3,2,2).values());
+  const projects=[],items=[],history=[];
+  function project(id,title,ownerId,tasks,notes){
+    projects.push({id,title,ownerId});
+    for(const [index,[task,status]] of tasks.entries()){
+      items.push({id:id+'-task-'+index,title:task,status,projectId:id,assigneeId:ownerId});
+    }
+    for(const [day,subject,content] of notes){
+      history.push({id:id+'-note-'+day,title:subject,content,kind:'note',
+        timestamp:'2026-12-'+day+'T10:00:00Z',
+        references:[{type:'node',id:ownerId},{type:'project',id}]});
+    }
+  }
+  project('search','Search improvements','d-0',[
+    ['Review missed searches','done'],['Add synonyms','in-progress'],['Repeat search tests','todo']
+  ],[
+    ['07','Search misses common terms','Readers searched for “receipt” but the help center only indexed “invoice”. Add both terms to the billing articles.'],
+    ['14','Billing searches improved','Both terms now return the billing guide first. Check plural forms before releasing the change.']
+  ]);
+  project('export','Offline reports','d-0-t-1',[
+    ['Build CSV export','done'],['Check spreadsheet compatibility','done']
+  ],[
+    ['08','Spreadsheet check passed','The exported report preserved accented names and leading zeros in account codes when opened in Excel.']
+  ]);
+  project('welcome','First workspace tour','d-1',[
+    ['Observe first sessions','done'],['Test a shorter tour','in-progress']
+  ],[
+    ['09','People skipped the tour','Four of five testers closed the introduction before creating a project. Try showing one hint after they name their workspace.'],
+    ['15','One hint was enough','All five testers created a project without help. Two still expected to find notes inside the project menu.']
+  ]);
+  project('feedback','Feedback inbox','d-1-t-0',[
+    ['Group recent requests','in-progress'],['Choose routing rules','todo']
+  ],[
+    ['10','Requests need context','The last three export requests came from different teams. Keep the originating workspace visible when grouping similar feedback.']
+  ]);
+  project('contrast','Chart accessibility','d-2',[
+    ['Audit chart colors','done'],['Add pattern fills','done'],['Review print samples','todo']
+  ],[
+    ['11','Status colors look alike in print','The green and amber bars are nearly identical in grayscale. Try stripes for incomplete work.'],
+    ['16','Print samples ready','The striped bars are clear on the office printer. Review the smaller chart labels at actual size before sign-off.']
+  ]);
+  return new Organization(nodes,[],{projects,items},history);
+}

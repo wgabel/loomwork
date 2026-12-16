@@ -484,3 +484,7 @@ Type @ in the shared note body or title and select a suggestion. The inserted te
 
 ## Canvas action consolidation — 2026-12-16
 Selection no longer displays action buttons. The existing shared context menu owns action discovery by view and entity; focus summaries and borrowed editors retain their current lifecycle. Browser scenarios now open actions through the context menu and check grouped icons, editor transitions and draft protection.
+
+## Projects and notes demo
+
+Select **Projects and notes (demo)** in the Dataset menu for five fictional projects and eight dated notes. The read-only dataset uses normal node and project references and leaves saved workspaces untouched.

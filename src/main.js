@@ -1,4 +1,4 @@
-import {createDemo,createPartnerDemo} from './infrastructure/demo.js';
+import {createDemo,createPartnerDemo,createWorkDemo} from './infrastructure/demo.js';
 import {WorkspaceSession} from './application/workspace.js';
 import {isSpatialProjection} from './canvas/projections.js';
 import {ProjectionTransition} from './canvas/morph.js';
@@ -71,7 +71,7 @@ if(staticHosting)byId('dataset').querySelector('[value="shared"]').textContent='
 const view=()=>byId('view').value;
 const session=new WorkspaceSession(client,{
   initialMode:byId('dataset').value,
-  createDemo:mode=>mode==='large'?createDemo(16,16,40):mode==='partners'?createPartnerDemo():createDemo(),
+  createDemo:mode=>mode==='work'?createWorkDemo():mode==='large'?createDemo(16,16,40):mode==='partners'?createPartnerDemo():createDemo(),
   loadLayout:(mode,projection)=>loadLayout(localStorage,mode,projection)
 });
 const navigation=new WorkspaceNavigation({panel:byId('navigation-panel'),toggle:byId('toggle-navigation'),close:byId('close-navigation')});
