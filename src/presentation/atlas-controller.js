@@ -94,7 +94,9 @@ export class AtlasController {
     const dirty=this.editorSession.busy;
     if(!saved&&!this.editorSession.canLeave({confirmDiscard:()=>window.confirm('Discard unsaved changes?'),onPending:()=>this.announce('Wait for the current save to finish.')}))return false;
     const creation=this.creation,map=this.maps[this.deck.active];
+    const task=this.taskEditorOpen;
     this.editorPanel.close({restoreFocus});
+    if(task)this.editorPanel.finish();
     if(creation&&!saved){
       this.creation=null;
       map.selectedId=map.scene?.byId.has(creation.returnId)?creation.returnId:null;

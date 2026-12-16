@@ -44,9 +44,9 @@ export async function verifyInlineScreenshotNotes(browser,url){
         return canvas.toDataURL('image/png').split(',')[1];
       });
       const imageData=[png,largePng];
-      const shell=page.locator('#context-toolbar'),text=shell.locator('[name=history-content]');
-      const waitOpen=()=>page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&!document.querySelector('#context-toolbar').inert);
-      const waitClosed=()=>page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+      const shell=page.locator('#editor-panel'),toolbar=page.locator('#context-toolbar'),scroll=page.locator('#editor-panel-content'),text=shell.locator('[name=history-content]');
+      const waitOpen=()=>page.waitForFunction(()=>{const p=document.querySelector('#editor-panel'),w=document.querySelector('#atlas-workspace');return w.dataset.editorOpen==='true'&&!p.inert&&Math.abs((innerWidth<=600?p.clientHeight/w.clientHeight:p.clientWidth/w.clientWidth)-(innerWidth<=600 ? .48 : .4))<.005;});
+      const waitClosed=()=>page.waitForFunction(()=>{const p=document.querySelector('#editor-panel');return document.querySelector('#atlas-workspace').dataset.editorOpen==='false'&&(innerWidth<=600?p.clientHeight:p.clientWidth)<1;});
       const readSnapshot=()=>local?page.evaluate(async()=>{
         const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
         const workspace=new BrowserWorkspace();try{return await workspace.snapshot();}finally{await workspace.close();}
@@ -83,7 +83,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
           return new Promise((resolve,reject)=>{
             const frames=[],start=performance.now();let appeared=null;
             function sample(now){
-              const row=document.querySelector('#context-toolbar [data-image-id]');
+              const row=document.querySelector('#editor-panel [data-image-id]');
               if(row){
                 appeared??=now;frames.push({height:row.getBoundingClientRect().height,opacity:Number(getComputedStyle(row).opacity)});
                 if(now-appeared>350){resolve(frames);return;}
@@ -98,7 +98,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       }else{
         await shell.locator('input[type=file]').setInputFiles([{name:'first.png',mimeType:'image/png',buffer:fixture},{name:'second.png',mimeType:'image/png',buffer:Buffer.from(largePng,'base64')}]);
       }
-      await page.waitForFunction(()=>document.querySelectorAll('#context-toolbar [data-image-id]').length===2&&!document.querySelector('#context-toolbar button[type=submit]').disabled);
+      await page.waitForFunction(()=>document.querySelectorAll('#editor-panel [data-image-id]').length===2&&!document.querySelector('#editor-panel button[type=submit]').disabled);
       assert.equal(await text.count(),3);
       assert.equal(await text.nth(0).inputValue(),'Before ');
       assert.equal(await text.nth(2).inputValue(),' After');
@@ -106,7 +106,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.notEqual(ids[0],ids[1]);
       // Closing while dirty must be guarded, including a draft with images.
       page.once('dialog',dialog=>dialog.dismiss());
-      await shell.locator('[data-context-back]').click();
+      await shell.locator('#editor-panel-back').click();
       assert.equal(await shell.locator('[data-image-id]').count(),2);
       if(!local){
         const route='**/api/organization/commands';
@@ -126,19 +126,19 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.deepEqual(saved.document.blocks.filter(block=>block.type==='image').map(block=>block.id),ids);
       assert.ok(!JSON.stringify(saved).includes(png));
       for(const [i,id] of ids.entries())assert.equal(await readImage(saved.id,id),imageData[i]);
-      await shell.getByRole('button',{name:'Explore selected entity'}).click();
+      await toolbar.getByRole('button',{name:'Explore selected entity'}).click();
       await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1);
-      await shell.locator('.context-note-preview').first().click();await waitOpen();
+      await toolbar.locator('.context-note-preview').first().click();await waitOpen();
       const frames=shell.locator('.atlas-reading-body .note-image-frame');
       assert.equal(await frames.count(),2);
       for(let i=0;i<2;i++){
         const frame=frames.nth(i);await frame.scrollIntoViewIfNeeded();
-        await page.waitForFunction(i=>document.querySelectorAll('#context-toolbar .atlas-reading-body .note-image-frame')[i]?.dataset.state==='ready',i);
+        await page.waitForFunction(i=>document.querySelectorAll('#editor-panel .atlas-reading-body .note-image-frame')[i]?.dataset.state==='ready',i);
         assert.equal(await frame.locator('img').evaluate(img=>img.naturalWidth),i===0?1:1600);
       }
       const trigger=frames.nth(1).getByRole('button',{name:'View original'});
       await trigger.scrollIntoViewIfNeeded();
-      const beforeScroll=await shell.evaluate(el=>el.scrollTop);
+      const beforeScroll=await scroll.evaluate(el=>el.scrollTop);
       const beforeReads=local?await page.evaluate(()=>window.noteImageReads):reads;
       const beforeUrl=await frames.nth(1).locator('img').getAttribute('src');
       await trigger.click();
@@ -161,9 +161,9 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await page.waitForFunction(fit=>Math.abs(document.querySelector('dialog[data-screenshot-viewer] img').getBoundingClientRect().width-fit)<1,fit);
       await page.keyboard.press('Escape');
       await viewer.waitFor({state:'detached'});
-      assert.equal(await shell.getAttribute('data-editor-progress'),'1','Escape returns to the reader');
+      assert.equal(await page.locator('#atlas-workspace').getAttribute('data-editor-open'),'true','Escape returns to the reader');
       assert.equal(await trigger.evaluate(el=>el===document.activeElement),true);
-      assert.ok(Math.abs(await shell.evaluate(el=>el.scrollTop)-beforeScroll)<2,'restore reader scroll');
+      assert.ok(Math.abs(await scroll.evaluate(el=>el.scrollTop)-beforeScroll)<2,'restore reader scroll');
       assert.equal(local?await page.evaluate(()=>window.noteImageReads):reads,beforeReads,'viewer must not refetch');
       // Both database adapters use the same local export implementation.
       for(const format of ['html','json']){
@@ -187,17 +187,17 @@ export async function verifyInlineScreenshotNotes(browser,url){
           assert.deepEqual(data.attachments,ids.map((id,i)=>({id,data:imageData[i]})));
         }
       }
-      await shell.locator('[data-context-back]').click();await waitClosed();
-      await shell.getByRole('button',{name:'Exit entity focus'}).click();
+      await shell.locator('#editor-panel-back').click();await waitClosed();
+      await toolbar.getByRole('button',{name:'Exit entity focus'}).click();
       await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
       await page.waitForFunction(()=>window.notePreviewUrls.size===0);
-      await shell.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
+      await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
       assert.equal(await text.nth(0).inputValue(),'Before ');
       assert.equal(await text.nth(2).inputValue(),' After');
       await text.nth(0).fill('Edited before ');
       await text.nth(2).fill(' Edited after');
       await shell.locator('[data-image-id]').first().getByRole('button',{name:'Remove image',exact:true}).click();
-      await page.waitForFunction(()=>document.querySelectorAll('#context-toolbar [data-image-id]').length===1);
+      await page.waitForFunction(()=>document.querySelectorAll('#editor-panel [data-image-id]').length===1);
       await shell.getByRole('button',{name:'Save changes',exact:true}).click();await waitClosed();
       saved=(await readSnapshot()).history.find(entry=>entry.title===title);
       assert.equal(saved.content,'Edited before  Edited after');
@@ -205,10 +205,10 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.equal(await readImage(saved.id,ids[0]),null);
       assert.equal(await readImage(saved.id,ids[1]),largePng);
       // Discard another removal; committed bytes and note stay intact.
-      await shell.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
+      await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
       await shell.getByRole('button',{name:'Remove image',exact:true}).click();
       page.once('dialog',dialog=>dialog.accept());
-      await shell.locator('[data-context-back]').click();await waitClosed();
+      await shell.locator('#editor-panel-back').click();await waitClosed();
       assert.deepEqual((await readSnapshot()).history.find(entry=>entry.id===saved.id),saved);
       assert.equal(await readImage(saved.id,ids[1]),largePng);
       await page.waitForFunction(()=>window.notePreviewUrls.size===0);

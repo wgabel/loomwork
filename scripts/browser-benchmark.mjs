@@ -89,6 +89,8 @@ try{
  const editorShell=target=>target.locator('#context-toolbar');
  const waitEditor=target=>target.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  const waitEditorClosed=target=>target.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ const waitDock=target=>target.waitForFunction(()=>{const w=document.querySelector('#atlas-workspace'),p=document.querySelector('#editor-panel');const mobile=innerWidth<=600;return w.dataset.editorOpen==='true'&&Math.abs((mobile?p.clientHeight/w.clientHeight:p.clientWidth/w.clientWidth)-(mobile ? .48 : .4))<.005;});
+ const waitDockClosed=target=>target.waitForFunction(()=>{const w=document.querySelector('#atlas-workspace'),p=document.querySelector('#editor-panel');return w.dataset.editorOpen==='false'&&(innerWidth<=600?p.clientHeight:p.clientWidth)<1;});
  const openQuick=async(target,action)=>{
    await waitEditorClosed(target);
    await editorShell(target).locator('[data-action="'+action+'"]').click();
@@ -455,7 +457,7 @@ try{
  await installAtlasProbe(page);
  await layer('projects').click();await settle('projects');
  assert.equal(await layer('projects').getAttribute('aria-current'),'step');
- assert.equal(await page.locator('[data-landmark="companies"]').isVisible(),true);
+ assert.equal(await page.locator('.atlas-landmarks,[data-landmark]').count(),0);
  assert.equal(await page.locator('[data-surface="companies"]').evaluate(el=>el.inert),true);
  // Click actual canvas nodes, not merely list rows.
  const demoOrg=createPartnerDemo(),projectScene=buildProjectMap(demoOrg,demoOrg.work.projects);
@@ -488,7 +490,7 @@ try{
    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
   }finally{ctx.fillText=fillText;ctx.fillRect=fillRect;}
   const map=canvas.getBoundingClientRect();
-  const reserved=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, .atlas-landmarks [data-landmark], [data-surface=projects] .canvas-controls, [data-surface=projects] .atlas-context-label')].filter(el=>!el.hidden).map(el=>{
+  const reserved=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, #navigation-panel, [data-surface=projects] .canvas-controls, [data-surface=projects] .atlas-context-label')].filter(el=>!el.hidden).map(el=>{
    const r=el.getBoundingClientRect();
    return {left:r.left-map.left,top:r.top-map.top,right:r.right-map.left,bottom:r.bottom-map.top};
   }).filter(r=>r.right>r.left&&r.bottom>r.top);
@@ -542,7 +544,7 @@ try{
  await verifyIdleCanvases('Projects');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-projects.png')});
  await layer('notes').click();await settle('notes');
- assert.equal(await page.locator('[data-landmark="projects"]').isVisible(),true);
+ assert.equal(await page.locator('.atlas-landmarks,[data-landmark]').count(),0);
  assert.ok((await page.locator('#history-scope').textContent()).includes('example'));
  assert.equal(await page.locator('[data-surface=notes] #context-toolbar').count(),1);
  assert.equal(await page.locator('#context-toolbar').count(),1);
@@ -563,15 +565,14 @@ try{
  await historyToolbar.getByRole('button',{name:'Explore selected entity'}).click();
  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await historyToolbar.locator('.context-note-preview').count(),1);
- await historyToolbar.locator('.context-note-preview').click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
- assert.match(await historyToolbar.locator('.context-atlas-reading').textContent(),/Example note · not saved/);
- await historyToolbar.locator('[data-context-back]').click();await waitEditorClosed(page);
+ await historyToolbar.locator('.context-note-preview').click();await waitDock(page);
+ assert.match(await page.locator('#editor-panel .context-atlas-reading').textContent(),/Example note · not saved/);
+ await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  await historyToolbar.getByRole('button',{name:'Exit entity focus'}).click();
  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  await verifyIdleCanvases('History');
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'atlas-history.png')});
- await page.locator('[data-landmark="projects"]').click();await settle('projects');
+ await layer('projects').click();await settle('projects');
  assert.equal(await page.locator('#project-zoom').textContent(),savedProjectZoom);
  await layer('companies').click();await settle('companies');
  assert.equal(await page.locator('#zoom').textContent(),savedZoom);
@@ -719,9 +720,9 @@ try{
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.entityId==='d-0'&&document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
  await toolbar.locator('[data-action=create-project]').click();
  await settle('projects');
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await waitDock(page);
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- const creationToolbar=page.locator('#context-toolbar');
+ const creationToolbar=page.locator('#editor-panel');
  await creationToolbar.locator('[name="project-title"]').fill('Direct project');
  assert.equal(await creationToolbar.locator('[name="project-owner"]').inputValue(),'d-0');
  await creationToolbar.locator('summary').filter({hasText:'Participants'}).click();
@@ -733,28 +734,28 @@ try{
  ]);
  assert.equal(createdProjectResponse.request().postDataJSON().revision,seeded.revision,'project editor must capture the final fixture revision');
  assert.ok(createdProjectResponse.ok(),'direct project save failed: '+await createdProjectResponse.text());
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details h2')?.textContent==='Direct project');
+ await waitDockClosed(page);await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Direct project');
  let directSnapshot=await (await page.request.get(url+'/api/organization')).json();
  const directProject=directSnapshot.work.projects.find(p=>p.title==='Direct project');
  assert.equal(directProject.ownerId,'d-0');assert.deepEqual(directProject.participantIds,['d-0-t-0']);
- await creationToolbar.getByRole('button',{name:'Add task',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await toolbar.getByRole('button',{name:'Add task',exact:true}).click();
+ await waitDock(page);
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  assert.equal(await creationToolbar.getAttribute('data-entity-id'),directProject.id);
  assert.equal(await creationToolbar.locator('[name="work-assignee"]').inputValue(),'d-0');
  await creationToolbar.locator('[name="work-title"]').fill('Direct task');
  await creationToolbar.locator('[name="work-assignee"]').selectOption('d-0-t-0');
  await creationToolbar.getByRole('button',{name:'Create task',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details h2')?.textContent==='Direct task');
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Direct task');await waitDock(page);
  directSnapshot=await (await page.request.get(url+'/api/organization')).json();
  const directTask=directSnapshot.work.items.find(i=>i.title==='Direct task');
  assert.equal(directTask.projectId,directProject.id);assert.equal(directTask.assigneeId,'d-0-t-0');
  // Task selection exposes the existing live editor in an animated split.
- await page.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.taskEditor==='open');
- const taskPanel=page.locator('#task-editor-panel');
+ await page.waitForFunction(()=>document.querySelector('#editor-panel').dataset.mode==='task');
+ const taskPanel=page.locator('#editor-panel');
  await taskPanel.locator('[name=work-edit-title]').waitFor({state:'visible'});
- const split=await page.evaluate(()=>({canvas:document.querySelector('#canvas').getBoundingClientRect().width,stage:document.querySelector('#atlas-stage').clientWidth,panel:document.querySelector('#task-editor-panel').getBoundingClientRect().width}));
- assert.ok(split.canvas<split.stage&&split.panel>0);
+ const split=await page.evaluate(()=>({canvas:document.querySelector('#canvas').getBoundingClientRect().width,stage:document.querySelector('#atlas-workspace').clientWidth,panel:document.querySelector('#editor-panel').getBoundingClientRect().width}));
+ assert.ok(Math.abs(split.canvas/split.stage-.6)<.005&&Math.abs(split.panel/split.stage-.4)<.005);
  for(const title of ['Direct task revised','Direct task']){
    await taskPanel.locator('[name=work-edit-title]').fill(title);
    await taskPanel.getByRole('button',{name:'Save work item',exact:true}).click();
@@ -762,7 +763,7 @@ try{
  }
  await layer('notes').click();
  await settle('notes');await page.click('#history-new');
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await waitDock(page);
  assert.match(await creationToolbar.locator('.history-references').textContent(),/Direct task/);
  await creationToolbar.locator('[name=history-title]').fill('Cancelled note');
  page.once('dialog',dialog=>dialog.dismiss());
@@ -770,16 +771,16 @@ try{
  assert.equal(await creationToolbar.locator('[name=history-title]').inputValue(),'Cancelled note');
  page.once('dialog',dialog=>dialog.accept());
  await creationToolbar.getByRole('button',{name:'Cancel',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ await waitDockClosed(page);
  await layer('projects').click();await settle('projects');
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  // R0 characterization: project editor retains a draft when navigation is cancelled,
  // surfaces a rejected save, and prevents layer changes while a save is pending.
- await openQuick(page,'edit-work');
+ await toolbar.locator('[data-action=edit-work]').click();await waitDock(page);
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- const projectTitleInput=page.locator('#context-toolbar input[name="project-edit-title"]');
- const projectTitleSave=page.locator('#context-toolbar').getByRole('button',{name:'Save project',exact:true});
+ const projectTitleInput=page.locator('#editor-panel input[name="project-edit-title"]');
+ const projectTitleSave=page.locator('#editor-panel').getByRole('button',{name:'Save project',exact:true});
  await projectTitleInput.fill('Browser project revised');
  page.once('dialog',dialog=>dialog.dismiss());
  await layer('notes').click();
@@ -789,7 +790,7 @@ try{
   status:409,contentType:'application/json',body:JSON.stringify({error:'Revision conflict; reload and retry'})
  }),{times:1});
  await projectTitleSave.click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar [role="status"]').textContent.includes('Revision conflict'));
+ await page.waitForFunction(()=>document.querySelector('#editor-panel [role="status"]').textContent.includes('Revision conflict'));
  assert.equal(await projectTitleInput.inputValue(),'Browser project revised');
  assert.equal(await projectTitleSave.isEnabled(),true);
  let releaseProjectSave,projectSaveStarted;
@@ -807,15 +808,15 @@ try{
   await layer('notes').click();
   assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'projects');
  }finally{releaseProjectSave();}
- await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project revised'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ await waitDockClosed(page);await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project revised');
  // The accepted revision must announce success visibly, not only in a backing form.
  assert.equal(await page.locator('#atlas-details [role="status"]').textContent(),'Changes saved');
  assert.equal(await page.locator('#workspace-action-status').textContent(),'Changes saved');
  assert.equal(await page.locator('#workspace-action-status').isVisible(),true);
  assert.notEqual(await page.locator('#details [role="status"]').textContent(),'Changes saved','Project save must not announce success in the hidden Structure inspector');
- await openQuick(page,'edit-work');
+ await toolbar.locator('[data-action=edit-work]').click();await waitDock(page);
  await projectTitleInput.fill('Browser project');await projectTitleSave.click();
- await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ await waitDockClosed(page);await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  await page.click('#root');await settle('companies');
  const snapshot=await (await page.request.get(url+'/api/organization')).json();
  assert.equal(snapshot.records.find(n=>n.id==='browser-sync').color,'#ab12cd');
@@ -834,9 +835,9 @@ try{
  // The notepad is a real sibling pane: sample BOTH painted rectangles
  // through the slide, not merely an expanded overlay at the endpoint.
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
- const notePanel=page.locator('#note-capture-panel');
+ const notePanel=page.locator('#editor-panel');
  const noteFrames=await toolbar.locator('[data-action=create-note]').evaluate(async button=>{
-   const pane=document.querySelector('#note-capture-panel'),canvas=document.querySelector('#canvas'),workspace=document.querySelector('#atlas-workspace');
+   const pane=document.querySelector('#editor-panel'),canvas=document.querySelector('#canvas'),workspace=document.querySelector('#atlas-workspace');
    const frames=[],start=performance.now(),sample=()=>{const p=pane.getBoundingClientRect(),c=canvas.getBoundingClientRect();return {width:p.width,canvas:c.width,gap:p.left-c.right,total:workspace.clientWidth,layer:document.querySelector('#atlas-stage').dataset.layer};};
    frames.push(sample());button.click();
    return new Promise(resolve=>{function tick(now){frames.push(sample());if(now-start>420)resolve(frames);else requestAnimationFrame(tick);}requestAnimationFrame(tick);});
@@ -847,7 +848,7 @@ try{
  assert.ok(Math.abs(splitNote.width/splitNote.total-.4)<.005&&Math.abs(splitNote.canvas/splitNote.total-.6)<.005,'exact 40/60 desktop split');
  assert.equal(await notePanel.getAttribute('data-entity-id'),'d-0');
  assert.equal(await notePanel.locator('[name=history-title],[name=history-time],[name=history-kind],.history-references').count(),0);
- await page.waitForFunction(()=>document.querySelector('#note-capture-panel [name=history-content]')===document.activeElement);
+ await page.waitForFunction(()=>document.querySelector('#editor-panel [name=history-content]')===document.activeElement);
  assert.equal(await notePanel.locator('[name=history-content]').evaluate(el=>el===document.activeElement),true);
  assert.equal(await toolbar.isVisible(),false);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'desktop-docked-notepad.png')});
@@ -857,7 +858,7 @@ try{
  await notePanel.getByRole('button',{name:'Back',exact:true}).click();
  assert.equal(await notePanel.locator('[name=history-content]').inputValue(),noteText);
  await notePanel.getByRole('button',{name:'Save',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#atlas-workspace').dataset.noteOpen==='false'&&document.querySelector('#note-capture-panel').getBoundingClientRect().width<1);
+ await page.waitForFunction(()=>document.querySelector('#atlas-workspace').dataset.editorOpen==='false'&&document.querySelector('#editor-panel').getBoundingClientRect().width<1);
  assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'companies');
  assert.equal(await page.locator('#details h2').textContent(),'Engineering');
  const captured=(await (await page.request.get(url+'/api/organization')).json()).history.find(n=>n.title==='Engineering meeting');
@@ -875,13 +876,13 @@ try{
  assert.equal(await page.locator('#history-empty').isVisible(),false);
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Engineering meeting'}).first().click();
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Engineering meeting');
- await creationToolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitEditor(page);
+ await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitDock(page);
  assert.match(await creationToolbar.locator('.history-references').textContent(),/Engineering/);
  await page.getByRole('combobox',{name:'Reference type',exact:true}).selectOption('project');
  await page.getByRole('searchbox',{name:'Find reference'}).fill('Browser project');
  await page.getByRole('button',{name:'Add reference',exact:true}).click();
  await creationToolbar.getByRole('button',{name:'Save changes',exact:true}).click();
- await waitEditorClosed(page);
+ await waitDockClosed(page);
  const journal=await (await page.request.get(url+'/api/organization')).json();
  const entry=journal.history.find(n=>n.title==='Engineering meeting');
  assert.equal(entry.content,noteText);
@@ -891,23 +892,23 @@ try{
  assert.equal(entry.references[1].type,'project');
  assert.equal(await page.locator('#atlas-navigation .nav-item').count(),1);
  await page.locator('#context-toolbar').getByRole('button',{name:'Edit history entry',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await waitDock(page);
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- assert.equal(await page.locator('#context-toolbar [name=history-content]').inputValue(),noteText);
+ assert.equal(await page.locator('#editor-panel [name=history-content]').inputValue(),noteText);
  const revisedNote=noteText+'\nRevised decision';
- await page.locator('#context-toolbar [name=history-content]').fill(revisedNote);
- await page.locator('#context-toolbar').getByRole('button',{name:'Save changes',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details [role=status]')?.textContent==='Changes saved');
+ await page.locator('#editor-panel [name=history-content]').fill(revisedNote);
+ await page.locator('#editor-panel').getByRole('button',{name:'Save changes',exact:true}).click();
+ await waitDockClosed(page);await page.waitForFunction(()=>document.querySelector('#atlas-details [role=status]')?.textContent==='Changes saved');
  const editedEntry=(await (await page.request.get(url+'/api/organization')).json()).history.find(n=>n.id===entry.id);
  assert.deepEqual(editedEntry.document,{version:1,blocks:[{type:'text',text:revisedNote}]});
  assert.equal(editedEntry.content,revisedNote);
  await page.locator('#context-toolbar').getByRole('button',{name:'Explore selected entity'}).click();
  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1);
- await page.locator('#context-toolbar .context-note-preview').first().click();await waitEditor(page);
- const noteReader=page.locator('#context-toolbar .atlas-reading-body');
+ await page.locator('#context-toolbar .context-note-preview').first().click();await waitDock(page);
+ const noteReader=page.locator('#editor-panel .atlas-reading-body');
  assert.equal(await noteReader.textContent(),revisedNote);
  assert.equal(await noteReader.locator('img,script').count(),0,'note markup remains literal text');
- await page.locator('#context-toolbar [data-context-back]').click();await waitEditorClosed(page);
+ await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  await layer('companies').click();await settle('companies');
  // Explicitly select a populated branch; portals must use native controls and
  // the same source identity and scope as the ordinary layer transition.
@@ -1295,15 +1296,15 @@ try{
   await mobile.evaluate(()=>{const input=document.querySelector('#view');input.value='radial';input.dispatchEvent(new Event('change'));});
   await mobile.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#folder-table').hidden);
   await mobileToolbar.locator('[data-action=create-note]').tap();
-  const mobileNote=mobile.locator('#note-capture-panel');
-  await mobile.waitForFunction(()=>{const panel=document.querySelector('#note-capture-panel'),workspace=document.querySelector('#atlas-workspace');return workspace.dataset.noteOpen==='true'&&Math.abs(panel.getBoundingClientRect().height/workspace.clientHeight-.48)<.005;});
+  const mobileNote=mobile.locator('#editor-panel');
+  await mobile.waitForFunction(()=>{const panel=document.querySelector('#editor-panel'),workspace=document.querySelector('#atlas-workspace');return workspace.dataset.editorOpen==='true'&&Math.abs(panel.getBoundingClientRect().height/workspace.clientHeight-.48)<.005;});
   assert.equal(await mobile.locator('#atlas-stage').getAttribute('data-layer'),'companies');
   assert.equal(await mobileNote.getAttribute('data-entity-id'),'d-0');
   assert.equal(await mobileNote.locator('[name=history-title],[name=history-time],[name=history-kind],.history-references').count(),0);
-  const mobileSplit=await mobile.evaluate(()=>{const c=document.querySelector('#canvas').getBoundingClientRect(),p=document.querySelector('#note-capture-panel').getBoundingClientRect();return {gap:p.top-c.bottom,canvasWidth:c.width,paneWidth:p.width};});
+  const mobileSplit=await mobile.evaluate(()=>{const c=document.querySelector('#canvas').getBoundingClientRect(),p=document.querySelector('#editor-panel').getBoundingClientRect();return {gap:p.top-c.bottom,canvasWidth:c.width,paneWidth:p.width};});
   assert.ok(Math.abs(mobileSplit.gap)<2&&Math.abs(mobileSplit.canvasWidth-mobileSplit.paneWidth)<2,'mobile notepad is a non-overlapping vertical split');
   await mobileNote.getByRole('button',{name:'Back',exact:true}).click();
-  await mobile.waitForFunction(()=>document.querySelector('#atlas-workspace').dataset.noteOpen==='false'&&document.querySelector('#note-capture-panel').getBoundingClientRect().height<1);
+  await mobile.waitForFunction(()=>document.querySelector('#atlas-workspace').dataset.editorOpen==='false'&&document.querySelector('#editor-panel').getBoundingClientRect().height<1);
   await mobile.reload();
   await mobile.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  }

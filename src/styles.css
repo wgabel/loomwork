@@ -293,7 +293,7 @@ canvas.dragging { cursor:grabbing; }
 .atlas-context-anchor[data-entity-type=ticket][data-status=todo] .anchor-marker {background:transparent;}
 .anchor-name {min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px;}
 .atlas-stage[data-anchor-visible=true] .atlas-surface[data-position=active] .atlas-context-label {left:8px;top:56px;}
-.atlas-stage[data-anchor-visible=true] .atlas-surface[data-position=active] #project-scope {position:absolute;}
+
 @media(max-width:600px){.atlas-context-anchor{max-width:calc(100% - 64px);}}
 
 /* Context actions must retain their 44px targets even when new links are
