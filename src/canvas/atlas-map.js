@@ -16,6 +16,7 @@ export class AtlasMap {
     this.canvas=canvas;this.output=output;this.kind=kind;this.theme=theme;this.onSelect=onSelect;this.canSelect=canSelect;this.onDeselect=onDeselect;
     this.ctx=canvas.getContext('2d',{alpha:false});this.camera=new Camera();this.viewport=new ViewportRuntime(this.camera,{boundedCamera:true,onState:state=>{if(this.active)canvas.dataset.cameraTransition=state;},draw:now=>this.draw(now)});this.motion=this.viewport.motion;canvas.dataset.cameraTransition='idle';this.width=1;this.height=1;
     this.selectedId=null;this.initial=true;this.resolveOverlay=null;this.presentOverlay=null;
+    this.referenceRegions=[];this.onReference=null;
     this.toolbar=null;this.contextMenu=null;this.editorOpen=()=>false;this.taskEditing=()=>false;this.exploration=new RevealMotion();this.focusId=null;this.returnPose=null;this.correctionPending=false;
     this.labelMotion=new LabelMotion();this.reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
     this.surface=document.querySelector('[data-surface="'+kind+'"]');this.layerMorph=layerMorph;
@@ -31,12 +32,13 @@ export class AtlasMap {
   get index(){return this.viewport.index;}
   get active(){return this.surface?.dataset.position==='active';}
   gesturesEnabled(){return this.active&&!this.layerMorph?.active&&(!this.editorOpen()||this.taskEditing())&&this.focusId===null;}
-  reset(){this.leaveFocus({restore:false,immediate:true});this.labelMotion.reset();this.cancelMotion();this.initial=true;this.selectedId=null;this.viewport.setScene(null);this.invalidate();}
+  reset(){this.referenceRegions=[];this.leaveFocus({restore:false,immediate:true});this.labelMotion.reset();this.cancelMotion();this.initial=true;this.selectedId=null;this.viewport.setScene(null);this.invalidate();}
   resize(){
     if(!this.active)return;
     const w=Math.max(1,this.canvas.clientWidth),h=Math.max(1,this.canvas.clientHeight);
     const changed=w!==this.width||h!==this.height,retarget=changed&&this.motion.active&&this.scene?.byId.get(this.selectedId);
     if(changed&&this.returnPose){this.returnPose.x+=(w-this.width)/2;this.returnPose.y+=(h-this.height)/2;}
+    if(changed)this.referenceRegions=[];
     this.viewport.resize(w,h);
     const size=resizeCanvasBackingStore(this.canvas,this.viewport.width,this.viewport.height,window.devicePixelRatio);
     this.width=size.width;this.height=size.height;this.dpr=size.dpr;
@@ -47,6 +49,7 @@ export class AtlasMap {
   }
   setScene(scene,{refit=false}={}){
     const previous=this.scene?.byId.get(this.focusId);
+    this.referenceRegions=[];
     this.viewport.setScene(scene);
     if(!scene.byId.has(this.selectedId)){this.leaveFocus({restore:false});this.selectedId=null;}
     if(!this.active){if(refit)this.initial=true;return;}
@@ -74,11 +77,20 @@ export class AtlasMap {
   select(id,{center=false}={}){
     const node=this.scene?.byId.get(id);if(!node||node.kind==='structure'||!this.canSelect(id))return false;if(id!==this.selectedId)this.leaveFocus({restore:false});this.selectedId=id;this.onSelect(node);if(center&&this.focusId!==id)this.center(node,true);this.invalidate();return true;
   }
+  referenceAt(point){
+    if(this.kind!=='notes')return null;
+    return this.referenceRegions.find(({box})=>point.x>=box.left&&point.x<=box.right&&point.y>=box.top&&point.y<=box.bottom)??null;
+  }
   hitTest(point,options={}){
+    // Right-click/hold on a reference belongs to its note, not empty canvas.
+    const reference=this.referenceAt(point);
+    if(reference)return this.scene?.byId.get(reference.noteId)??null;
     return this.viewport.pick(point,{touch:options.touch,mouseTolerance:7,touchTolerance:14,minOpacity:null,
       eligible:n=>n.kind!=='structure'&&(this.kind==='notes'||n.kind==='project'||this.camera.scale>=.18)});
   }
   pick(point,options={}){
+    const reference=this.referenceAt(point);
+    if(reference&&this.onReference){this.onReference(reference.ref);return null;}
     const node=this.hitTest(point,options);
     if(!node){this.onDeselect();return null;}
     if(!this.select(node.id,{center:true}))return null;return node;
@@ -140,6 +152,7 @@ export class AtlasMap {
     let overlay=null,paintedAnchor=null;
     drawAtlas(this.ctx,this.scene,this.index,this.camera,this.selectedId,this.width,this.height,this.dpr,this.theme,this.kind,{
       motion:this.labelMotion,now,reducedMotion:this.reducedMotion.matches||!active,reserved:reserved??[],focusProgress:this.exploration.value,
+      resolveReferences:regions=>{this.referenceRegions=regions;},
       resolveOverlay:active&&reserved!==null&&this.resolveOverlay?(anchor,labels)=>{paintedAnchor=anchor;return overlay=this.resolveOverlay(anchor,labels,reserved);}:null
     });
     if(active){
