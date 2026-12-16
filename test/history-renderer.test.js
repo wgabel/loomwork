@@ -8,8 +8,8 @@ import {SpatialIndex} from '../src/canvas/spatial.js';
 
 const scene=buildHistoryMap(exampleHistory),index=new SpatialIndex(scene.nodes);
 const theme={background:'#10151e',edge:'#40516a',label:'#cbd5e1',muted:'#9aa8bb',selection:'#8eafff',font:'12px system-ui'};
-function draw(id,centerId=id){
-  const c=new Camera(),node=scene.byId.get(centerId);c.scale=1.5;c.center(node.x,node.y,800,600);
+function draw(id,centerId=id,scale=1.5){
+  const c=new Camera(),node=scene.byId.get(centerId);c.scale=scale;c.center(node.x,node.y,800,600);
   const rows=[],ctx={font:'',measureText:s=>({width:s.length*6}),fillText(...args){rows.push(args);}};
   for(const name of ['setTransform','fillRect','beginPath','moveTo','lineTo','stroke','fill','arc','closePath'])ctx[name]=()=>{};
   const overlays=[];
@@ -36,4 +36,14 @@ test('history timeline labels use two-digit day and full English month name',()=
   assert.ok(rows.some(r=>r[0]==='02/December'));
   assert.ok(rows.some(r=>r[0]==='03/December'));
   assert.ok(!rows.some(r=>r[0]==='12/02'));
+});
+
+test('full month names do not overlap at overview zoom',()=>{
+  const {rows}=draw(null,'example-note-1',.34);
+  const dates=rows.filter(r=>/^\d{2}\/[A-Za-z]+$/.test(r[0]));
+  assert.ok(dates.length>1);
+  for(let i=1;i<dates.length;i++){
+    const [previous,x]=dates[i-1],[current,nextX]=dates[i];
+    assert.ok(nextX-x>=(previous.length+current.length)*3+8);
+  }
 });
