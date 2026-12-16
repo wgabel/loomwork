@@ -10,7 +10,7 @@ function setup({eligible=true,node=false}={}){
     camera:{scale:1,pan(){calls.pan++;},gesture(){calls.pinch++;},zoomAt(){}},invalidate(){},
     pick(){calls.pick++;},focus(){},dragCandidate:()=>node?{id:'n'}:null,
     beginNodeDrag:()=>{calls.drag++;return {move(){},finish(){},cancel(){}};},
-    contextMenu:{eligible:()=>eligible&&!node,open:(_point,options)=>{assert.equal(options.touch,true);calls.open++;return true;},keyboard:()=>{calls.keyboard++;return true;}}
+    contextMenu:{eligible:()=>eligible,open:(_point,options)=>{assert.equal(options.touch,true);calls.open++;return true;},keyboard:()=>{calls.keyboard++;return true;}}
   });
   const pointer=(type,{id=1,x=100,y=100}={})=>{
     const e=new Event(type,{cancelable:true});
@@ -37,10 +37,15 @@ test('tap, pan, second touch and cancellation do not open a background menu',t=>
     t.mock.timers.tick(600);assert.equal(calls.open,0,finish);dispose();
   }
 });
-test('node long hold remains drag; read-only blank touch has no context action',t=>{
+test('moving after a node hold drags, stationary release opens its menu, and read-only blank touch stays inert',t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const n=setup({node:true});n.pointer('pointerdown');t.mock.timers.tick(500);
-  assert.equal(n.calls.drag,1);assert.equal(n.calls.open,0);n.pointer('pointerup');n.dispose();
+  assert.equal(n.calls.drag,0);assert.equal(n.calls.open,0);
+  n.pointer('pointermove',{x:120});n.pointer('pointerup',{x:120});
+  assert.equal(n.calls.drag,1);assert.equal(n.calls.open,0);n.dispose();
+  const stationary=setup({node:true});stationary.pointer('pointerdown');t.mock.timers.tick(500);
+  stationary.pointer('pointerup');
+  assert.equal(stationary.calls.open,1);assert.equal(stationary.calls.drag,0);assert.equal(stationary.calls.pick,0);stationary.dispose();
   const r=setup({eligible:false});r.pointer('pointerdown');t.mock.timers.tick(500);
   assert.equal(r.calls.open,0);r.pointer('pointerup');r.dispose();
 });

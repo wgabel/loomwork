@@ -111,9 +111,20 @@ try{
  const waitEditorClosed=target=>target.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  const waitDock=target=>target.waitForFunction(()=>{const w=document.querySelector('#atlas-workspace'),p=document.querySelector('#editor-panel');const mobile=innerWidth<=600;return w.dataset.editorOpen==='true'&&Math.abs((mobile?p.clientHeight/w.clientHeight:p.clientWidth/w.clientWidth)-(p.dataset.document==='true' ? .7 : mobile ? .48 : .4))<.005;});
  const waitDockClosed=target=>target.waitForFunction(()=>{const w=document.querySelector('#atlas-workspace'),p=document.querySelector('#editor-panel');return w.dataset.editorOpen==='false'&&(innerWidth<=600?p.clientHeight:p.clientWidth)<1;});
+ const openSelectedMenu=async target=>{
+   await target.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer!=='companies'||document.querySelector('#canvas').dataset.transition==='idle');
+   const folder=await target.locator('#atlas-stage').getAttribute('data-layer')==='companies'&&await target.locator('#folder-table').isVisible();
+   const viewport=folder?'#folder-grid':'#canvas';
+   await target.locator(viewport).focus();
+   await target.keyboard.press('Shift+F10');
+   const menu=target.locator('#canvas-context-menu');
+   await menu.waitFor({state:'visible'});
+   return menu;
+ };
+ const chooseAction=async(target,id)=>(await openSelectedMenu(target)).locator('[data-action="'+id+'"]').click();
  const openQuick=async(target,action)=>{
    await waitEditorClosed(target);
-   await editorShell(target).locator('[data-action="'+action+'"]').click();
+   await chooseAction(target,action);
    await waitEditor(target);
  };
 
@@ -356,15 +367,6 @@ try{
  assert.ok(nearLabels.some(r=>r.text==='Engineering'&&r.font.includes('14px')&&r.argCount===3));
  assert.ok(!nearLabels.some(r=>/\bchildren?\b/.test(r.text)&&r.font.includes('12px')));
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'company-focus.png')});
- const openSelectedMenu=async target=>{
-   const viewport=await target.locator('#folder-table').isVisible()?'#folder-grid':'#canvas';
-   await target.locator(viewport).focus();
-   await target.keyboard.press('Shift+F10');
-   const menu=target.locator('#canvas-context-menu');
-   await menu.waitFor({state:'visible'});
-   return menu;
- };
- const chooseAction=async(target,id)=>(await openSelectedMenu(target)).locator('[data-action="'+id+'"]').click();
  const toolbar=page.locator('#context-toolbar');
  await toolbar.waitFor({state:'hidden'});
  assert.equal(await toolbar.getAttribute('data-entity-id'),'d-0');

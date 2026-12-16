@@ -67,7 +67,10 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     clearHold();candidate=null;backgroundOpened=false;dragArmed=false;
     canvas.classList.remove('dragging','moving-node');
     if(nodeDrag){const session=nodeDrag;nodeDrag=null;if(e.type==='pointerup')session.finish();else session.cancel();invalidate();return;}
-    if(heldNode&&e.type==='pointerup'&&contextMenu?.open(position(e),{touch:true}))return;
+    if(heldNode&&e.type==='pointerup'){
+      const point=position(e),options={touch:true};
+      if(contextMenu?.eligible(point,options)&&contextMenu.open(point,options))return;
+    }
     if(enabled()&&!dragged&&!wasPinch&&e.type==='pointerup'){
       if(e.pointerType==='mouse')pendingMouse=position(e);
       else pick(position(e),{touch:e.pointerType==='touch'});
