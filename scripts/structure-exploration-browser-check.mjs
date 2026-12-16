@@ -3,9 +3,7 @@ import assert from 'node:assert/strict';
 /** Read actual canvas drawing calls and DOM geometry across a focus round trip.
  * This is intentionally outside performance timing. */
 export async function verifyStructureExploration(page){
-  const toolbar=page.locator('#context-toolbar');
-  await toolbar.waitFor({state:'visible'});
-  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar')).opacity)===1&&document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
+  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
   const frames=await page.evaluate(async()=>{
     const canvas=document.querySelector('#canvas'),shell=document.querySelector('#context-toolbar'),ctx=canvas.getContext('2d');
     const original=ctx.arc,selection=getComputedStyle(document.documentElement).getPropertyValue('--accent-selection').trim().toLowerCase();
@@ -24,7 +22,9 @@ export async function verifyStructureExploration(page){
         side:shell.dataset.side,box:{left:b.left-a.left,top:b.top-a.top,right:b.right-a.left,bottom:b.bottom-a.top},zoom:document.querySelector('#zoom').textContent};
     };
     async function travel(focused){
-      shell.querySelector('[data-action=explore]').click();
+      canvas.focus();
+      canvas.dispatchEvent(new KeyboardEvent('keydown',{key:'F10',shiftKey:true,bubbles:true,cancelable:true}));
+      document.querySelector('#canvas-context-menu [data-action=explore]').click();
       const list=[];
       for(let i=0;i<240;i++){
         ring=null;await next();const value=read();list.push(value);

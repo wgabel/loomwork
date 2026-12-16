@@ -623,3 +623,7 @@ canvas.dragging { cursor:grabbing; }
 .mention-links:empty {display:none}
 .mention-links span {display:flex;max-width:100%;background:var(--surface-control);border-radius:var(--radius-control)}
 .mention-links button {color:var(--accent-action);overflow-wrap:anywhere;min-width:0}
+.canvas-context-menu-actions button {gap:9px;min-width:0;}
+.canvas-context-menu-actions svg {width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;}
+.canvas-context-divider {width:auto;align-self:stretch;border:0;border-top:1px solid var(--border-subtle);margin:3px 4px;}
+.context-toolbar[data-docked=true][data-visible=false] {display:none;}
