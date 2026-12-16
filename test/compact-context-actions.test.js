@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import * as toolbar from '../src/presentation/context-toolbar.js';
 import * as summaries from '../src/presentation/exploration-summaries.js';
 
-const model={node:{id:'n',name:'Node'},parent:{id:'p'},actions:[{type:'add'}],children:['c'],links:[],linkCandidates:[],contextCounts:{projects:2,history:1}};
+const model={node:{id:'n',name:'Node'},parent:{id:'p'},actions:[{type:'add'}],children:['c'],links:[],linkCandidates:[],contextCounts:{projects:2,history:1},work:{canCreateProject:true}};
 test('Structure and atlas quick actions omit the secondary menu',()=>{
-  assert.deepEqual(toolbar.structureContextActions(model,true),['edit','add','explore']);
-  assert.deepEqual(toolbar.structureContextActions(model,true,{spatial:false}),['edit','add','focus']);
+  assert.deepEqual(toolbar.structureContextActions(model,true),['edit','add','create-project','create-note','explore']);
+  assert.deepEqual(toolbar.structureContextActions(model,true,{spatial:false}),['edit','add','create-project','create-note','focus']);
   assert.deepEqual(toolbar.atlasContextActions({kind:'project'},true,'projects'),['edit-work','add-task','explore']);
 });
 test('open work partition counts blocked only once and omits completed tasks',()=>{

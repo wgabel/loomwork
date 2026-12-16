@@ -12,7 +12,13 @@ test('unanchored creation opens below its initiating control and stays inside vi
 test('creation does not overlap its initiating control when vertical space is insufficient',()=>{
   assert.equal(placement.creationContextPosition({left:10,top:80,right:100,bottom:100},{width:192,height:150},{left:0,top:0,right:320,bottom:220}),null);
 });
-test('root and work capabilities do not leak into selected-node quick actions',()=>{
+test('project and note creation are explicit while root and task creation stay out of Structure quick actions',()=>{
   const model={node:{id:'root',name:'Root'},actions:[{type:'add'}],canAddExternal:true,work:{canCreateProject:true,canCreateItem:true}};
-  assert.deepEqual(structureContextActions(model,true),['edit','add','explore']);
+  assert.deepEqual(structureContextActions(model,true),['edit','add','create-project','create-note','explore']);
+});
+
+test('read-only selections expose neither creation action; project eligibility is honored',()=>{
+  const model={node:{id:'n',name:'Node'},actions:[],work:{canCreateProject:false}};
+  assert.deepEqual(structureContextActions(model,true),['edit','create-note','explore']);
+  assert.deepEqual(structureContextActions(model,false),['explore']);
 });

@@ -305,7 +305,7 @@ try{
  const toolbar=page.locator('#context-toolbar');
  await toolbar.waitFor({state:'visible'});
  assert.equal(await toolbar.getAttribute('data-entity-id'),'d-0');
- assert.equal(await toolbar.locator('.context-action').count(),3);
+ assert.equal(await toolbar.locator('.context-action').count(),5);
  await verifyStructureExploration(page);
  const toolbarSize=await toolbar.boundingBox();
  const beforeToolbarZoom=parseFloat(await page.locator('#zoom').textContent());
@@ -371,7 +371,7 @@ try{
  assert.equal(await folderShell.getAttribute('data-docked'),'true');
  assert.equal(await folderShell.getByRole('button',{name:'Explore selected entity'}).count(),0);
  assert.equal(await folderShell.getByRole('button',{name:'Edit selected color'}).count(),0);
- assert.equal(await folderShell.locator('.context-action').count(),3);
+ assert.equal(await folderShell.locator('.context-action').count(),5);
  assert.equal(await folderShell.locator('[data-action=more],[data-context-choice]').count(),0);
  await grid.focus();await page.keyboard.press('Enter');await waitEditor(page);
  assert.equal(await folderShell.locator('[name=entity-name]').isVisible(),true);
@@ -677,18 +677,16 @@ try{
  await executeFixture({type:'project-update',id:'browser-project',color:'#8459dd'});
  await executeFixture({type:'work-add',id:'browser-task',title:'Browser task',projectId:'browser-project',assigneeId:'browser-sync',status:'in-progress'});
  await page.waitForFunction(()=>document.querySelector('#details [data-context-section=relationships]')?.textContent.includes('Engineering 1'));
- await page.click('#root');
- await layer('projects').click();await settle('projects');
- await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
- await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
- // Create directly within Projects without returning to Structure.
- await page.click('#project-new');
+ // Direct project creation from a non-root Structure node.
+ await page.fill('#search','Engineering');
+ await page.locator('#results button').filter({hasText:'Engineering'}).first().click();
+ await toolbar.locator('[data-action=create-project]').click();
+ await settle('projects');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  const creationToolbar=page.locator('#context-toolbar');
  await creationToolbar.locator('[name="project-title"]').fill('Direct project');
- assert.equal(await creationToolbar.locator('[name="project-owner"]').inputValue(),'company');
- await creationToolbar.locator('[name="project-owner"]').selectOption('d-0');
+ assert.equal(await creationToolbar.locator('[name="project-owner"]').inputValue(),'d-0');
  await creationToolbar.locator('summary').filter({hasText:'Participants'}).click();
  await creationToolbar.locator('[name="participant-search"]').fill('Engineering 1');
  await creationToolbar.getByRole('button',{name:'Add participant',exact:true}).click();
@@ -789,7 +787,7 @@ try{
  // and explicit All scope. Never display fictional entries in a writable workspace.
  await page.fill('#search','Engineering');
  await page.locator('#results button').filter({hasText:'Engineering'}).first().click();
- await layer('notes').click();await settle('notes');
+ await toolbar.locator('[data-action=create-note]').click();await settle('notes');
  assert.match(await page.locator('#history-scope').textContent(),/Engineering/);
  const anchor=page.locator('#atlas-context-anchor');
  assert.equal(await anchor.getAttribute('data-entity-id'),'d-0');
@@ -799,7 +797,6 @@ try{
  await page.waitForFunction(()=>document.querySelector('#atlas-context-anchor').dataset.motion==='idle');
  assert.equal(await page.locator('#history-empty').isVisible(),true);
  assert.equal(await page.locator('#atlas-navigation .nav-item').count(),0);
- await page.click('#history-new');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  assert.equal(await creationToolbar.getAttribute('data-side'),'bottom');
@@ -1178,13 +1175,13 @@ try{
   // state; changing views must not be required for responsive rules to apply.
   const initialToolbar=await mobileToolbar.evaluate(el=>({docked:el.dataset.docked,extended:el.dataset.extended,display:getComputedStyle(el).display,width:el.offsetWidth,height:el.offsetHeight,buttons:el.children.length}));
   assert.equal(initialToolbar.docked,'false',JSON.stringify({viewport:width,...initialToolbar}));
-  assert.equal(initialToolbar.extended,'false',JSON.stringify(initialToolbar));
+  assert.equal(initialToolbar.extended,'true',JSON.stringify(initialToolbar));
   assert.equal(initialToolbar.display,'grid',JSON.stringify(initialToolbar));
   try{await mobileToolbar.waitFor({state:'visible'});}catch(error){
     const geometry=await mobile.evaluate(()=>{const canvas=document.querySelector('#canvas'),toolbar=document.querySelector('#context-toolbar');return {canvas:canvas.getBoundingClientRect().toJSON(),toolbar:toolbar.getBoundingClientRect().toJSON(),rail:document.querySelector('.atlas-rail').getBoundingClientRect().toJSON(),zoom:document.querySelector('#zoom').textContent,buttons:[...toolbar.children].map(el=>({action:el.dataset.action,width:el.offsetWidth,height:el.offsetHeight}))};});
     throw new Error('Mobile contextual toolbar hidden: '+JSON.stringify({viewport:width,...geometry}),{cause:error});
   }
-  assert.equal(await mobileToolbar.locator('.context-action').count(),3);
+  assert.equal(await mobileToolbar.locator('.context-action').count(),5);
   assert.equal(await mobileToolbar.getByRole('button',{name:'Show related history'}).count(),0);
   assert.equal(await mobileToolbar.getByRole('button',{name:'Show related projects'}).count(),0);
   const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
@@ -1224,10 +1221,10 @@ try{
   await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
   await mobile.evaluate(()=>{const input=document.querySelector('#view');input.value='radial';input.dispatchEvent(new Event('change'));});
   await mobile.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#folder-table').hidden);
-  await mobile.locator('[data-layer-target=notes]').click();
+  await mobileToolbar.locator('[data-action=create-note]').tap();
   await mobile.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes'&&document.querySelector('[data-surface=notes]').getAnimations().length===0);
-  await mobile.click('#history-new');
   await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+  assert.match(await mobileToolbar.locator('.history-references').textContent(),/Engineering/);
   const newBounds=await mobileToolbar.boundingBox(),newButton=await mobile.locator('#history-new').boundingBox(),historyBounds=await mobile.locator('#history-canvas').boundingBox();
   assert.ok(newBounds.y>=newButton.y+newButton.height-1&&newBounds.y+newBounds.height<=historyBounds.y+historyBounds.height+1,'creation stays below its button and inside map');
   assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
