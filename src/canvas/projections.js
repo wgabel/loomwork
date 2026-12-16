@@ -40,10 +40,8 @@ export function project(workspace,view,options={}) {
   // Cluster includes manual anchors in its territory measurement and placement.
   if(view==='radial'&&options.manualLayout!==false)applyManualLayout(scene,layout,workspace.layoutFor(view));
   for(const node of scene.nodes){
-    if(view==='folder'){
-      const counts=nodeContextCounts(org,node.id);
-      if(counts.projects||counts.history)node.contextCounts=counts;
-    }
+    const counts=nodeContextCounts(org,node.id);
+    if(counts.projects||counts.history)node.contextCounts=counts;
     const destination=tree?.destinations.get(node.id);
     // Generated links never inflate a structural collapse badge.
     if(!destination)node.childCount=org.childrenOf(node.id).length;

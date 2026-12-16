@@ -612,7 +612,17 @@ function refreshShared(){
 setInterval(refreshShared,2500);
 window.addEventListener('focus',refreshShared);
 function hit(point,options={}){
-  return viewport.pick(point,{...options,target:transition.target,radiusOf:n=>structureMarkerRadius(n,camera.scale,viewport.scene.table??0)/camera.scale,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
+  // The actual node body wins over a nearby arc, but touch padding does not.
+  const mark=renderer.markerAt(point,options.touch);
+  const node=viewport.pick(point,{...options,target:transition.target,radiusOf:n=>structureMarkerRadius(n,camera.scale,viewport.scene.table??0)/camera.scale,eligible:n=>(viewport.scene.table??0)>=.95||visibleNode(n,camera.scale)});
+  if(!mark||transition.target&&!transition.target.byId.has(mark.ownerId))return node;
+  const owner=viewport.scene.byId.get(mark.ownerId);
+  if(!owner)return node;
+  if(node){
+    const center=camera.worldToScreen(node.x,node.y);
+    if(Math.hypot(point.x-center.x,point.y-center.y)<=structureMarkerRadius(node,camera.scale))return node;
+  }
+  return {...owner,markerAction:mark.kind};
 }
 canvas.addEventListener('pointermove',event=>{
   if(byId('atlas-stage').dataset.layer!=='companies'||layerMorph.active||event.pointerType!=='mouse'||event.buttons||activeDrag||transition.active||!session.workspace||!spatial())return;
@@ -646,7 +656,7 @@ function showCanvasMenu(point,options={}){
 }
 // Only the owner can become a workspace selection. Projected leaves use
 // exactly the same activation for a canvas pick and a context-menu command.
-function activateStructureNode(node,action=node.destination){
+function activateStructureNode(node,action=node.markerAction??node.destination){
   const id=node.destination?node.parentId:node.id;
   if(!(action&&contextSelected&&session.workspace.selectedId===id)&&!select(id))return null;
   if(action){contextAction(action,id);return null;}
@@ -701,7 +711,7 @@ dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:struc
     dismiss:dismissCanvasMenu,
     keyboard:keyboardCanvasMenu
   },
-  dragCandidate:(p,options)=>{const n=hit(p,options);return n&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
+  dragCandidate:(p,options)=>{const n=hit(p,options);return n&&!n.markerAction&&layoutEnabled(n.id)?{id:n.id,single:options.single}:null;},
   beginNodeDrag:beginLayoutDrag,
   pick:(p,options)=>{const node=hit(p,options);if(!node){deselectStructure();return null;}return activateStructureNode(node);},focus,deselect:deselectStructure});
 canvas.addEventListener('contextmenu',event=>{

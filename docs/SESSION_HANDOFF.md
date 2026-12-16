@@ -500,3 +500,7 @@ Removed the selected HTML buttons, arc drawing and arc picking. The cached spati
 ## Selected Structure links
 
 Only an explicit Structure selection contributes its Projects and Notes links to the spatial layout. Overview and deselection omit them entirely. Keep their outlines and connectors dashed and the count centered. Pins survive selection changes.
+
+## Structure arc markers
+
+Restored the original green Projects and amber Notes arcs alongside the selection-only dashed links. Rendering, label exclusions and picking share the painted geometry. Both routes use the same parent-scoped navigation.
