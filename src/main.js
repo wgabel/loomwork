@@ -669,7 +669,7 @@ function confirmDeletion(action,target,revision,organization){
     const lines=['Permanently delete '+action.slice(7)+' “'+name+'”?'];
     const counts=[['nodes','nodes deleted'],['projects','projects deleted'],['tasks','tasks deleted'],['notes','notes deleted (including notes losing their last reference)'],['reassigned','tasks reassigned to their project owners'],['updatedNotes','notes kept with remaining references'],['participants','participant links removed'],['dependencies','task dependency links removed'],['links','collaboration links removed']];
     for(const [key,label] of counts)if(impact[key])lines.push(impact[key]+' '+label);
-    if(!window.confirm(lines.join('\\n')+'\\n\\nThis cannot be undone.'))return;
+    if(!window.confirm(lines.join('\n')+'\n\nThis cannot be undone.'))return;
     if(target.layer==='companies'?(!closeContextEditor({restoreFocus:false})||!inspector.canLeave()):!atlas.canLeave())return;
     Promise.resolve().then(()=>executeCommand(command,revision)).catch(error=>announceWorkspace(error.message,'error'));
   }catch(error){announceWorkspace(error.message,'error');}
