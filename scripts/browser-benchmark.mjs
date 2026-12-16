@@ -831,26 +831,33 @@ try{
  // and explicit All scope. Never display fictional entries in a writable workspace.
  await page.fill('#search','Engineering');
  await page.locator('#results button').filter({hasText:'Engineering'}).first().click();
- // Capture directly in the same Structure shell; verify painted expansion.
+ // The notepad is a real sibling pane: sample BOTH painted rectangles
+ // through the slide, not merely an expanded overlay at the endpoint.
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
+ const notePanel=page.locator('#note-capture-panel');
  const noteFrames=await toolbar.locator('[data-action=create-note]').evaluate(async button=>{
-   const shell=button.closest('#context-toolbar'),frames=[],start=performance.now();
-   button.click();return new Promise(resolve=>{function sample(now){frames.push({progress:Number(shell.dataset.editorProgress),width:shell.getBoundingClientRect().width,layer:document.querySelector('#atlas-stage').dataset.layer});if(now-start>350)resolve(frames);else requestAnimationFrame(sample);}requestAnimationFrame(sample);});
+   const pane=document.querySelector('#note-capture-panel'),canvas=document.querySelector('#canvas'),workspace=document.querySelector('#atlas-workspace');
+   const frames=[],start=performance.now(),sample=()=>{const p=pane.getBoundingClientRect(),c=canvas.getBoundingClientRect();return {width:p.width,canvas:c.width,gap:p.left-c.right,total:workspace.clientWidth,layer:document.querySelector('#atlas-stage').dataset.layer};};
+   frames.push(sample());button.click();
+   return new Promise(resolve=>{function tick(now){frames.push(sample());if(now-start>420)resolve(frames);else requestAnimationFrame(tick);}requestAnimationFrame(tick);});
  });
- assert.ok(noteFrames.every(frame=>frame.layer==='companies'));
- assert.ok(noteFrames.some(frame=>frame.progress>0&&frame.progress<1&&frame.width<noteFrames.at(-1).width),'notepad expands through actual intermediate widths');
- await waitEditor(page);
- assert.equal(await creationToolbar.getAttribute('data-side'),'right');
- assert.equal(await creationToolbar.getAttribute('data-entity-id'),'d-0');
- assert.equal(await creationToolbar.locator('[name=history-title],[name=history-time],[name=history-kind],.history-references').count(),0);
- assert.equal(await creationToolbar.locator('[name=history-content]').evaluate(el=>el===document.activeElement),true);
+ assert.ok(noteFrames.every(frame=>frame.layer==='companies'&&Math.abs(frame.gap)<2&&Math.abs(frame.width+frame.canvas-frame.total)<2),'no overlap or uncovered gap during split');
+ assert.ok(noteFrames.some(frame=>frame.width>1&&frame.width<noteFrames.at(-1).width-1),'real intermediate pane width');
+ const splitNote=noteFrames.at(-1);
+ assert.ok(Math.abs(splitNote.width/splitNote.total-.4)<.005&&Math.abs(splitNote.canvas/splitNote.total-.6)<.005,'exact 40/60 desktop split');
+ assert.equal(await notePanel.getAttribute('data-entity-id'),'d-0');
+ assert.equal(await notePanel.locator('[name=history-title],[name=history-time],[name=history-kind],.history-references').count(),0);
+ await page.waitForFunction(()=>document.querySelector('#note-capture-panel [name=history-content]')===document.activeElement);
+ assert.equal(await notePanel.locator('[name=history-content]').evaluate(el=>el===document.activeElement),true);
+ assert.equal(await toolbar.isVisible(),false);
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'desktop-docked-notepad.png')});
  const noteText='Engineering meeting\nDecision: review API\n\nŻółć <img src=x onerror=alert(1)>';
- await creationToolbar.locator('[name=history-content]').fill(noteText);
+ await notePanel.locator('[name=history-content]').fill(noteText);
  page.once('dialog',dialog=>dialog.dismiss());
- await creationToolbar.locator('[data-context-back]').click();
- assert.equal(await creationToolbar.locator('[name=history-content]').inputValue(),noteText);
- await creationToolbar.getByRole('button',{name:'Save',exact:true}).click();
- await waitEditorClosed(page);
+ await notePanel.getByRole('button',{name:'Back',exact:true}).click();
+ assert.equal(await notePanel.locator('[name=history-content]').inputValue(),noteText);
+ await notePanel.getByRole('button',{name:'Save',exact:true}).click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-workspace').dataset.noteOpen==='false'&&document.querySelector('#note-capture-panel').getBoundingClientRect().width<1);
  assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'companies');
  assert.equal(await page.locator('#details h2').textContent(),'Engineering');
  const captured=(await (await page.request.get(url+'/api/organization')).json()).history.find(n=>n.title==='Engineering meeting');
@@ -1288,16 +1295,15 @@ try{
   await mobile.evaluate(()=>{const input=document.querySelector('#view');input.value='radial';input.dispatchEvent(new Event('change'));});
   await mobile.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#folder-table').hidden);
   await mobileToolbar.locator('[data-action=create-note]').tap();
-  await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
+  const mobileNote=mobile.locator('#note-capture-panel');
+  await mobile.waitForFunction(()=>{const panel=document.querySelector('#note-capture-panel'),workspace=document.querySelector('#atlas-workspace');return workspace.dataset.noteOpen==='true'&&Math.abs(panel.getBoundingClientRect().height/workspace.clientHeight-.48)<.005;});
   assert.equal(await mobile.locator('#atlas-stage').getAttribute('data-layer'),'companies');
-  assert.equal(await mobileToolbar.getAttribute('data-entity-id'),'d-0');
-  assert.equal(await mobileToolbar.locator('[name=history-title],[name=history-time],[name=history-kind],.history-references').count(),0);
-  assert.equal(await mobileToolbar.getAttribute('data-side'),'bottom');
-  const newBounds=await mobileToolbar.boundingBox(),historyBounds=await mobile.locator('#canvas').boundingBox();
-  assert.ok(newBounds.x>=historyBounds.x-1&&newBounds.x+newBounds.width<=historyBounds.x+historyBounds.width+1&&newBounds.y>=historyBounds.y-1&&newBounds.y+newBounds.height<=historyBounds.y+historyBounds.height+1,'notepad stays inside the usable canvas');
-  assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
-  await mobileToolbar.locator('[data-context-back]').click();
-  await mobile.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+  assert.equal(await mobileNote.getAttribute('data-entity-id'),'d-0');
+  assert.equal(await mobileNote.locator('[name=history-title],[name=history-time],[name=history-kind],.history-references').count(),0);
+  const mobileSplit=await mobile.evaluate(()=>{const c=document.querySelector('#canvas').getBoundingClientRect(),p=document.querySelector('#note-capture-panel').getBoundingClientRect();return {gap:p.top-c.bottom,canvasWidth:c.width,paneWidth:p.width};});
+  assert.ok(Math.abs(mobileSplit.gap)<2&&Math.abs(mobileSplit.canvasWidth-mobileSplit.paneWidth)<2,'mobile notepad is a non-overlapping vertical split');
+  await mobileNote.getByRole('button',{name:'Back',exact:true}).click();
+  await mobile.waitForFunction(()=>document.querySelector('#atlas-workspace').dataset.noteOpen==='false'&&document.querySelector('#note-capture-panel').getBoundingClientRect().height<1);
   await mobile.reload();
   await mobile.waitForFunction(()=>document.querySelector('#counts').textContent.includes('total nodes'));
  }

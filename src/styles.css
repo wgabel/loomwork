@@ -540,10 +540,30 @@ canvas.dragging { cursor:grabbing; }
   .atlas-stage[data-layer=projects] [data-surface=projects],.atlas-stage[data-layer=projects] .atlas-rail,.task-editor-panel {transition:none;}
 }
 
-/* Quick note capture: one native writing surface inside the existing shell.
- * A single blank/text run is roomy; split runs around images remain compact. */
-.note-capture-form .note-block-editor{display:grid;gap:6px}
+/* Real sibling layout: flex gives the existing atlas the remaining space.
+ * The clipped, target-width inner surface translates in from the right
+ * as the pane's basis grows, rather than covering the canvas. */
+.atlas-workspace{display:flex;flex:1;min-width:0;min-height:0;overflow:hidden;container-type:inline-size}
+.note-capture-panel{flex:0 0 0%;min-width:0;min-height:0;overflow:hidden;transition:flex-basis var(--task-editor-duration,320ms) cubic-bezier(.22,.75,.22,1)}
+.atlas-workspace[data-note-open=true] .note-capture-panel{flex-basis:40%}
+.note-capture-inner{width:40cqw;height:100%;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface-panel);border-left:1px solid var(--border-subtle);padding:16px;gap:12px}
+.note-capture-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.note-capture-header h2{font-size:16px;font-weight:650}
+.note-capture-header button,.note-capture-form button{min-height:44px}
+.note-capture-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.note-capture-content>.context-editor-fields{min-height:100%;padding:0;display:flex;flex-direction:column;gap:8px}
+.note-capture-form{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0}
+.note-capture-form .note-block-editor{display:flex;flex:1;flex-direction:column;gap:6px;min-height:0}
+.note-capture-form .note-block-list{flex:1;display:flex;flex-direction:column;min-height:0}
 .note-capture-form .note-block-heading{justify-content:flex-end}
-.note-capture-form .note-block-row:only-child textarea{min-height:clamp(128px,30dvh,320px)}
+.note-capture-form .note-block-row:only-child{flex:1;display:flex;min-height:0}
+.note-capture-form .note-block-row:only-child textarea{flex:1;min-height:128px;resize:vertical}
 .note-capture-form .note-block-row textarea{line-height:1.55}
-@media(max-width:600px){.note-capture-form .note-block-row:only-child textarea{min-height:clamp(112px,23dvh,220px)}}
+.note-capture-form>button[type=submit]{align-self:flex-end}
+@media(max-width:600px){
+  .atlas-workspace{flex-direction:column}
+  .atlas-workspace[data-note-open=true] .note-capture-panel{flex-basis:48%}
+  .note-capture-inner{width:100%;border-left:0;border-top:1px solid var(--border-subtle);padding:8px 12px;gap:4px}
+  .note-capture-form .note-block-row:only-child textarea{min-height:96px}
+}
+@media(prefers-reduced-motion:reduce){.note-capture-panel{transition:none}}
