@@ -847,8 +847,10 @@ try{
  assert.ok(Math.abs(splitNote.width/splitNote.total-.4)<.005&&Math.abs(splitNote.canvas/splitNote.total-.6)<.005,'exact 40/60 desktop split');
  assert.equal(await notePanel.getAttribute('data-entity-id'),'d-0');
  assert.equal(await notePanel.locator('[name=history-title],[name=history-time],[name=history-kind],.history-references').count(),0);
+ await page.waitForFunction(()=>document.querySelector('#note-capture-panel [name=history-content]')===document.activeElement);
  assert.equal(await notePanel.locator('[name=history-content]').evaluate(el=>el===document.activeElement),true);
  assert.equal(await toolbar.isVisible(),false);
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'desktop-docked-notepad.png')});
  const noteText='Engineering meeting\nDecision: review API\n\nŻółć <img src=x onerror=alert(1)>';
  await notePanel.locator('[name=history-content]').fill(noteText);
  page.once('dialog',dialog=>dialog.dismiss());

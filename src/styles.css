@@ -544,8 +544,8 @@ canvas.dragging { cursor:grabbing; }
  * The clipped, target-width inner surface translates in from the right
  * as the pane's basis grows, rather than covering the canvas. */
 .atlas-workspace{display:flex;flex:1;min-width:0;min-height:0;overflow:hidden;container-type:inline-size}
-.note-capture-panel{flex:0 0 0%;min-width:0;min-height:0;overflow:hidden;visibility:hidden;transition:flex-basis var(--task-editor-duration,320ms) cubic-bezier(.22,.75,.22,1),visibility 320ms}
-.atlas-workspace[data-note-open=true] .note-capture-panel{flex-basis:40%;visibility:visible}
+.note-capture-panel{flex:0 0 0%;min-width:0;min-height:0;overflow:hidden;transition:flex-basis var(--task-editor-duration,320ms) cubic-bezier(.22,.75,.22,1)}
+.atlas-workspace[data-note-open=true] .note-capture-panel{flex-basis:40%}
 .note-capture-inner{width:40cqw;height:100%;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface-panel);border-left:1px solid var(--border-subtle);padding:16px;gap:12px}
 .note-capture-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
 .note-capture-header h2{font-size:16px;font-weight:650}
