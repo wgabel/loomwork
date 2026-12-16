@@ -12,7 +12,6 @@ import {OrganizationClient} from '../src/application/organization-client.js';
 import {createDemo,createPartnerDemo} from '../src/infrastructure/demo.js';
 import {buildProjectMap,buildHistoryMap} from '../src/canvas/atlas-layout.js';
 import {exampleHistory} from '../src/infrastructure/history-example.js';
-import {focusCamera} from '../src/canvas/atlas-focus.js';
 import {Camera} from '../src/canvas/camera.js';
 import {verifyNodePhysicsLab} from './node-physics-browser-check.mjs';
 import {Workspace} from '../src/application/workspace.js';
@@ -28,6 +27,36 @@ async function installStructureProbe(page){
   };
   window.forceProbeInstalled=true;
  });
+}
+async function installAtlasProbe(page){
+ await page.evaluate(async()=>{
+  if(window.atlasProbeInstalled)return;
+  const {AtlasMap}=await import('/src/canvas/atlas-map.js'),draw=AtlasMap.prototype.draw;
+  AtlasMap.prototype.draw=function(now){
+   const running=draw.call(this,now);
+   if(this.active&&!this.layerMorph?.active&&this.scene)window.atlasFrame={
+    kind:this.kind,selected:this.selectedId,
+    moving:this.motion.active||Boolean(this.toolbar?.animating),
+    nodes:this.scene.nodes.map(n=>({id:n.id,...this.camera.worldToScreen(n.x,n.y)})),
+    scale:this.camera.scale
+   };
+   return running;
+  };
+  window.atlasProbeInstalled=true;
+ });
+}
+async function atlasPoint(page,kind,id,selected){
+ await page.waitForFunction(({kind,id,selected})=>{
+  const frame=window.atlasFrame;
+  return frame?.kind===kind&&frame.selected===selected&&!frame.moving&&frame.nodes.some(n=>n.id===id);
+ },{kind,id,selected});
+ const point=await page.evaluate(id=>window.atlasFrame.nodes.find(n=>n.id===id),id);
+ const rect=await page.locator('#canvas').boundingBox();
+ const x=rect.x+point.x,y=rect.y+point.y;
+ assert.ok(x>=rect.x&&x<=rect.x+rect.width&&y>=rect.y&&y<=rect.y+rect.height,'Rendered node is inside canvas: '+id);
+ const hit=await page.evaluate(({x,y})=>document.elementFromPoint(x,y)?.id,{x,y});
+ assert.equal(hit,'canvas','Rendered node must not be covered by shell controls: '+id);
+ return {x,y};
 }
 async function structureFrame(page){
  await page.waitForFunction(()=>window.forceFrame?.nodes.length>0);
@@ -423,6 +452,7 @@ try{
  await page.click('#zoom-in');
  await page.waitForFunction(before=>document.querySelector('#zoom').textContent!==before,beforeAtlasZoom);
  const savedZoom=await page.locator('#zoom').textContent();
+ await installAtlasProbe(page);
  await layer('projects').click();await settle('projects');
  assert.equal(await layer('projects').getAttribute('aria-current'),'step');
  assert.equal(await page.locator('[data-landmark="companies"]').isVisible(),true);
@@ -431,13 +461,13 @@ try{
  const demoOrg=createPartnerDemo(),projectScene=buildProjectMap(demoOrg,demoOrg.work.projects);
  const prRect=await page.locator('#canvas').boundingBox();
  const initialCamera=new Camera();initialCamera.fit(projectScene.bounds,prRect.width,prRect.height,Math.min(70,prRect.width*.12));
- const prNode=projectScene.byId.get('demo-project'),prPoint=initialCamera.worldToScreen(prNode.x,prNode.y);
- await page.mouse.click(prRect.x+prPoint.x,prRect.y+prPoint.y);
+ const prPoint=await atlasPoint(page,'projects','demo-project',null);
+ await page.mouse.click(prPoint.x,prPoint.y);
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Platform migration'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  assert.ok(parseFloat(await page.locator('#project-zoom').textContent())>=initialCamera.scale*100-0.1);
- const focused=focusCamera(projectScene,prNode,prRect.width,prRect.height,initialCamera),ticket=projectScene.byId.get('demo-work-1'),ticketPoint=focused.worldToScreen(ticket.x,ticket.y);
- await page.mouse.click(prRect.x+ticketPoint.x,prRect.y+ticketPoint.y);
+ const ticketPoint=await atlasPoint(page,'projects','demo-work-1','demo-project');
+ await page.mouse.click(ticketPoint.x,ticketPoint.y);
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Review integration requirements'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.ok(parseFloat(await page.locator('#project-zoom').textContent())>=240);
  assert.equal(await page.locator('#breadcrumbs [aria-current=location]').textContent(),'Review integration requirements');

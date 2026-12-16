@@ -80,7 +80,10 @@ export class AtlasMap {
     if(!this.select(node.id,{center:true}))return null;return node;
   }
   contextBounds(reserved=readCanvasExclusions(this.canvas,this.width,this.height,this.exclusions)??[]){
-    return contextViewportBounds(this.width,this.height,reserved);
+    const bounds=contextViewportBounds(this.width,this.height,reserved);
+    // A project now has its tasks to the right, not underneath. Keep its
+    // contextual controls below the project so they do not intercept task clicks.
+    return this.kind==='projects'&&this.scene?.byId.get(this.selectedId)?.kind==='project'?{...bounds,side:'bottom'}:bounds;
   }
   accommodate(target,node,focused=false){
     if(!this.toolbar?.fixed||!this.active)return target;
