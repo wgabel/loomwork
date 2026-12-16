@@ -436,3 +436,7 @@ Generalized CanvasRootMenu to CanvasContextMenu; removed old module and CSS, one
 
 ### PR #110 CI failure correction
 Run 49803534333: unit/build job passed; browser passed Structure pin/unpin/root creation and reached the new task-linked History capture, then failed at browser-benchmark.mjs:779 because the old Structure-only solid-color pixel patch finder found no blank patch in the timeline. Extend the existing Atlas test probe with the active map and wait for a stable, correctly sized viewport; use its non-mutating hitTest plus document.elementFromPoint for actual empty-space clicks in Projects and History. Preserve real mouse clicks, verify only the background action is present, and verify opening/closing the shared editor. Structure's existing pixel-based tests remain unchanged. No production change needed for this specific test failure. Full browser rerun required.
+
+
+## Remove redundant canvas creation actions (2026-12-16)
+After merging #110, removed the Projects + Project and History New entry buttons from the top-left canvas labels, including obsolete bindings, visibility updates, focus targets and styles. Scope information remains passive; right rail and anchor navigation remain unchanged. Background creation goes through the shared context menu; keyboard label explains Shift+F10 and selection clearing. Browser tests assert no top-left creation controls, retain real context-menu clicks and existing note persistence scenarios now open the menu by keyboard, including browser-local mode. Full browser CI and visual validation pending.

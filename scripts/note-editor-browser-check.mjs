@@ -60,7 +60,10 @@ export async function verifyInlineScreenshotNotes(browser,url){
       },{noteId,imageId}):client.getImage(noteId,imageId).then(payload=>payload?Buffer.from(payload.bytes).toString('base64'):null);
       await page.locator('[data-layer-target=notes]').click();
       await page.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes'&&document.querySelector('[data-surface=notes]').getAnimations().length===0);
-      await page.locator('#history-new').click();await waitOpen();
+      await page.waitForFunction(()=>document.querySelector('#canvas').dataset.layerTransition!=='running');
+      assert.equal(await page.locator('[data-surface=notes] .atlas-context-label button').count(),0);
+      await page.locator('#canvas').focus();await page.keyboard.press('Shift+F10');
+      await page.locator('#canvas-context-menu').getByRole('button',{name:'Create note',exact:true}).click();await waitOpen();
       assert.equal(await shell.locator('.manuscript-form').count(),1);
       assert.equal(await shell.locator('.manuscript-details').evaluate(el=>el.inert),true);
       await shell.locator('[name=history-title]').fill(title);

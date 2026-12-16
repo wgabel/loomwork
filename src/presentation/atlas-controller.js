@@ -55,8 +55,6 @@ export class AtlasController {
     }
 
     for(const b of this.deck.buttons)b.setAttribute('aria-label',layerNames[b.dataset.layerTarget]);
-    byId('project-new').addEventListener('click',()=>this.newProject());
-    byId('history-new').addEventListener('click',()=>this.newEntry());
 
 
   }
@@ -106,7 +104,6 @@ export class AtlasController {
       }
       this.detailKey=null;this.editorSession.clearView();this.renderDetails();this.renderBreadcrumbs();this.syncToolbar();
     }else if(!saved&&dirty){this.detailKey=null;this.renderDetails();}
-    if(creation&&restoreFocus&&creation.kind!=='task')byId(creation.kind==='history'?'history-new':'project-new').focus({preventScroll:true});
     next?.();
     map?.invalidate();return true;
   }
@@ -304,7 +301,6 @@ export class AtlasController {
       this.projectContext=selected?(selected.kind==='project'?selected.id:selected.record.projectId):null;
     }
     const label=scope==='all'?'All projects':contextReferenceLabel(org,{type:'node',id:anchor});
-    byId('project-new').hidden=!writable;
     byId('project-scope').textContent=(this.sampleProjects?'Example · not saved · ':'')+label;
     byId('project-empty').hidden=Boolean(this.maps.projects.scene?.nodes.some(n=>n.kind==='project'));
   }
@@ -319,7 +315,6 @@ export class AtlasController {
       const entries=sample?exampleHistory:historyInContext(org,this.historyAnchor,this.historyScope);
       this.maps.notes.setScene(buildHistoryMap(entries),{refit});
     }
-    byId('history-new').hidden=!writable;
     byId('history-empty').hidden=Boolean(this.maps.notes.scene?.nodes.length);
     byId('history-scope').textContent=sample?'Fictional example · not saved':this.historyScope==='all'?'All history':contextReferenceLabel(org,this.historyAnchor);
   }
@@ -345,8 +340,8 @@ export class AtlasController {
     this.editorPanel.finish();map.leaveFocus({restore:true});
     const returnId=map.selectedId;
     this.creation={kind,projectId,returnId,nodeId,references};this.detailKey=null;
-    // A task is anchored to its real parent. Standalone creation instead
-    // opens from its explicit header control, even on an empty map.
+    // A task is anchored to its real parent. Background creation uses the
+    // active context, even on an empty map.
     map.selectedId=kind==='task'?projectId:null;map.correctionPending=false;
     this.renderDetails();this.renderBreadcrumbs();
     const root=byId('atlas-details'),form=root.querySelector('form'),input=form?.querySelector(kind==='history'?'[name="history-content"]':'input:not([type=search])');
