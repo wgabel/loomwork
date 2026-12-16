@@ -30,7 +30,7 @@ function fitContextText(c,value,width){
  * references remain available in the keyboard-accessible reader. */
 function paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,reserved,labelBoxes,selectedId){
   const hits=[],spacing=scale*dayWidth;
-  if(spacing<24)return hits;
+  if(spacing<48)return hits;
   const obstacles=[...reserved,...labelBoxes];
   const markerBoxes=notes.map(node=>{const p=world(node.x,node.y);return {left:p.x-12,right:p.x+12,top:p.y-14,bottom:p.y+14};});
   const visible=(box)=>box.left>=2&&box.right<=width-2&&box.top>=2&&box.bottom<=height-2;
@@ -47,7 +47,7 @@ function paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,re
       const marker={left:x-7,right:x+7,top:y-8,bottom:y+8};
       if(!visible(marker)||reserved.some(b=>intersects(marker,b)))continue;
       if(detailed&&(obstacles.some(b=>intersects(marker,b))||markerBoxes.some(b=>intersects(marker,b))))continue;
-      c.globalAlpha=alphaFor(node)*clamp01((spacing-24)/16);
+      c.globalAlpha=alphaFor(node)*clamp01((spacing-48)/16);
       if(c.globalAlpha<=0)continue;
       c.strokeStyle=theme.edge;line(c,{x:x+6,y},{x:p.x-9,y:p.y});
       paintNodeGlyph(c,ref,x,y,4.5,theme);
