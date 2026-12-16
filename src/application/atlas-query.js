@@ -145,7 +145,7 @@ export function spatialTree(org){
       if(!count)continue;
       let id=JSON.stringify(['layer',parentId,action]);
       while(linkIds.has(id)||org.get(id)||org.work.project(id)||org.work.item(id)||org.history.get(id))id=':'+id;
-      links.push({id,parentId,name:(action==='projects'?'Projects':'Notes')+' · '+count});
+      links.push({id,parentId,name:action==='projects'?'Projects':'Notes'});
       destinations.set(id,action);
     }
   }

@@ -105,4 +105,4 @@ Explore temporarily replaces the layer navigation. The summary fills the remaini
 
 ## Structure layer links
 
-Spatial views display Projects and Notes counts as ordinary child nodes in the corresponding layer colors. Their positions, label disclosure, collision handling, drag, pin and branch transitions follow the same rules as other children. Activating a link opens the corresponding layer for its parent. The parent menu provides keyboard access even when a branch is collapsed. Derived links have no independent content to rename or delete. Folder rows retain their inline counts.
+Only the explicitly selected parent shows Projects and Notes links. A dashed connector leads to a dashed circle in the layer color with a centered count and a name underneath. Their positions, label disclosure, collision handling, drag, pin and branch transitions follow the same rules as other children. Activating a link opens the corresponding layer for its parent. The parent menu provides keyboard access even when a branch is collapsed. Derived links have no independent content to rename or delete. Folder rows retain their inline counts.

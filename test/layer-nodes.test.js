@@ -11,12 +11,19 @@ import {canvasContextActions} from '../src/presentation/canvas-context-menu.js';
 
 for(const view of ['radial','cluster'])test(view+' layer links are ordinary physics leaves with owner-scoped activation',()=>{
   const org=createWorkDemo(),workspace=new Workspace(org),force=new ForceStructure(workspace,view);
-  const scene=force.prepare(),owner='d-0';
+  const owner='d-0';
+  assert.ok(!force.prepare().nodes.some(n=>n.destination),'overview has no links');
+  workspace.select(owner);
+  force.refresh({linkOwner:owner});
+  const scene=force.prepare();
+  assert.equal(scene.nodes.filter(n=>n.destination).length,2);
   const links=scene.nodes.filter(n=>n.parentId===owner&&n.destination);
   assert.deepEqual(links.map(n=>n.destination).sort(),['history','projects']);
   const camera=new Camera(),index=new SpatialIndex(scene.nodes);
   for(const node of links){
     assert.equal(node.kind,'node');
+    assert.equal(node.linkCount,node.destination==='projects'?2:3);
+    assert.equal(node.name,node.destination==='projects'?'Projects':'Notes');
     assert.equal(node.childCount,0);
     assert.equal(org.get(node.id),undefined);
     assert.ok(scene.edges.some(e=>e.from.id===owner&&e.to===node));
@@ -36,6 +43,12 @@ for(const view of ['radial','cluster'])test(view+' layer links are ordinary phys
   const restored=new ForceStructure(new Workspace(org,workspace.layout,workspace.clusterLayout),view);
   assert.ok(restored.isPinned(link.id));
   assert.ok(!project(workspace,'folder').byId.has(link.id));
+  workspace.select('d-1');
+  force.refresh({linkOwner:'d-1'});
+  assert.deepEqual(force.prepare().nodes.filter(n=>n.destination).map(n=>n.parentId),['d-1','d-1']);
+  workspace.deselect();
+  force.refresh({linkOwner:null});
+  assert.ok(!force.prepare().nodes.some(n=>n.destination));
   workspace.replaceOrganization(createDemo(3,2,2));
   force.refresh();
   assert.ok(!force.scene().nodes.some(n=>n.destination));

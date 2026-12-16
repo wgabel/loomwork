@@ -1,3 +1,4 @@
+import {nodeContextCounts} from './application/atlas-query.js';
 import {createDemo,createPartnerDemo,createWorkDemo} from './infrastructure/demo.js';
 import {WorkspaceSession} from './application/workspace.js';
 import {isSpatialProjection} from './canvas/projections.js';
@@ -93,17 +94,26 @@ function branchIds(org,id){
   while(stack.length){const next=stack.pop();if(ids.has(next))continue;ids.add(next);stack.push(...org.childrenOf(next));}
   return ids;
 }
+function selectedLinkOwner(){
+  const workspace=session.workspace,id=workspace.selectedId;
+  if(!contextSelected||id===null)return null;
+  const counts=nodeContextCounts(workspace.organization,id);
+  return counts.projects||counts.history?id:null;
+}
+function linksChanged(){
+  return spatial()&&currentForce()?.linkOwner!==selectedLinkOwner();
+}
 function makeScene(reason='initial',options={}){
   if(!spatial())return project(session.workspace,view(),{rowHeight:folder.rowHeight});
   let force=currentForce();
   if(!force||force.workspace!==session.workspace||options.action==='reset-all'){
-    force=new ForceStructure(session.workspace,view());forceViews.set(view(),force);
+    force=new ForceStructure(session.workspace,view(),{linkOwner:selectedLinkOwner()});forceViews.set(view(),force);
   }else{
     // Interruption starts from the actual painted spatial geometry. Do not
     // adopt folder or another projection's coordinate system.
     if(!options.keepPhysics&&!['initial','view'].includes(reason)&&viewport.scene&&(viewport.scene.table??0)===0)force.adoptDisplayed(viewport.scene);
     const resetIds=options.action==='reset-branch'?branchIds(session.workspace.spatialOrganization,options.id):new Set();
-    force.refresh({bulk:reason==='expand-all',resetIds});
+    force.refresh({bulk:reason==='expand-all',resetIds,linkOwner:selectedLinkOwner()});
   }
   return force.prepare();
 }
@@ -357,7 +367,8 @@ function animateProjection(reason,anchorId=null,options={}){
   setFolderMode(view()==='folder');
   const to=makeScene(reason,options);
   let target=reason==='focus'&&spatial()?contextCamera(to,anchorId):null;
-  if(spatial()&&['branch','layout','update','collapse-all'].includes(reason)){target=new Camera();restorePose(target,pose());}
+  if(spatial()&&['branch','layout','update','collapse-all','deselect'].includes(reason)){target=new Camera();restorePose(target,pose());}
+  if(reason==='select'&&to.byId.has(anchorId))target=organizationFocusCamera(to.byId.get(anchorId),width,height,camera);
   if(!target)target=fitCamera(to,view());
   if(reason==='view'&&spatial()){
     const saved=spatialPoses.get(view());
@@ -510,16 +521,27 @@ function deselectStructure(){
   if(leaveEntityFocus({restore:true}))return true;
   session.workspace.deselect();announceWorkspace();contextCorrectionPending=false;contextSelected=false;contextFocus=false;hoveredId=null;
   cameraMotion.cancel();transition.releaseCamera();contextToolbar.hide();
-  inspector.clearSelection();updatePanels(transition.target??viewport.scene);invalidate();return true;
+  inspector.clearSelection();
+  if(linksChanged())animateProjection('deselect');
+  else {updatePanels(transition.target??viewport.scene);invalidate();}
+  return true;
 }
-function select(id) { if(!canChangeSelection(id))return false;announceWorkspace();leaveEntityFocus();if(session.workspace?.select(id)){contextSelected=true;navigation.revealSelection();updatePanels();zoomToSelection(id);invalidate();return true;}return false; }
+function select(id) {
+  if(!canChangeSelection(id))return false;
+  announceWorkspace();leaveEntityFocus();
+  if(!session.workspace?.select(id))return false;
+  contextSelected=true;contextFocus=false;navigation.revealSelection();
+  if(linksChanged())animateProjection('select',id);
+  else {updatePanels();zoomToSelection(id);invalidate();}
+  return true;
+}
 function focus(id) {
   if(!canChangeSelection(id))return false;
   announceWorkspace();leaveEntityFocus();
   const result=session.workspace?.focus(id);
   if(!result)return false;
   contextSelected=true;contextFocus=true;if(view()==='folder')spatialPoses.clear();navigation.revealSelection();
-  if(result.projectionChanged)animateProjection('focus',id);
+  if(result.projectionChanged||linksChanged())animateProjection('focus',id);
   else {updatePanels(transition.target??viewport.scene);zoomToSelection(id,true);invalidate();}
   return true;
 }
