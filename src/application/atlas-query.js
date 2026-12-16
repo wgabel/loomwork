@@ -52,6 +52,28 @@ export function contextReferenceLabel(org,ref){
   if(!entity)return '';
   return ref.type==='node'?org.pathTo(ref.id).map(n=>n.name).join(' / '):entity.title;
 }
+/** Explicit note links, with their actual navigation paths. Never infer
+ * additional note references from ownership, assignment or branch inclusion.
+ * Direct hides only a sole redundant anchor; other explicit links survive. */
+export function historyContextReferences(org,entry,anchor=null,scope='all'){
+  const references=entry.references??[];
+  const same=(a,b)=>a?.type===b?.type&&a?.id===b?.id;
+  if(scope==='direct'&&references.length===1&&same(references[0],anchor))return [];
+  const result=[];
+  for(const ref of references){
+    const entity=contextEntity(org,ref);
+    if(!entity)continue;
+    const project=ref.type==='project'?entity:ref.type==='ticket'?org.work.project(entity.projectId):null;
+    const path=org.pathTo(ref.type==='node'?ref.id:project?.ownerId).map(n=>({type:'node',id:n.id,name:n.name}));
+    if(project)path.push({type:'project',id:project.id,name:project.title});
+    if(ref.type==='ticket')path.push({type:'ticket',id:ref.id,name:entity.title});
+    const index=scope==='all'?-1:path.findIndex(part=>same(part,anchor));
+    const relative=index>=0?path.slice(Math.min(index+1,path.length-1)):path;
+    result.push({ref,name:entity.name??entity.title,path:relative.map(p=>p.name).join(' › '),fullPath:path.map(p=>p.name).join(' › '),inContext:index>=0});
+  }
+  // Prefer the visible branch's links if a note also references outside it.
+  return result.sort((a,b)=>Number(b.inContext)-Number(a.inContext));
+}
 export function searchContextReferences(org,query,limit=30,onlyType=null){
   const key=query.trim().toLowerCase(),results=[];
   const groups=[['node',org.values()],['project',org.work.projects],['ticket',org.work.items]];

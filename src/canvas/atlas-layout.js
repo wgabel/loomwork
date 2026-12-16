@@ -1,4 +1,5 @@
 import {organizationColor,projectColor,ticketColor} from '../presentation/entity-colors.js';
+import {historyContextReferences,contextEntity} from '../application/atlas-query.js';
 import {projectProgress} from '../application/work-query.js';
 /** Pure world-space projections. No viewport, DOM, persistence or camera state. */
 const dayMs=86400000;
@@ -69,7 +70,7 @@ function calendarEntry(entry){
   const time=pad(d.getHours())+':'+pad(d.getMinutes());
   return {...entry,day,time,body:entry.content};
 }
-export function buildHistoryMap(entries){
+export function buildHistoryMap(entries,{org=null,anchor=null,scope='all'}={}){
   const sorted=entries.map(calendarEntry).sort((a,b)=>a.day.localeCompare(b.day)||(a.timestamp&&b.timestamp?Date.parse(a.timestamp)-Date.parse(b.timestamp):a.time.localeCompare(b.time))||a.id.localeCompare(b.id));
   const first=sorted.length?dayNumber(sorted[0].day):dayNumber('1970-01-01');
   const last=sorted.length?dayNumber(sorted.at(-1).day):first;
@@ -78,6 +79,12 @@ export function buildHistoryMap(entries){
   for(const note of sorted){
     const day=dayNumber(note.day),i=counts.get(day)??0;counts.set(day,i+1);
     const n={id:note.id,kind:note.kind,name:note.title,x:(day-first)*dayWidth,y:70+i*108,radius:8,record:note};
+    n.contexts=org?historyContextReferences(org,note,anchor,scope).map(context=>{
+      const entity=contextEntity(org,context.ref);
+      const kind=context.ref.type==='node'?'structure':context.ref.type;
+      const color=kind==='structure'?organizationColor(org,context.ref.id):kind==='project'?projectColor(entity):ticketColor(org,entity);
+      return {...context,kind,color,record:entity};
+    }):[];
     nodes.push(n);maxY=Math.max(maxY,n.y+75);
   }
   return result(nodes,[],{minX:-110,maxX:(last-first)*dayWidth+130,minY:-75,maxY},{first,last,counts});

@@ -999,6 +999,10 @@ try{
  const noteReader=page.locator('#editor-panel .atlas-reading-body');
  assert.equal(await noteReader.textContent(),revisedNote);
  assert.equal(await noteReader.locator('img,script').count(),0,'note markup remains literal text');
+ const fullReferenceLinks=page.locator('#editor-panel .history-reference-link');
+ assert.equal(await fullReferenceLinks.count(),2);
+ assert.ok((await fullReferenceLinks.allTextContents()).some(text=>text.endsWith('Browser project')));
+ assert.ok((await fullReferenceLinks.allTextContents()).some(text=>text.endsWith('Engineering')));
  await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  await layer('companies').click();await settle('companies');
  // Explicitly select a populated branch; portals must use native controls and
@@ -1066,6 +1070,22 @@ try{
  await page.selectOption('#atlas-context-scope','all');
  assert.equal(await page.locator('#history-scope').textContent(),'All history');
  assert.equal(await anchor.isVisible(),false);
+ // Navigate using a real, painted context target, not a guessed coordinate.
+ await page.locator('#atlas-navigation .nav-item').filter({hasText:'Engineering meeting'}).first().click();
+ await atlasPoint(page,'notes',entry.id,entry.id);
+ const contextHandle=await page.waitForFunction(({noteId,projectId})=>{
+   const map=window.atlasProbeMap,canvas=document.querySelector('#canvas');
+   if(map?.kind!=='notes'||map.motion.active||!map.gesturesEnabled())return null;
+   const region=map.referenceRegions.find(r=>r.noteId===noteId&&r.ref.type==='project'&&r.ref.id===projectId);
+   if(!region)return null;
+   const box=region.box,rect=canvas.getBoundingClientRect();
+   const x=rect.left+(box.left+box.right)/2*rect.width/canvas.clientWidth,y=rect.top+(box.top+box.bottom)/2*rect.height/canvas.clientHeight;
+   return document.elementFromPoint(x,y)===canvas?{x,y}:null;
+ },{noteId:entry.id,projectId:entry.references[1].id});
+ const contextPoint=await contextHandle.jsonValue();await contextHandle.dispose();
+ if(screenshotDir)await page.screenshot({path:join(screenshotDir,'history-linked-context.png')});
+ await page.mouse.click(contextPoint.x,contextPoint.y);await settle('projects');
+ await page.waitForFunction(id=>window.atlasFrame?.kind==='projects'&&window.atlasFrame.selected===id&&!window.atlasFrame.moving,entry.references[1].id);
  await layer('companies').click();await settle('companies');
  // R0 characterization: an in-flight shared snapshot must not overwrite
  // a newer dataset selection. Hold the real HTTP response, not a sleep.

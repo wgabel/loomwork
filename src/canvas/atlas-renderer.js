@@ -8,9 +8,85 @@ const short=(text,n)=>text.length>n?text.slice(0,n-1)+'…':text;
 function line(c,a,b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
 function dot(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
 const inside=(edge,b)=>edge.minX<=b.maxX&&edge.maxX>=b.minX&&edge.minY<=b.maxY&&edge.maxY>=b.minY;
-export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme,kind,{motion=null,now=performance.now(),reducedMotion=false,reserved=[],resolveOverlay=null,focusProgress=0}={}){
+const intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
+const clamp01=n=>Math.max(0,Math.min(1,n));
+function fitContextText(c,value,width){
+  if(width<12)return '';
+  if(c.measureText(value).width<=width)return value;
+  // Keep the leaf of a hierarchy visible; trim the leading ancestors first.
+  const parts=value.split(' › ');
+  while(parts.length>1){
+    parts.shift();const tail='… › '+parts.join(' › ');
+    if(c.measureText(tail).width<=width)return tail;
+  }
+  const leaf=parts[0];if(c.measureText(leaf).width<=width)return leaf;
+  let lo=0,hi=Math.min(leaf.length,160);
+  while(lo<hi){const mid=Math.ceil((lo+hi)/2);if(c.measureText(leaf.slice(0,mid)+'…').width<=width)lo=mid;else hi=mid-1;}
+  return lo?leaf.slice(0,lo)+'…':'';
+}
+
+/** Context belongs to the left of the chronological marker, not to another
+ * graph node. Paint only bounded, actually visible targets; all explicit
+ * references remain available in the keyboard-accessible reader. */
+function paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,reserved,labelBoxes,selectedId){
+  const hits=[],spacing=scale*dayWidth;
+  if(spacing<48)return hits;
+  const obstacles=[...reserved,...labelBoxes];
+  const markerBoxes=notes.map(node=>{const p=world(node.x,node.y);return {left:p.x-12,right:p.x+12,top:p.y-14,bottom:p.y+14};});
+  const visible=(box)=>box.left>=2&&box.right<=width-2&&box.top>=2&&box.bottom<=height-2;
+  for(const node of notes){
+    const refs=node.contexts??[];if(!refs.length)continue;
+    const p=world(node.x,node.y);
+    // At overview zoom use a compact identity glyph; reveal names and then
+    // relative paths as there is room. Do not spread adjacent day columns.
+    const detailed=scale>=.72||node.id===selectedId;
+    const count=detailed?Math.min(2,refs.length):1;
+    const textAlpha=node.id===selectedId?1:clamp01((scale-.72)/.25);
+    for(let i=0;i<count;i++){
+      const ref=refs[i],y=p.y+(i-(count-1)/2)*18,x=p.x-25;
+      const marker={left:x-7,right:x+7,top:y-8,bottom:y+8};
+      if(!visible(marker)||reserved.some(b=>intersects(marker,b)))continue;
+      if(obstacles.some(b=>intersects(marker,b))||markerBoxes.some(b=>intersects(marker,b)))continue;
+      c.globalAlpha=alphaFor(node)*clamp01((spacing-48)/16);
+      if(c.globalAlpha<=0)continue;
+      c.strokeStyle=theme.edge;line(c,{x:x+6,y},{x:p.x-9,y:p.y});
+      paintNodeGlyph(c,ref,x,y,4.5,theme);
+      let box=marker;
+      if(detailed&&textAlpha>0){
+        const right=x-9;
+        // The first calendar column has no preceding day to protect. Use
+        // its otherwise empty left-hand space, even at ordinary zoom.
+        const budget=node.x===0?270:Math.min(270,spacing-16);
+        let left=Math.max(4,p.x-budget);
+        const band={left,right,top:y-8,bottom:y+8};
+        for(const other of [...obstacles,...markerBoxes])if(intersects(band,other))left=Math.max(left,other.right+4);
+        const available=right-left;
+        const value=fitContextText(c,scale>=1||node.id===selectedId?ref.path:ref.name,available);
+        if(value){
+          c.globalAlpha=alphaFor(node)*textAlpha;
+          c.textAlign='right';c.fillStyle=theme.label;c.fillText(value,right,y-7);c.textAlign='center';
+          box={left:right-c.measureText(value).width-3,right:marker.right,top:marker.top,bottom:marker.bottom};
+        }
+      }
+      hits.push({noteId:node.id,ref:ref.ref,box});
+      obstacles.push(box);labelBoxes.push(box);
+    }
+    if(detailed&&refs.length>count&&textAlpha>0){
+      const value='+'+(refs.length-count),x=p.x-25,y=p.y+24;
+      const box={left:x-c.measureText(value).width/2-2,right:x+c.measureText(value).width/2+2,top:y-2,bottom:y+14};
+      if(visible(box)&&![...obstacles,...markerBoxes].some(b=>intersects(box,b))){
+        c.globalAlpha=alphaFor(node)*textAlpha;c.fillStyle=theme.muted;c.fillText(value,x,y);
+        obstacles.push(box);labelBoxes.push(box);
+      }
+    }
+  }
+  c.globalAlpha=1;c.textAlign='center';
+  return hits;
+}
+
+export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme,kind,{motion=null,now=performance.now(),reducedMotion=false,reserved=[],resolveOverlay=null,resolveReferences=null,focusProgress=0}={}){
   c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle=theme.background;c.fillRect(0,0,width,height);
-  if(!scene){motion?.reset();resolveOverlay?.(null,[]);return;}
+  if(!scene){motion?.reset();resolveOverlay?.(null,[]);resolveReferences?.([]);return;}
   const scale=camera.scale,bounds=camera.bounds(width,height),world=(x,y)=>camera.worldToScreen(x,y);
   c.font=theme.font;c.textAlign='center';c.textBaseline='top';c.lineWidth=1;
   let selectedAnchor=null;
@@ -35,7 +111,8 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
         c.textBaseline='bottom';c.fillText(historyDateLabel(date),p.x,p.y-8);c.textBaseline='top';
       }
     }
-    const notes=index.query(bounds,150/scale),labelBoxes=[];
+    // Context labels may extend 270 CSS pixels left of their marker.
+    const notes=index.query(bounds,280/scale),labelBoxes=[];
     for(const node of notes){
       const p=world(node.x,node.y),timelinePoint=world(node.x,0),chosen=node.id===selectedId;
       c.globalAlpha=alphaFor(node);c.strokeStyle=theme.edge;line(c,timelinePoint,p);
@@ -55,7 +132,9 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
         c.textAlign='center';
       }
     }
+    const referenceRegions=paintHistoryContexts(c,notes,world,scale,width,height,theme,alphaFor,reserved,labelBoxes,selectedId);
     c.globalAlpha=1;resolveOverlay?.(selectedAnchor,labelBoxes);
+    resolveReferences?.(referenceRegions);
     return;
   }
   const visible=index.query(bounds,130/scale).filter(n=>n.kind==='project'||n.kind==='structure'||scale>=.18||n.id===selectedId);
