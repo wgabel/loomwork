@@ -16,7 +16,7 @@ export async function verifyStructureExploration(page){
     const next=()=>new Promise(resolve=>requestAnimationFrame(resolve));
     const read=()=>{
       const summary=shell.querySelector('.context-focus-summary'),a=canvas.getBoundingClientRect(),b=shell.getBoundingClientRect();
-      return {marker,ring,summaryHeight:summary.getBoundingClientRect().height,summaryOpacity:Number(getComputedStyle(summary).opacity),
+      return {marker,ring,canvasWidth:a.width,railWidth:document.querySelector('.atlas-rail').offsetWidth,summaryHeight:summary.getBoundingClientRect().height,summaryOpacity:Number(getComputedStyle(summary).opacity),
         summaryFirst:shell.querySelector('.context-toolbar-actions').firstElementChild===summary,
         summaryText:summary.innerText,branchCount:summary.querySelectorAll('.context-summary-branch').length,
         side:shell.dataset.side,box:{left:b.left-a.left,top:b.top-a.top,right:b.right-a.left,bottom:b.bottom-a.top},zoom:document.querySelector('#zoom').textContent};
@@ -48,6 +48,8 @@ export async function verifyStructureExploration(page){
   assert.ok(settled.summaryFirst&&settled.branchCount>0&&settled.branchCount<=3,'bounded information-first hierarchy');
   assert.ok(!/Root node|Entity overview|direct children \/ all descendants|Engineering\s*$/i.test(settled.summaryText),'no redundant metadata or progress ratio');
   const width=f=>f.box.right-f.box.left;
+  assert.ok(before.railWidth>0&&settled.railWidth===0&&returned.railWidth>0,'Explore temporarily covers layer navigation');
+  assert.ok(Math.abs(settled.box.right-settled.canvasWidth+8)<2,'Explore fills the right side');
   assert.ok(width(settled)>width(before),'focus surface expands');
   assert.ok(enter.some(f=>width(f)>width(before)+1&&width(f)<width(settled)-1),'actual intermediate shell width');
   assert.ok(Math.abs(width(returned)-width(before))<2,'quick surface restores width');

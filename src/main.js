@@ -708,6 +708,15 @@ canvas.addEventListener('contextmenu',event=>{
   const rect=canvas.getBoundingClientRect(),point={x:(event.clientX-rect.left)*canvas.clientWidth/Math.max(1,rect.width),y:(event.clientY-rect.top)*canvas.clientHeight/Math.max(1,rect.height)};
   showCanvasMenu(point);
 });
+function dismissCanvasSelection(){
+  if(byId('atlas-stage').dataset.layer==='companies')deselectStructure();else atlas.deselect();
+}
+// Explore suspends ordinary picking and long-press. A tap outside the
+// summary follows Escape's return path without selecting a different node.
+canvas.addEventListener('click',event=>{
+  if(event.defaultPrevented||canvasMenu.active||editorPanel.open||contextToolbar.editing||layerMorph.active)return;
+  if(contextToolbar.exploring)dismissCanvasSelection();
+});
 // WorkspaceNavigation handles Escape for an open menu or focused panel first.
 // A canvas/treegrid consumes its own Escape; other shell controls may clear
 // the active selection without sending a second request or stealing input.
@@ -720,7 +729,7 @@ document.addEventListener('keydown',event=>{
 },true);
 document.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||event.defaultPrevented||event.target?.closest?.('input,textarea,select,[contenteditable=true],dialog[data-screenshot-viewer]'))return;
-  if(byId('atlas-stage').dataset.layer==='companies')deselectStructure();else atlas.deselect();
+  dismissCanvasSelection();
   event.preventDefault();
 });
 byId('reset-layout').addEventListener('click',()=>{if(!closeContextEditor({restoreFocus:false}))return;byId('workspace-menu').open=false;if(session.workspace&&window.confirm('Restore automatic placement for the current spatial layout?'))layoutAction('reset-all');});
