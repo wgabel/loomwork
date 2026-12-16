@@ -45,7 +45,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       });
       const imageData=[png,largePng];
       const shell=page.locator('#editor-panel'),toolbar=page.locator('#context-toolbar'),scroll=page.locator('#editor-panel-content'),text=shell.locator('[name=history-content]');
-      const waitOpen=()=>page.waitForFunction(()=>{const p=document.querySelector('#editor-panel'),w=document.querySelector('#atlas-workspace');return w.dataset.editorOpen==='true'&&!p.inert&&Math.abs((innerWidth<=600?p.clientHeight/w.clientHeight:p.clientWidth/w.clientWidth)-(innerWidth<=600 ? .48 : .4))<.005;});
+      const waitOpen=mode=>page.waitForFunction(mode=>{const p=document.querySelector('#editor-panel'),w=document.querySelector('#atlas-workspace'),mobile=innerWidth<=600;const expected=mode==='read'?(mobile ? .48 : .4):.7;return w.dataset.editorOpen==='true'&&!p.inert&&p.dataset.mode===mode&&(p.dataset.document==='true')===(mode!=='read')&&Math.abs((mobile?p.clientHeight/w.clientHeight:p.clientWidth/w.clientWidth)-expected)<.005;},mode);
       const waitClosed=()=>page.waitForFunction(()=>{const p=document.querySelector('#editor-panel');return document.querySelector('#atlas-workspace').dataset.editorOpen==='false'&&(innerWidth<=600?p.clientHeight:p.clientWidth)<1;});
       const readSnapshot=()=>local?page.evaluate(async()=>{
         const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
@@ -63,7 +63,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await page.waitForFunction(()=>document.querySelector('#canvas').dataset.layerTransition!=='running');
       assert.equal(await page.locator('[data-surface=notes] .atlas-context-label button').count(),0);
       await page.locator('#canvas').focus();await page.keyboard.press('Shift+F10');
-      await page.locator('#canvas-context-menu').getByRole('button',{name:'Create note',exact:true}).click();await waitOpen();
+      await page.locator('#canvas-context-menu').getByRole('button',{name:'Create note',exact:true}).click();await waitOpen('create');
       assert.equal(await shell.locator('.manuscript-form').count(),1);
       assert.equal(await shell.locator('.manuscript-details').evaluate(el=>el.inert),true);
       await shell.locator('[name=history-title]').fill(title);
@@ -196,7 +196,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       for(const [i,id] of ids.entries())assert.equal(await readImage(saved.id,id),imageData[i]);
       await toolbar.getByRole('button',{name:'Explore selected entity'}).click();
       await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1);
-      await toolbar.locator('.context-note-preview').first().click();await waitOpen();
+      await toolbar.locator('.context-note-preview').first().click();await waitOpen('read');
       const frames=shell.locator('.atlas-reading-body .note-image-frame');
       assert.equal(await frames.count(),2);
       for(let i=0;i<2;i++){
@@ -259,7 +259,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await toolbar.getByRole('button',{name:'Exit entity focus'}).click();
       await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
       await page.waitForFunction(()=>window.notePreviewUrls.size===0);
-      await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
+      await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen('edit');
       assert.equal(await text.count(),1);
       const reopened=await tokens();
       assert.equal(reopened[0].text,'Before ');assert.equal(reopened.at(-1).text,' After');
@@ -286,7 +286,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.equal(await readImage(saved.id,ids[0]),null);
       assert.equal(await readImage(saved.id,ids[1]),largePng);
       // Discard another removal; committed bytes and note stay intact.
-      await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
+      await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen('edit');
       await shell.getByRole('button',{name:'Remove image',exact:true}).click();
       page.once('dialog',dialog=>dialog.accept());
       await shell.locator('#editor-panel-back').click();await waitClosed();
