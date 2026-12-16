@@ -547,7 +547,7 @@ canvas.dragging { cursor:grabbing; }
   .editor-panel[data-document=true] .context-editor-fields button{min-height:44px}
   .editor-panel[data-document=true] .editor-panel-header .icon-button{width:44px;height:44px}
 }
-@media(max-width:600px) and (pointer:coarse){.editor-panel-divider{width:auto;height:18px}}
+@media(max-width:600px) and (pointer:coarse){.editor-panel-divider{width:auto;height:18px}.editor-panel[data-document=true] .editor-panel-inner{padding-top:18px}}
 
 /* Manuscript: one calm document surface and a fixed, compact control area. */
 .manuscript-form{display:flex;flex:1 1 0;flex-direction:column;gap:6px;min-width:0;min-height:0;overflow:hidden}
