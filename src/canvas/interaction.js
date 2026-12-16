@@ -3,7 +3,7 @@
  */
 export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},beginManipulation=()=>{},enabled=()=>true,dragCandidate=()=>null,beginNodeDrag=()=>null,contextMenu=null}) {
   const pointers=new Map();
-  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null,pendingMouse=null,firstPick=null,doubleReady=false,backgroundOpened=false;
+  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null,pendingMouse=null,firstPick=null,doubleReady=false,backgroundOpened=false,dragArmed=false;
   const position=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.clientWidth/Math.max(1,r.width),y:(e.clientY-r.top)*canvas.clientHeight/Math.max(1,r.height)};};
   const pair=()=>{
     const [a,b]=pointers.values();
@@ -11,7 +11,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
   };
   const clearHold=()=>{if(hold!==null)clearTimeout(hold);hold=null;};
   const cancelNodeDrag=()=>{
-    clearHold();candidate=null;
+    clearHold();candidate=null;dragArmed=false;
     if(nodeDrag){nodeDrag.cancel();nodeDrag=null;canvas.classList.remove('moving-node');invalidate();}
   };
   const startNodeDrag=()=>{
@@ -24,11 +24,11 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     if(!enabled()||e.button!==0||pointers.has(e.pointerId)||pointers.size>=2)return;
     const p=position(e);
     if(!pointers.size){
-      dragged=false;wasPinch=false;pendingMouse=null;doubleReady=false;backgroundOpened=false;
+      dragged=false;wasPinch=false;pendingMouse=null;doubleReady=false;backgroundOpened=false;dragArmed=false;
       if(e.pointerType!=='mouse')firstPick=null;
       candidate=dragCandidate(p,{touch:e.pointerType==='touch',single:e.shiftKey});
       if(e.pointerType==='touch'){
-        if(candidate)hold=setTimeout(()=>{hold=null;if(pointers.size===1&&!dragged&&enabled())startNodeDrag();},380);
+        if(candidate)hold=setTimeout(()=>{hold=null;if(pointers.size===1&&!dragged&&enabled())dragArmed=true;},380);
         else if(contextMenu?.eligible(p,{touch:true}))hold=setTimeout(()=>{
           hold=null;
           if(pointers.size===1&&!dragged&&enabled()&&contextMenu.eligible(p,{touch:true})&&contextMenu.open(p,{touch:true})){
@@ -52,7 +52,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     if(backgroundOpened)return;
     if(!dragged&&Math.hypot(p.x-tracked.startX,p.y-tracked.startY)<4)return;
     if(!dragged){
-      clearHold();if(tracked.touch)candidate=null;
+      clearHold();if(tracked.touch&&!dragArmed)candidate=null;
       if(!startNodeDrag()){beginManipulation();dragged=true;}
     }
     if(nodeDrag)nodeDrag.move((p.x-tracked.startX)/camera.scale,(p.y-tracked.startY)/camera.scale);
@@ -61,11 +61,13 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
   };
   const up=e=>{
     if(!pointers.has(e.pointerId))return;
+    const heldNode=dragArmed&&candidate&&!dragged&&!wasPinch;
     pointers.delete(e.pointerId);
     if(pointers.size)return;
-    clearHold();candidate=null;backgroundOpened=false;
+    clearHold();candidate=null;backgroundOpened=false;dragArmed=false;
     canvas.classList.remove('dragging','moving-node');
     if(nodeDrag){const session=nodeDrag;nodeDrag=null;if(e.type==='pointerup')session.finish();else session.cancel();invalidate();return;}
+    if(heldNode&&e.type==='pointerup'&&contextMenu?.open(position(e),{touch:true}))return;
     if(enabled()&&!dragged&&!wasPinch&&e.type==='pointerup'){
       if(e.pointerType==='mouse')pendingMouse=position(e);
       else pick(position(e),{touch:e.pointerType==='touch'});
@@ -91,10 +93,10 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     firstPick=null;doubleReady=false;
   };
   const keys=e=>{
-    if(!enabled())return;
-    if((e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)&&contextMenu?.keyboard?.()){
+    if(!e.defaultPrevented&&(e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)&&contextMenu?.keyboard?.()){
       e.preventDefault();return;
     }
+    if(!enabled()||e.defaultPrevented)return;
     if(e.key==='Escape'){
       if(nodeDrag||candidate)cancelNodeDrag();
       else if(!pointers.size)deselect();

@@ -45,33 +45,6 @@ const editorTitles={
   'edit-work':'Edit work','edit-history':'Edit history entry','read-context':'Details',work:'Work','new-project':'New project','new-task':'New task','new-history':'New history entry'
 };
 
-const definitions={
-  'edit-history':['Edit','Edit history entry','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
-  'edit-work':['Edit','Edit selected work','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
-  'add-task':['Task','Add task','M12 5v14M5 12h14'],
-  'edit-color':['Color','Edit selected color','M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 2 2 0 0 1 1-3.7h2a4 4 0 0 0 4-4C21 6 17 3 12 3z M7 11h.01M10 7h.01M15 7h.01'],
-  edit:['Rename','Edit selected entity','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
-  add:['Add child','Add to selected entity','M12 5v14M5 12h14'],
-  'create-project':['Create project','Create project','M3 7H9L11 9H21V20H3Z M12 11V17 M9 14H15'],
-  'create-note':['Create note','Create note','M5 3H14L19 8V21H5Z M14 3V8H19 M12 11V17 M9 14H15'],
-  explore:['Explore','Explore selected entity','M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
-  focus:['Focus','Focus selected hierarchy','M8 4H4v4M16 4h4v4M4 16v4h4M20 16v4h-4'],
-  projects:['Projects','Show related projects','M3 7H9L11 9H21V20H3Z M3 7V4H9L11 6H21V9'],
-  history:['History','Show related history','M12 8V12L15 14 M3 12a9 9 0 1 0 3-7 M3 3V8H8']
-};
-const ns='http://www.w3.org/2000/svg';
-function actionButton(action,activate){
-  const [label,name,path]=definitions[action];
-  const control=button(undefined,activate,'context-action');
-  control.title=name;control.setAttribute('aria-label',name);
-  control.dataset.action=action;
-  const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox','0 0 24 24');
-  svg.setAttribute('aria-hidden','true');
-  const shape=document.createElementNS(ns,'path');shape.setAttribute('d',path);
-  svg.append(shape);control.append(svg,element('span',label));
-  return control;
-}
-
 /** One screen-space toolbar, independent of graph size. The owner supplies a
  * rendered anchor, viewport and occlusion rectangles; actions go to the
  * existing editor/navigation ports. No domain mutation or camera motion here.
@@ -79,7 +52,7 @@ function actionButton(action,activate){
 export class ContextToolbar {
   #root;#surface;#key=null;#size=null;#activate;#fallback;#observer;#summary=null;#summaryContent=null;#summaryLines=[];#viewport=null;#focused=false;#fixed=false;
   #reveal=new RevealMotion();#wanted=false;#pending=null;#lastPosition=null;#clipLimit=1;#viewportKey=null;#focusProgress=0;
-  #actionsRoot;#editor=null;#editMotion=new RevealMotion();#editorOpen=false;#invalidate;#returnAction=null;#editorNext=null;
+  #actionsRoot;#editor=null;#editMotion=new RevealMotion();#editorOpen=false;#invalidate;#editorNext=null;
   constructor(surface,{activate,fallback,invalidate}){
     this.#surface=surface;this.#activate=activate;this.#fallback=fallback;this.#invalidate=invalidate;
     this.#root=element('div',undefined,'context-toolbar');
@@ -91,32 +64,29 @@ export class ContextToolbar {
     this.#observer.observe(this.#root);
   }
   #measure(){this.#size={width:this.#root.offsetWidth,height:this.#root.offsetHeight};}
-  setEntity(model,writable,{explore=true}={}){
-    this.setActions(model.node,structureContextActions(model,writable,{spatial:explore}));
-  }
-  setActions(node,actions){
-    const key=JSON.stringify([node.id,node.name,actions]);
+  setEntity(model){this.setNode(model.node);}
+  setNode(node){
+    const key=JSON.stringify([node.id,node.name]);
     if(this.#pending?.key===key)return;
     if(key===this.#key){this.#pending=null;return;}
     // Retire the displayed menu before replacing its identity. The selection
     // itself is already committed by the owner; only visual chrome waits.
     if(this.#fixed&&this.#root.dataset.entityId!==node.id&&this.#reveal.value>0&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-      this.#pending={node,actions,key};this.hide();return;
+      this.#pending={node,key};this.hide();return;
     }
-    this.#pending=null;this.#applyActions(node,actions,key);
+    this.#pending=null;this.#applyActions(node,key);
   }
-  #applyActions(node,actions,key){
+  #applyActions(node,key){
     const {id,name}=node;
     if(this.#actionsRoot.contains(document.activeElement))this.#fallback();
-    this.#key=key;this.#root.dataset.entityId=id;this.#root.dataset.extended=String(actions.length>4);
-    this.#root.setAttribute('aria-label','Actions for '+name);
-    this.#actionsRoot.replaceChildren(...actions.map(action=>actionButton(action,()=>this.#activate(action,id))));
+    this.#key=key;this.#root.dataset.entityId=id;
+    this.#root.setAttribute('aria-label','Context for '+name);
+    this.#actionsRoot.replaceChildren();
     this.#summary=element('div',undefined,'context-focus-summary');
     this.#summaryContent=element('div',undefined,'context-summary-content');this.#summary.append(this.#summaryContent);
     this.#summary.hidden=!this.#fixed;this.#summary.inert=!this.#focused;this.#actionsRoot.prepend(this.#summary);
     this.#renderSummary();
     const progress=this.#focusProgress;this.#focusProgress=-1;this.setFocusProgress(Math.max(0,progress));
-    this.#syncExplore();
     this.#measure();
   }
   mount(surface){
@@ -136,7 +106,7 @@ export class ContextToolbar {
     if(wasFixed!==this.#fixed){
       this.cancelEditorContinuation();this.#finishEditor();
       this.#reveal.start(0,performance.now(),0);this.#focusProgress=0;this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
-      if(this.#pending){const p=this.#pending;this.#pending=null;this.#applyActions(p.node,p.actions,p.key);}
+      if(this.#pending){const p=this.#pending;this.#pending=null;this.#applyActions(p.node,p.key);}
       for(const name of ['opacity','clip-path','visibility'])this.#root.style.removeProperty(name);
       this.#root.dataset.visible='false';this.#root.inert=true;
     }
@@ -156,30 +126,30 @@ export class ContextToolbar {
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
     header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
-    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
-    this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:(this.#actionsRoot.querySelector('[data-action=explore]')?'explore':null);
+    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;
     this.#root.dataset.editorActive='true';this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
+    if(!this.#fixed)this.presentDocked();
     this.#paintEditor();this.#invalidate();return true;
   }
   cancelEditorContinuation(){this.#editorNext=null;}
   closeEditor({restoreFocus=true,onClosed=null}={}){
     if(!this.#editorOpen)return;
-    this.#editorOpen=false;this.#editorNext=onClosed;
+    this.#editorOpen=false;this.#editorNext=onClosed;this.#editor.restoreFocus=restoreFocus;
     this.#editor.host.inert=true;this.#actionsRoot.inert=false;
-    if(!restoreFocus)this.#returnAction=null;
     this.#editMotion.start(0,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
     this.#paintEditor();this.#invalidate();
   }
   #finishEditor(){
     if(!this.#editor)return;
-    const {host,borrowed}=this.#editor;this.#editor=null;this.#editorOpen=false;
+    const {host,borrowed,restoreFocus}=this.#editor;this.#editor=null;this.#editorOpen=false;
     borrowed.release();host.remove();this.#actionsRoot.inert=false;
     for(const prop of ['max-height','opacity','overflow','visibility'])this.#actionsRoot.style.removeProperty(prop);
     this.#root.dataset.editorProgress='0';this.#root.dataset.editorActive='false';
     this.#editMotion.start(0,performance.now(),0);this.#paintWidth();
-    if(this.#returnAction&&this.#root.dataset.visible==='true')this.#actionsRoot.querySelector('[data-action="'+this.#returnAction+'"]')?.focus({preventScroll:true});
-    this.#returnAction=null;this.#measure();
+    if(!this.#fixed)this.hide();
+    if(restoreFocus)this.#fallback();
+    this.#measure();
     const next=this.#editorNext;this.#editorNext=null;next?.();
   }
   #paintEditor(){
@@ -215,18 +185,14 @@ export class ContextToolbar {
     this.#measure();
   }
   targetSize(focused=this.#focused){
-    if(!this.#size)return null;
+    if(!this.#size||!focused&&!this.#editor)return null;
     if(this.#editorOpen&&this.#editor){const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;return {width:this.#size.width,height:Math.min(maximum,this.#editor.host.scrollHeight+12)};}
-    const current=this.#summary?.offsetHeight??0;
     const expanded=this.#summaryContent?this.#summaryContent.scrollHeight+12:0;
     const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;
     const width=this.#viewport?explorationShellWidth(this.#viewport,focused?1:0):this.#size.width;
-    // Use intrinsic action height even when the shell is already scrolling.
-    const actionHeight=Math.max(this.#size.height-current,this.#actionsRoot.scrollHeight-current+10);
-    return {width,height:Math.min(maximum,Math.max(0,actionHeight)+(focused?expanded:0))};
+    return {width,height:Math.min(maximum,expanded+12)};
   }
   get fixed(){return this.#fixed;}
-  #syncExplore(){const b=this.#root.querySelector('[data-action=explore]');if(b){b.querySelector('span').textContent=this.#focused?'Exit':'Explore';const name=this.#focused?'Exit entity focus':'Explore selected entity';b.title=name;b.setAttribute('aria-label',name);}}
   #renderSummary(){
     if(!this.#summaryContent)return;
     const sections=[];
@@ -287,7 +253,7 @@ export class ContextToolbar {
   }
   setFocus(focused,summary=[]){
     const changed=JSON.stringify(summary)!==JSON.stringify(this.#summaryLines);
-    this.#focused=focused;this.#root.dataset.focused=String(focused);this.#syncExplore();
+    this.#focused=focused;this.#root.dataset.focused=String(focused);
     if(focused&&changed){this.#summaryLines=summary;this.#renderSummary();const p=this.#focusProgress;this.#focusProgress=-1;this.setFocusProgress(Math.max(0,p));}
     if(this.#summary)this.#summary.inert=!focused;
     this.#measure();
@@ -303,7 +269,10 @@ export class ContextToolbar {
       borderBottomWidth:value+'px',visibility:value===0?'hidden':'visible',overflow:value===1?'visible':'hidden'});
     this.#measure();
   }
-  presentDocked(){this.#root.dataset.visible='true';this.#root.inert=false;}
+  presentDocked(){
+    if(!this.#editor){this.hide();return;}
+    this.#root.dataset.visible='true';this.#root.inert=false;
+  }
   get animating(){return this.#editMotion.active||(this.#fixed&&this.#reveal.active);}
   resetMotionClock(){this.#reveal.resetClock();this.#editMotion.resetClock();}
   advance(now){
@@ -313,7 +282,7 @@ export class ContextToolbar {
     if(!this.#fixed)return;
     if(this.#pending&&this.#reveal.value===0&&!this.#reveal.active){
       const p=this.#pending;this.#pending=null;this.#lastPosition=null;
-      this.#applyActions(p.node,p.actions,p.key);
+      this.#applyActions(p.node,p.key);
     }
     this.#paintReveal();
   }
@@ -336,7 +305,7 @@ export class ContextToolbar {
   }
   /** Resolve the rectangle before label drawing, then present it once per frame. */
   position(anchor,viewport,reserved=[],preferred=[]){
-    if(!anchor||!this.#key||!this.#size)return null;
+    if(!anchor||!this.#key||!this.#size||!this.#editor&&!this.#focused&&this.#focusProgress===0)return null;
     this.#clipLimit=1;
     if(this.#fixed&&this.#pending&&this.#lastPosition){
       const p=this.#lastPosition;
