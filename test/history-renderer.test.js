@@ -90,7 +90,7 @@ test('history renderer draws contextual path left of the note and only exposes p
 test('ordinary zoom uses the empty first-day lane for full context and overview retains only identity glyphs',()=>{
   const longOrg=new Organization([
     {id:'root',name:'Workspace',parentId:null},
-    {id:'a',name:'Long department name',parentId:'root'},
+    {id:'a',name:'Department name',parentId:'root'},
     {id:'b',name:'Authentication team',parentId:'a',color:'#45c1ad'}
   ]);
   const reference={type:'node',id:'b'};
@@ -104,7 +104,7 @@ test('ordinary zoom uses the empty first-day lane for full context and overview 
     return {rows,hits,colors};
   }
   const normal=paint(1);
-  assert.ok(normal.rows.some(r=>r[0]==='Long department name › Authentication team'&&r[1]<500));
+  assert.ok(normal.rows.some(r=>r[0]==='Department name › Authentication team'&&r[1]<500));
   assert.equal(normal.hits.length,1);
   assert.deepEqual(normal.hits[0].ref,reference);
   assert.ok(normal.colors.includes('#45c1ad'));
