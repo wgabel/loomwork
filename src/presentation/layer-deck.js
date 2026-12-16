@@ -13,9 +13,7 @@ export class LayerDeck {
     this.root=root;this.canvas=root.querySelector('#canvas');this.structureLabel=this.canvas.getAttribute('aria-label');this.onChange=onChange;this.canChange=canChange;this.beforeChange=beforeChange;
     this.buttons=[...root.querySelectorAll('[data-layer-target]')];
     this.surfaces=[...root.querySelectorAll('[data-surface]')];
-    this.landmarks=[...root.querySelectorAll('[data-landmark]')];
     for(const button of this.buttons)button.addEventListener('click',()=>this.go(button.dataset.layerTarget));
-    for(const button of this.landmarks)button.addEventListener('click',()=>this.go(button.dataset.landmark));
     root.querySelector('.atlas-rail').addEventListener('keydown',e=>{
       const i=layers.indexOf(this.#active),next=e.key==='ArrowDown'?Math.min(2,i+1):e.key==='ArrowUp'?Math.max(0,i-1):e.key==='Home'?0:e.key==='End'?2:-1;
       if(next<0)return;e.preventDefault();this.go(layers[next]);this.buttons[layers.indexOf(this.#active)].focus();
@@ -35,6 +33,5 @@ export class LayerDeck {
     this.canvas.inert=false;this.canvas.tabIndex=0;this.canvas.removeAttribute('aria-hidden');this.canvas.dataset.tableVisible='false';
     this.canvas.setAttribute('aria-label',this.#active==='companies'?this.structureLabel:layerNames[this.#active]+' canvas. Pan and zoom; select an entity. Use navigation for keyboard-accessible selection.');
     for(const button of this.buttons){if(button.dataset.layerTarget===this.#active)button.setAttribute('aria-current','step');else button.removeAttribute('aria-current');}
-    for(const button of this.landmarks)button.hidden=layerPosition(button.dataset.landmark,this.#active)!=='past';
   }
 }

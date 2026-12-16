@@ -1,22 +1,26 @@
-/** Sibling note pane. The existing inspector owns the borrowed form and
+/** Shared sibling editor pane. The existing editor session owns the borrowed form and
  * its revision/draft; this adapter only owns geometry, focus and the loan. */
-export class NoteCapturePanel {
+export class DockedEditorPanel {
   #loan=null;#timer=null;#focusFrame=null;#focusOrigin=null;
   constructor(workspace,panel,content,{back,focusCanvas,reducedMotion,requestFrame=fn=>requestAnimationFrame(fn),cancelFrame=id=>cancelAnimationFrame(id)}){
     this.workspace=workspace;this.panel=panel;this.content=content;this.focusCanvas=focusCanvas;this.reducedMotion=reducedMotion;this.requestFrame=requestFrame;this.cancelFrame=cancelFrame;
-    panel.querySelector('#note-capture-back').addEventListener('click',back);
+    panel.querySelector('#editor-panel-back').addEventListener('click',back);
+    this.heading=panel.querySelector('#editor-panel-title');
     panel.addEventListener('transitionend',event=>{
       if(event.target!==panel||event.propertyName!=='flex-basis')return;
       if(this.open)this.focusInput();else this.finish();
     });
     reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches&&!this.open)this.finish();});
   }
-  get open(){return this.workspace.dataset.noteOpen==='true';}
-  show(id,borrowed){
+  get open(){return this.workspace.dataset.editorOpen==='true';}
+  get mode(){return this.open?this.panel.dataset.mode:null;}
+  get entityId(){return this.open?this.panel.dataset.entityId:null;}
+  show(id,borrowed,{title='Editor',mode='edit'}={}){
     this.finish();
-    this.#loan=borrowed;this.panel.dataset.entityId=id;
+    this.#loan=borrowed;this.panel.dataset.entityId=id??'';this.panel.dataset.mode=mode;
+    this.heading.textContent=title;this.panel.setAttribute('aria-label',title);
     this.content.replaceChildren(borrowed.content);
-    this.panel.inert=false;this.workspace.dataset.noteOpen='true';
+    this.panel.inert=false;this.workspace.dataset.editorOpen='true';
     // Attempt synchronously for touch keyboards, then retry after layout.
     this.#focusOrigin=this.panel.ownerDocument.activeElement;
     this.focusInput();
@@ -32,7 +36,7 @@ export class NoteCapturePanel {
   }
   close({restoreFocus=true}={}){
     if(!this.open)return;
-    this.workspace.dataset.noteOpen='false';this.panel.inert=true;
+    this.workspace.dataset.editorOpen='false';this.panel.inert=true;
     this.cancelInputFocus();
     if(restoreFocus)this.focusCanvas();
     // Keep the inert content mounted for the exit; release its original
@@ -48,6 +52,6 @@ export class NoteCapturePanel {
     this.cancelInputFocus();
     if(this.#timer!==null){clearTimeout(this.#timer);this.#timer=null;}
     if(this.#loan){this.#loan.release();this.#loan=null;}
-    this.content.replaceChildren();delete this.panel.dataset.entityId;
+    this.content.replaceChildren();delete this.panel.dataset.entityId;delete this.panel.dataset.mode;
   }
 }

@@ -35,7 +35,6 @@ export class ContextAnchor {
     this.button.dataset.entityId=model.ref.id;this.button.dataset.entityType=model.ref.type;this.button.dataset.layer=layer;this.button.dataset.status=model.status??'';
     this.name.textContent=model.name;this.button.title='Return to '+model.name;this.button.setAttribute('aria-label','Context: '+model.name+'. Return to source');
     this.button.style.setProperty('--anchor-color',model.color);
-    this.button.style.setProperty('--anchor-offset',layer==='notes'?'calc(2 * var(--landmark-height))':'var(--landmark-height)');
     const target=this.currentPoint(),from=source??old;
     if(!from||this.motion.matches||!target)return;
     const transform=this.transform(from,target);

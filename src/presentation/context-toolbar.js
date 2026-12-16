@@ -1,5 +1,5 @@
 import {element,button} from './dom.js';
-import {placeContextToolbar,fixedContextToolbar,creationContextPosition,explorationShellWidth} from './context-toolbar-position.js';
+import {placeContextToolbar,fixedContextToolbar,explorationShellWidth} from './context-toolbar-position.js';
 import {hierarchyColors} from './exploration-summaries.js';
 import {RevealMotion} from '../canvas/reveal-motion.js';
 
@@ -156,7 +156,7 @@ export class ContextToolbar {
     const back=button('Back',onBack,'quiet');back.dataset.contextBack='';
     header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
-    this.#editor={host,wide:this.#surface.dataset.surface==='notes'&&['edit-history','new-history','read-context'].includes(action),borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
+    this.#editor={host,borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
     this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:(this.#actionsRoot.querySelector('[data-action=explore]')?'explore':null);
     this.#root.dataset.editorActive='true';this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
@@ -198,7 +198,7 @@ export class ContextToolbar {
   }
   #paintWidth(){
     if(this.#fixed&&this.#viewport){
-      const progress=Math.max(0,this.#focusProgress,this.#editor?.wide?this.#editMotion.value:0);
+      const progress=Math.max(0,this.#focusProgress);
       this.#root.style.width=explorationShellWidth(this.#viewport,progress)+'px';
     }
   }
@@ -214,22 +214,9 @@ export class ContextToolbar {
     this.#paintWidth();
     this.#measure();
   }
-  /** No selected entity exists: use the initiating control instead of
-   * inventing a graph node or moving the map. */
-  prepareCreation(title){
-    this.setActions({id:'',name:title},[]);
-  }
-  creationPosition(anchor,viewport){
-    // Retire the previous entity menu from its displayed side first.
-    if(this.#pending&&this.#lastPosition)return this.#lastPosition;
-    this.#clipLimit=1;
-    this.configureViewport({...viewport,top:anchor.bottom,side:'bottom'});
-    if(!this.#size)return null;
-    return creationContextPosition(anchor,this.#size,viewport);
-  }
   targetSize(focused=this.#focused){
     if(!this.#size)return null;
-    if(this.#editorOpen&&this.#editor){const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;return {width:this.#editor.wide&&this.#viewport?explorationShellWidth(this.#viewport,1):this.#size.width,height:Math.min(maximum,this.#editor.host.scrollHeight+12)};}
+    if(this.#editorOpen&&this.#editor){const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;return {width:this.#size.width,height:Math.min(maximum,this.#editor.host.scrollHeight+12)};}
     const current=this.#summary?.offsetHeight??0;
     const expanded=this.#summaryContent?this.#summaryContent.scrollHeight+12:0;
     const maximum=Number.parseFloat(this.#root.style.maxHeight)||Infinity;

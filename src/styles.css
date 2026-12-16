@@ -128,19 +128,10 @@ canvas.dragging { cursor:grabbing; }
 @media(max-width:600px){.work-overlay-toggle {min-height:44px;}.branch-controls {max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:flex-end;}}
 
 /* Atlas deck: stable logical viewport per layer; only compositor transforms animate. */
-.atlas-stage {--landmark-height:42px;isolation:isolate;}
+.atlas-stage {isolation:isolate;}
 .atlas-surface {position:absolute;left:0;right:0;top:0;height:100%;overflow:hidden;background:var(--surface-canvas);transform-origin:top center;transition:transform 480ms cubic-bezier(.22,.75,.22,1),opacity 260ms ease,visibility 480ms;will-change:transform;z-index:0;}
-.atlas-surface[data-surface=projects] {--layer-offset:var(--landmark-height);height:calc(100% - var(--layer-offset));}
-.atlas-surface[data-surface=notes] {--layer-offset:calc(2 * var(--landmark-height));height:calc(100% - var(--layer-offset));}
-.atlas-surface[data-surface=companies] {--layer-offset:0px;}
-.atlas-surface[data-position=active] {transform:translateY(var(--layer-offset));opacity:1;visibility:visible;z-index:1;}
-.atlas-surface[data-position=past] {transform:translateY(var(--layer-offset)) scale(.82,.10);opacity:0;visibility:hidden;pointer-events:none;}
-.atlas-surface[data-position=future] {transform:translateY(calc(100% + var(--layer-offset)));opacity:0;visibility:hidden;pointer-events:none;}
-.atlas-landmarks {position:absolute;top:0;left:0;right:0;z-index:2;display:grid;pointer-events:none;}
-.atlas-landmarks button {height:var(--landmark-height);width:100%;display:flex;align-items:center;justify-content:flex-start;border:0;border-bottom:1px solid var(--border-subtle);border-radius:0;background:var(--surface-panel);gap:10px;padding:0 12px;pointer-events:auto;font-size:12px;}
-.atlas-landmarks button:hover {background:var(--surface-hover);}
-.landmark-context {flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--text-secondary);text-align:left;}
-.landmark-symbol {width:18px;text-align:center;}
+.atlas-surface[data-position=active] {opacity:1;visibility:visible;z-index:1;}
+.atlas-surface[data-position=past],.atlas-surface[data-position=future] {opacity:0;visibility:hidden;pointer-events:none;}
 .companies-symbol {--layer-color:#8eafff;color:var(--layer-color);}
 .projects-symbol {--layer-color:#64d8b0;color:var(--layer-color);}
 .notes-symbol {--layer-color:#f3c879;color:var(--layer-color);}
@@ -159,7 +150,7 @@ canvas.dragging { cursor:grabbing; }
 .atlas-navigation-content {display:grid;gap:12px;min-width:0;}
 .atlas-navigation-content .atlas-list {display:grid;gap:4px;}
 .atlas-stage[data-layer=projects] .atlas-rail,.atlas-stage[data-layer=notes] .atlas-rail {top:55%;}
-@media(max-width:600px){.atlas-stage {--landmark-height:44px;}.atlas-rail {right:4px;gap:4px;}.atlas-rail button[aria-current=step] .rail-label {display:none;}.atlas-rail button:focus-visible .rail-label {display:block;}.atlas-heading {top:6px;left:6px;}.atlas-heading h2 {font-size:16px;}}
+@media(max-width:600px){.atlas-rail {right:4px;gap:4px;}.atlas-rail button[aria-current=step] .rail-label {display:none;}.atlas-rail button:focus-visible .rail-label {display:block;}.atlas-heading {top:6px;left:6px;}.atlas-heading h2 {font-size:16px;}}
 @media(prefers-reduced-motion:reduce){.atlas-surface {transition:none;}}
 
 /* Always label the rail markers: recognition should not require hover. */
@@ -293,8 +284,8 @@ canvas.dragging { cursor:grabbing; }
 .history-context {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
 .history-context button {pointer-events:auto;}
 
-/* Single cross-layer identity overlay; uses the existing landmark and scope band. */
-.atlas-context-anchor {position:absolute;z-index:3;left:8px;top:calc(var(--anchor-offset,0px) + 6px);display:flex;align-items:center;gap:8px;max-width:min(230px,calc(100% - 64px));min-height:44px;padding:4px 10px 4px 6px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-panel);color:var(--text-primary);transform-origin:20px 50%;text-align:left;overflow:visible;}
+/* Compact cross-layer context identity, not a previous-layer navigation bar. */
+.atlas-context-anchor {position:absolute;z-index:3;left:8px;top:6px;display:flex;align-items:center;gap:8px;max-width:min(230px,calc(100% - 64px));min-height:44px;padding:4px 10px 4px 6px;border:1px solid var(--border-subtle);border-radius:8px;background:var(--surface-panel);color:var(--text-primary);transform-origin:20px 50%;text-align:left;overflow:visible;}
 .atlas-context-anchor[hidden]{display:none;}
 .anchor-marker {width:23px;height:23px;flex:0 0 23px;border-radius:50%;background:var(--anchor-color);border:2px solid var(--anchor-color);}
 .atlas-context-anchor[data-entity-type=project] .anchor-marker {background:color-mix(in srgb,var(--anchor-color) 22%,transparent);}
@@ -504,54 +495,18 @@ canvas.dragging { cursor:grabbing; }
 .atlas-stage .atlas-surface {height:100%;transform:none;transition:none;will-change:auto;}
 .atlas-stage .atlas-surface[data-position=active] {transform:none;}
 .atlas-stage .atlas-surface[data-position=past],.atlas-stage .atlas-surface[data-position=future] {transform:none;visibility:hidden;opacity:0;}
-.atlas-stage[data-layer=projects] [data-surface=projects] .atlas-context-label {top:calc(var(--landmark-height) + 8px);}
-.atlas-stage[data-layer=notes] [data-surface=notes] .atlas-context-label {top:calc(2 * var(--landmark-height) + 8px);}
-.atlas-stage[data-layer=projects][data-anchor-visible=true] [data-surface=projects] .atlas-context-label {top:calc(var(--landmark-height) + 56px);}
-.atlas-stage[data-layer=notes][data-anchor-visible=true] [data-surface=notes] .atlas-context-label {top:calc(2 * var(--landmark-height) + 56px);}
-
-/* Task selection changes the real available drawing width, not an overlay. */
-.atlas-stage {--task-editor-width:0px;--task-editor-duration:320ms;}
-.atlas-stage[data-task-editor=open] {--task-editor-width:min(42%, 440px);}
-.atlas-stage[data-layer=projects] [data-surface=projects] {
-  right:var(--task-editor-width);transition:right var(--task-editor-duration) cubic-bezier(.22,.75,.22,1);
-}
-.atlas-stage[data-layer=projects] .atlas-rail {right:calc(var(--task-editor-width) + 8px);transition:right var(--task-editor-duration) cubic-bezier(.22,.75,.22,1);}
-.task-editor-panel {
-  position:absolute;z-index:4;right:0;top:0;bottom:0;width:var(--task-editor-width);
-  min-width:0;overflow:hidden;background:var(--surface-panel);border-left:1px solid var(--border-subtle);
-  visibility:hidden;opacity:0;pointer-events:none;
-  transition:width var(--task-editor-duration) cubic-bezier(.22,.75,.22,1),opacity 220ms ease,visibility 320ms;
-}
-.atlas-stage[data-task-editor=open] .task-editor-panel {visibility:visible;opacity:1;pointer-events:auto;}
-.task-editor-panel #atlas-details {padding:8px 18px 24px;display:grid;gap:12px;align-content:start;min-width:0;}
-.task-editor-panel #atlas-details h2 {margin:0;overflow-wrap:anywhere;font-size:18px;}
-.task-editor-panel #atlas-details p {margin:0;overflow-wrap:anywhere;}
-.task-editor-panel {overflow-y:auto;overscroll-behavior:contain;}
-.task-editor-header {display:flex;justify-content:flex-end;padding:12px 18px 0;}
-.task-editor-header button {min-height:44px;}
-.atlas-stage[data-task-editor=open] .atlas-landmarks {right:var(--task-editor-width);}
-@media(max-width:600px){
-  .atlas-stage[data-task-editor=open] {--task-editor-width:0px;--task-editor-height:48%;}
-  .atlas-stage[data-layer=projects] [data-surface=projects] {height:calc(100% - var(--task-editor-height,0px));right:0;transition:height var(--task-editor-duration) cubic-bezier(.22,.75,.22,1);}
-  .atlas-stage[data-layer=projects] .atlas-rail {right:4px;top:calc((100% - var(--task-editor-height,0px)) * .55);transition:top var(--task-editor-duration) cubic-bezier(.22,.75,.22,1);}
-  .task-editor-panel {width:100%;top:auto;bottom:0;height:var(--task-editor-height,0px);border-left:0;border-top:1px solid var(--border-subtle);transition:height var(--task-editor-duration) cubic-bezier(.22,.75,.22,1),opacity 220ms ease,visibility 320ms;}
-}
-@media(prefers-reduced-motion:reduce){
-  .atlas-stage[data-layer=projects] [data-surface=projects],.atlas-stage[data-layer=projects] .atlas-rail,.task-editor-panel {transition:none;}
-}
-
 /* Real sibling layout: flex gives the existing atlas the remaining space.
  * The clipped, target-width inner surface translates in from the right
  * as the pane's basis grows, rather than covering the canvas. */
 .atlas-workspace{display:flex;flex:1;min-width:0;min-height:0;overflow:hidden;container-type:inline-size}
-.note-capture-panel{flex:0 0 0%;min-width:0;min-height:0;overflow:hidden;transition:flex-basis var(--task-editor-duration,320ms) cubic-bezier(.22,.75,.22,1)}
-.atlas-workspace[data-note-open=true] .note-capture-panel{flex-basis:40%}
-.note-capture-inner{width:40cqw;height:100%;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface-panel);border-left:1px solid var(--border-subtle);padding:16px;gap:12px}
-.note-capture-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
-.note-capture-header h2{font-size:16px;font-weight:650}
-.note-capture-header button,.note-capture-form button{min-height:44px}
-.note-capture-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
-.note-capture-content>.context-editor-fields{min-height:100%;padding:0;display:flex;flex-direction:column;gap:8px}
+.editor-panel{flex:0 0 0%;min-width:0;min-height:0;overflow:hidden;transition:flex-basis 320ms cubic-bezier(.22,.75,.22,1)}
+.atlas-workspace[data-editor-open=true] .editor-panel{flex-basis:40%}
+.editor-panel-inner{width:40cqw;height:100%;display:flex;flex-direction:column;min-width:0;min-height:0;background:var(--surface-panel);border-left:1px solid var(--border-subtle);padding:16px;gap:12px}
+.editor-panel-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+.editor-panel-header h2{font-size:16px;font-weight:650}
+.editor-panel-header button,.note-capture-form button{min-height:44px}
+.editor-panel-content{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
+.editor-panel-content>.context-editor-fields{min-height:100%;padding:0;display:flex;flex-direction:column;gap:8px}
 .note-capture-form{flex:1;display:flex;flex-direction:column;gap:8px;min-height:0}
 .note-capture-form .note-block-editor{display:flex;flex:1;flex-direction:column;gap:6px;min-height:0}
 .note-capture-form .note-block-list{flex:1;display:flex;flex-direction:column;min-height:0}
@@ -562,8 +517,17 @@ canvas.dragging { cursor:grabbing; }
 .note-capture-form>button[type=submit]{align-self:flex-end}
 @media(max-width:600px){
   .atlas-workspace{flex-direction:column}
-  .atlas-workspace[data-note-open=true] .note-capture-panel{flex-basis:48%}
-  .note-capture-inner{width:100%;border-left:0;border-top:1px solid var(--border-subtle);padding:8px 12px;gap:4px}
+  .atlas-workspace[data-editor-open=true] .editor-panel{flex-basis:48%}
+  .editor-panel-inner{width:100%;border-left:0;border-top:1px solid var(--border-subtle);padding:8px 12px;gap:4px}
   .note-capture-form .note-block-row:only-child textarea{min-height:96px}
 }
-@media(prefers-reduced-motion:reduce){.note-capture-panel{transition:none}}
+@media(prefers-reduced-motion:reduce){.editor-panel{transition:none}}
+
+/* Every substantial atlas editor and note reader is hosted here. */
+.editor-panel-content #atlas-details{display:grid;gap:12px;min-width:0;align-content:start}
+.editor-panel-content #atlas-details h2{font-size:16px;overflow-wrap:anywhere}
+.editor-panel-content #atlas-details p{overflow-wrap:anywhere}
+.editor-panel-content .inspector-form{min-width:0}
+.editor-panel-content .note-block-row textarea{min-height:180px}
+.editor-panel-content .note-capture-form .note-block-row:only-child textarea{min-height:128px}
+@media(max-width:600px){.editor-panel-content .note-capture-form .note-block-row:only-child textarea{min-height:96px}}

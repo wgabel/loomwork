@@ -38,7 +38,7 @@
       <footer class="workspace-status"><span class="status-dot" aria-hidden="true"></span><p id="connection" class="muted" role="status"></p></footer>
       <p id="layout-conflict" class="muted" role="status" hidden></p>
     </aside>
-    <div id="atlas-workspace" class="atlas-workspace" data-note-open="false">
+    <div id="atlas-workspace" class="atlas-workspace" data-editor-open="false">
     <section id="atlas-stage" class="canvas-shell atlas-stage" aria-label="Workspace atlas" data-layer="companies">
       <section class="atlas-surface" data-surface="companies" data-position="active" aria-label="Structure map">
       <canvas id="canvas" tabindex="0" aria-label="Structure canvas. Drag empty space to pan, drag a node to move its branch, Shift-drag to move one node, touch and hold a node to move its branch, right-click or touch and hold empty space to add a root node in editable workspaces, Shift+F10 for canvas actions, wheel or pinch to zoom, click to focus, double click to reveal its hierarchy in context. Use search and selection controls for keyboard navigation."></canvas>
@@ -63,14 +63,6 @@
         <p id="history-empty" class="atlas-empty" hidden>No history in this context.</p>
         <div class="canvas-controls" aria-label="History map controls"><button class="icon-button quiet" data-map="notes" data-action="out" aria-label="Zoom out history">−</button><output id="history-zoom">100%</output><button class="icon-button quiet" data-map="notes" data-action="in" aria-label="Zoom in history">+</button><button class="icon-button quiet" data-map="notes" data-action="fit" aria-label="Fit history" title="Fit history"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg></button></div>
       </section>
-      <aside id="task-editor-panel" class="task-editor-panel" aria-label="Task editor" inert>
-        <div class="task-editor-header"><button id="close-task-editor" class="quiet" aria-label="Close task editor">Close</button></div>
-        <section id="atlas-details" aria-label="Selected project or note"></section>
-      </aside>
-      <div class="atlas-landmarks" aria-label="Previous layers">
-        <button data-landmark="companies" hidden><span class="landmark-symbol companies-symbol" aria-hidden="true">●</span><strong>Structure</strong><span id="company-landmark" class="landmark-context"></span><span aria-hidden="true">⌃</span></button>
-        <button data-landmark="projects" hidden><span class="landmark-symbol projects-symbol" aria-hidden="true">◆</span><strong>Projects</strong><span id="project-landmark" class="landmark-context"></span><span aria-hidden="true">⌃</span></button>
-      </div>
       <button id="atlas-context-anchor" class="atlas-context-anchor" hidden data-motion="idle"><span class="anchor-marker" aria-hidden="true"></span><span class="anchor-name"></span></button>
       <nav class="atlas-rail" aria-label="Workspace layers">
         <button data-layer-target="companies" aria-current="step"><span class="rail-dot companies-symbol" aria-hidden="true"></span><span class="rail-label">Structure</span></button>
@@ -78,16 +70,17 @@
         <button data-layer-target="notes"><span class="rail-dot notes-symbol" aria-hidden="true"></span><span class="rail-label">History</span></button>
       </nav>
     </section>
-    <aside id="note-capture-panel" class="note-capture-panel" aria-label="New note" inert>
-      <div class="note-capture-inner">
-        <header class="note-capture-header"><h2>New note</h2><button id="note-capture-back" class="quiet">Back</button></header>
-        <div id="note-capture-content" class="note-capture-content"></div>
+    <aside id="editor-panel" class="editor-panel" aria-label="Editor" inert>
+      <div class="editor-panel-inner">
+        <header class="editor-panel-header"><h2 id="editor-panel-title">Editor</h2><button id="editor-panel-back" class="quiet">Back</button></header>
+        <div id="editor-panel-content" class="editor-panel-content"></div>
       </div>
     </aside>
     </div>
     <!-- Live form ownership; contextual shell borrows the actual controls. -->
     <div id="editor-sources" hidden>
       <section id="details" aria-label="Selected entity"></section>
+      <section id="atlas-details" aria-label="Selected project or note"></section>
     </div>
   </main>
   <script type="module" src="./src/main.js"></script>
