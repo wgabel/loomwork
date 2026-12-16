@@ -113,6 +113,19 @@ export async function verifyInlineScreenshotNotes(browser,url,chooseAction){
       await picker.waitFor();
       await settleDetails();
       while(await removes.count())await removes.first().click();
+      // Exercise the real caret, picker and linked-context draft before
+      // returning to the existing unlinked note validation scenario.
+      await text.pressSequentially('@loomwork.comp');
+      const suggestions=shell.getByRole('listbox',{name:'Matching nodes'});
+      await suggestions.waitFor({timeout:3000});
+      await text.press('Escape');
+      assert.equal(await suggestions.count(),0);
+      await text.press('a');
+      await suggestions.waitFor({timeout:3000});
+      await text.press('Enter');
+      assert.equal((await text.innerText()).trim(),'@loomwork.company');
+      assert.equal(await removes.count(),1);
+      await removes.first().click();
       assert.equal(await removes.count(),0);
       assert.equal(await shell.locator('.manuscript-chip').count(),0);
       assert.match(await shell.locator('.manuscript-references').textContent(),/Linked context required/);

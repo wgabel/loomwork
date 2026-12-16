@@ -479,5 +479,8 @@ Deletion follow-up: guard confirmation with the exact displayed aggregate and re
 
 Added disposable browser fixture for confirmation cancellation and acceptance on each deletion command (keyboard context menu for atlas, native right-click for Folder). The shared menu honors Folder's nonspatial action policy. Actual browser execution remains pending.
 
+## Node mentions
+Type @ in the shared note body or title and select a suggestion. The inserted text is literal. Manage its stable node link separately in Details → Linked context. Structure Edit stores outgoing links via rename with optional mentionIds (CLI --mentions JSON array). Incoming links are derived. A directed pair already used for collaboration is unavailable. No account or role is implied.
+
 ## Canvas action consolidation — 2026-12-16
 Selection no longer displays action buttons. The existing shared context menu owns action discovery by view and entity; focus summaries and borrowed editors retain their current lifecycle. Browser scenarios now open actions through the context menu and check grouped icons, editor transitions and draft protection.

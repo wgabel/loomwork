@@ -2,6 +2,7 @@
 export function projectRelationships(org,byId){
   const result=[];
   for(const link of org.relationships){
+    if(link.kind==='mention')continue;
     const external=byId.get(link.externalId);
     if(!external)continue;
     const internal=org.pathTo(link.internalId).reverse().find(n=>byId.has(n.id));

@@ -1,3 +1,5 @@
+import {addMentionReference} from '../application/mentions.js';
+import {mentionPicker} from './mention-picker.js';
 import {button,element,field} from './dom.js';
 import {contextEntity,contextReferenceLabel,searchContextReferences} from '../application/atlas-query.js';
 import {noteDocument} from '../domain/note-document.js';
@@ -138,6 +140,13 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
     }
   }
   search.addEventListener('input',()=>{choicePage=0;renderChoices();});
+  for(const input of [title,note.body])mentionPicker(form,input,organization,id=>{
+    if(addMentionReference(references,id)){
+      referencePage=Math.floor((references.length-1)/pageSize);
+      renderReferences();renderChoices();
+    }
+    view.updateDirty();
+  });
   time.addEventListener('input',refreshStamp);kind.addEventListener('change',refreshStamp);
   const dirty=()=>title.value!==original.title||time.value!==initialTime||kind.value!==original.kind||note.dirty()||JSON.stringify(references)!==JSON.stringify(original.references);
   view.draftChecks.push(dirty);view.controls.push(title,time,kind,search,toggle,save);

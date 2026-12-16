@@ -74,6 +74,8 @@ export class SqliteWorkspace {
         // structured representation without rewriting any existing entry.
         if(!this.#db.prepare('PRAGMA table_info(history_entries)').all().some(column=>column.name==='document'))
           this.#db.exec('ALTER TABLE history_entries ADD COLUMN document TEXT');
+        if(!this.#db.prepare('PRAGMA table_info(relationships)').all().some(column=>column.name==='kind'))
+          this.#db.exec('ALTER TABLE relationships ADD COLUMN kind TEXT');
         this.#queries=Object.fromEntries(workspaceTables.map(table=>{
           const fields=tableFields[table];
           return [table,{

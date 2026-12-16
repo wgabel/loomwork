@@ -2,7 +2,7 @@
  * domain's input/sibling/dependency order even when records are read by ID. */
 export const tableFields=Object.freeze({
   nodes:Object.freeze(['id','name','parentId','color','position']),
-  relationships:Object.freeze(['id','externalId','internalId','position']),
+  relationships:Object.freeze(['id','externalId','internalId','kind','position']),
   projects:Object.freeze(['id','title','ownerId','color','position']),
   work_items:Object.freeze(['id','title','projectId','assigneeId','status','color','position']),
   dependencies:Object.freeze(['id','itemId','dependencyId','position']),
@@ -25,7 +25,7 @@ export function unlinkedHistoryIds(entries,references){
 export function workspaceRows(snapshot){
   return {
     nodes:snapshot.records.map((n,position)=>({id:n.id,name:n.name,parentId:n.parentId,color:n.color??null,position})),
-    relationships:snapshot.relationships.map((l,position)=>({id:l.id,externalId:l.externalId,internalId:l.internalId,position})),
+    relationships:snapshot.relationships.map((l,position)=>({id:l.id,externalId:l.externalId,internalId:l.internalId,kind:l.kind??null,position})),
     projects:snapshot.work.projects.map((p,position)=>({id:p.id,title:p.title,ownerId:p.ownerId,color:p.color??null,position})),
     work_items:snapshot.work.items.map((w,position)=>({id:w.id,title:w.title,projectId:w.projectId,assigneeId:w.assigneeId,status:w.status,color:w.color??null,position})),
     dependencies:snapshot.work.items.flatMap(w=>w.dependsOn.map((dependencyId,position)=>({id:JSON.stringify([w.id,dependencyId]),itemId:w.id,dependencyId,position}))),
@@ -50,7 +50,7 @@ export function workspaceSnapshot(revision,rows){
   return {
     revision,
     records:ordered(rows.nodes).map(n=>withColor({id:n.id,name:n.name,parentId:n.parentId},n.color)),
-    relationships:ordered(rows.relationships).map(l=>({id:l.id,externalId:l.externalId,internalId:l.internalId})),
+    relationships:ordered(rows.relationships).map(l=>({id:l.id,externalId:l.externalId,internalId:l.internalId,...(l.kind?{kind:l.kind}:{})})),
     work:{
       projects:ordered(rows.projects).map(p=>withColor({id:p.id,title:p.title,ownerId:p.ownerId,...(participants.has(p.id)?{participantIds:participants.get(p.id)}:{})},p.color)),
       items:ordered(rows.work_items).map(w=>withColor({id:w.id,title:w.title,projectId:w.projectId,assigneeId:w.assigneeId,status:w.status,dependsOn:deps.get(w.id)??[]},w.color))

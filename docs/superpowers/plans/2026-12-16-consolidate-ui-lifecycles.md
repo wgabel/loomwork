@@ -82,3 +82,5 @@ Each slice is independently reviewable; start from green main, write behavioral 
 Per runtime PR: npm test, npm run check:architecture, npm run benchmark, npm run build:pages, npm run benchmark:browser. Run the same note/task lifecycle assertions from all relevant contexts, actual painted intermediate geometry and physical-device/visual review where available. Do not declare a regression fixed merely because JavaScript parses, a single browser path passes or Pages deploys. No user-data reset, wholesale rewrite, database change or broad formatting sweep. Defer unrelated new UI features until the consolidation is stable.
 
 This is a focused static re-audit of editor and canvas ownership, extending the December 9 whole-repo inventory. It is not a full new symbol-level audit; no runtime source was changed or executed during this planning slice.
+
+Mention acceptance — Structure capture and History create/edit share historyEditor and one picker. Verify keyboard selection, Escape, duplicate disambiguation, saved context links and node backlinks in the browser. Browser validation pending.
