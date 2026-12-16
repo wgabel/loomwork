@@ -12,6 +12,11 @@ export function planNoteAttachments(current,next,command){
   if(!Array.isArray(provided)||provided.length>maxImagesPerNote)throw new Error('Invalid image attachments');
   if(!['history-add','history-update','history-remove'].includes(command.type)){
     if(provided.length)throw new Error('Image attachments require a history command');
+    // Deleting another entity can remove notes that lose their last reference.
+    // Their image payloads must be removed in the very same transaction.
+    const retained=new Set((next.history??[]).map(note=>note.id));
+    for(const note of current.history??[])if(!retained.has(note.id))
+      for(const id of images(note).keys())result.remove.push(attachmentKey(note.id,id));
     return result;
   }
   const old=images(current.history?.find(note=>note.id===command.id));

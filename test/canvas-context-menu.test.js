@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {canvasContextActions} from '../src/presentation/canvas-context-menu.js';
 const ids=(layer,options)=>canvasContextActions(layer,options).map(a=>a.id);
-const node={id:'n',name:'Node'},model={node,actions:[{type:'add'}],work:{canCreateProject:true}};
+const node={id:'n',name:'Node'},model={node,canDelete:true,actions:[{type:'add'}],work:{canCreateProject:true}};
 test('empty canvas exposes the same creation menu contract in every layer',()=>{
   assert.deepEqual(ids('companies',{writable:true}),['add-root']);
   assert.deepEqual(ids('projects',{writable:true}),['create-project']);
@@ -10,10 +10,10 @@ test('empty canvas exposes the same creation menu contract in every layer',()=>{
   for(const layer of ['companies','projects','notes'])assert.deepEqual(ids(layer,{writable:false}),[]);
 });
 test('node menus reuse contextual actions and expose the existing placement action explicitly',()=>{
-  assert.deepEqual(ids('companies',{node,model,writable:true,pin:'pin'}),['edit','add','create-project','create-note','explore','pin']);
+  assert.deepEqual(ids('companies',{node,model,writable:true,pin:'pin'}),['edit','add','create-project','create-note','explore','pin','delete-node']);
   assert.deepEqual(ids('companies',{node,model,writable:false,pin:'unpin'}),['explore','unpin']);
-  assert.deepEqual(ids('projects',{node:{kind:'project'},writable:true}),['edit-work','add-task','create-note','explore']);
-  assert.deepEqual(ids('projects',{node:{kind:'ticket'},writable:true}),['edit-work','create-note','explore']);
+  assert.deepEqual(ids('projects',{node:{kind:'project'},writable:true}),['edit-work','add-task','create-note','explore','delete-project']);
+  assert.deepEqual(ids('projects',{node:{kind:'ticket'},writable:true}),['edit-work','create-note','explore','delete-task']);
   assert.deepEqual(ids('notes',{node:{kind:'meeting'},writable:true}),['edit-history','read-context','delete-note','explore']);
 });
 test('example records remain read-only and structural projection anchors are not work nodes',()=>{
@@ -28,4 +28,8 @@ test('project disclosure is available from the shared keyboard context menu even
     assert.deepEqual(actions.at(-1),{id:'toggle-project',label:collapsed?'Expand tasks':'Collapse tasks'});
   }
   assert.ok(!ids('projects',{node:{kind:'project',total:0},writable:true}).includes('toggle-project'));
+});
+
+test('last root does not offer deletion',()=>{
+ assert.ok(!ids('companies',{node,model:{...model,canDelete:false},writable:true}).includes('delete-node'));
 });

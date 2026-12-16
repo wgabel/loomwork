@@ -291,6 +291,8 @@ export class AtlasController {
   }
   updateProjects(){
     const org=this.getWorkspace()?.organization;if(!org)return;
+    if(this.anchor&&!org.get(this.anchor)){this.anchor=null;this.lastAnchor=undefined;this.projectScope='all';}
+    for(const id of this.collapsedProjects)if(!org.work.project(id))this.collapsedProjects.delete(id);
     const writable=this.getEditState().writable;
     const fallback=!writable&&!org.work.projects.length;
     const source=fallback?this.sample:org;
@@ -324,6 +326,7 @@ export class AtlasController {
   }
   updateHistory(){
     const org=this.getWorkspace()?.organization;if(!org)return;
+    if(this.historyAnchor&&!contextEntity(org,this.historyAnchor)){this.historyAnchor=null;this.historyScope='all';}
     const writable=this.getEditState().writable;
     const sample=!writable&&!org.history.snapshot().length;
     const key=JSON.stringify([this.historyAnchor,this.historyScope,sample]);
@@ -444,12 +447,6 @@ export class AtlasController {
     if(action==='create-note'&&layer==='projects'){
       if(!this.getEditState().writable||this.sampleProjects)return;
       if(this.deck.go('notes'))this.beginCreation('history',null,null,[{type:node.kind,id}]);
-      return;
-    }
-    if(action==='delete-note'&&layer==='notes'){
-      if(!this.getEditState().writable||this.sampleHistory||!this.canLeave())return;
-      if(!window.confirm('Delete this note?'))return;
-      Promise.resolve().then(()=>this.execute({type:'history-remove',id},this.getEditState().revision)).catch(error=>this.feedback(error.message,'error'));
       return;
     }
     this.contextAction(action,id);

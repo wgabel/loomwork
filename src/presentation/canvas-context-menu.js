@@ -2,7 +2,7 @@ import {element,button,field} from './dom.js';
 import {EditorSession} from './editor-session.js';
 import {structureContextActions,atlasContextActions} from './context-toolbar.js';
 
-const labels={'add-root':'Add root node','create-project':'Create project','create-note':'Create note',edit:'Edit node',add:'Add child',explore:'Explore',focus:'Focus','add-task':'Add task','edit-history':'Edit note','read-context':'Read note','delete-note':'Delete note',pin:'Pin node',unpin:'Unpin node'};
+const labels={'add-root':'Add root node','create-project':'Create project','create-note':'Create note',edit:'Edit node',add:'Add child',explore:'Explore',focus:'Focus','add-task':'Add task','edit-history':'Edit note','read-context':'Read note','delete-note':'Delete note','delete-node':'Delete node','delete-project':'Delete project','delete-task':'Delete task',pin:'Pin node',unpin:'Unpin node'};
 
 /** The same availability policies used by the contextual toolbar, with
  * background creation and explicit menu-only actions. No domain rules here. */
@@ -14,10 +14,12 @@ export function canvasContextActions(layer,{node=null,model=null,writable=false,
   }else if(layer==='companies'&&model){
     ids=structureContextActions(model,writable);
     if(pin)ids.push(pin);
+    if(writable&&model.canDelete)ids.push('delete-node');
   }else if(layer==='projects'&&['project','ticket'].includes(node.kind)){
     ids=atlasContextActions(node,writable,layer);
     if(writable)ids.splice(ids.indexOf('explore'),0,'create-note');
     if(node.kind==='project'&&node.total>0)ids.push('toggle-project');
+    if(writable)ids.push(node.kind==='project'?'delete-project':'delete-task');
   }else if(layer==='notes'&&['note','meeting','decision'].includes(node.kind)){
     ids=atlasContextActions(node,writable,layer);
     ids.splice(ids.indexOf('explore'),0,'read-context',...(writable?['delete-note']:[]));

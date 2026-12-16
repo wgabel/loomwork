@@ -14,6 +14,7 @@ import {orbitMarks,hitOrbit} from './canvas/context-portals.js';
 import {LayerPortals} from './presentation/layer-portals.js';
 import {bindCanvas} from './canvas/interaction.js';
 import {describeEntity} from './application/entity-inspector.js';
+import {planDeletion} from './application/deletion.js';
 import {Inspector} from './presentation/inspector.js';
 import {explorationSummaries,hierarchyGroups} from './presentation/exploration-summaries.js';
 import {ContextToolbar} from './presentation/context-toolbar.js';
@@ -644,16 +645,43 @@ function keyboardCanvasMenu(){return showCanvasMenu({x:canvas.clientWidth/2,y:ca
 function showCanvasMenu(point,options={}){
   const target=canvasMenuContext(point,options);
   if(!target)return false;
-  const {layer,node}=target,actions=canvasContextActions(layer,target);
   const r=canvas.getBoundingClientRect();
-  return canvasMenu.open({x:r.left+point.x*r.width/canvas.clientWidth,y:r.top+point.y*r.height/canvas.clientHeight},session.revision,actions,action=>{
+  return openTargetMenu(target,{x:r.left+point.x*r.width/canvas.clientWidth,y:r.top+point.y*r.height/canvas.clientHeight});
+}
+function openTargetMenu(target,point){
+  const {layer,node}=target,actions=canvasContextActions(layer,target);
+  const revision=session.revision;
+  return canvasMenu.open(point,revision,actions,action=>{
     if(byId('atlas-stage').dataset.layer!==layer)return;
+    if(action.startsWith('delete-')){confirmDeletion(action,target,revision);return;}
     if(layer!=='companies'){atlas.runCanvasAction(layer,action,node?.id);return;}
     if(!node)return;
     if(action==='pin'||action==='unpin'){layoutAction(action,node.id);return;}
     if((contextSelected&&session.workspace.selectedId===node.id)||select(node.id))contextAction(action,node.id);
   });
 }
+function confirmDeletion(action,target,revision){
+  const types={'delete-node':'node-remove','delete-project':'project-remove','delete-task':'work-remove','delete-note':'history-remove'};
+  if(!target.writable||!isWritable()||!target.node||!types[action]||session.revision!==revision){announceWorkspace('Workspace changed; reopen the menu and retry.','error');return;}
+  if(target.layer==='companies'?!canChangeSelection(target.node.id)||!inspector.canLeave():!atlas.canLeave())return;
+  const command={type:types[action],id:target.node.id};
+  try{
+    const {name,impact}=planDeletion(session.workspace.organization,command);
+    const lines=['Permanently delete '+action.slice(7)+' “'+name+'”?'];
+    const counts=[['nodes','nodes deleted'],['projects','projects deleted'],['tasks','tasks deleted'],['notes','notes deleted (including notes losing their last reference)'],['reassigned','tasks reassigned to their project owners'],['updatedNotes','notes kept with remaining references'],['participants','participant links removed'],['dependencies','task dependency links removed'],['links','collaboration links removed']];
+    for(const [key,label] of counts)if(impact[key])lines.push(impact[key]+' '+label);
+    if(!window.confirm(lines.join('\\n')+'\\n\\nThis cannot be undone.'))return;
+    Promise.resolve().then(()=>executeCommand(command,revision)).catch(error=>announceWorkspace(error.message,'error'));
+  }catch(error){announceWorkspace(error.message,'error');}
+}
+// Folder rows use the same menu and confirmation, with their own native hit target.
+byId('folder-table').addEventListener('contextmenu',event=>{
+  const row=event.target.closest('.folder-row');
+  if(!row||!folder.visible||byId('atlas-stage').dataset.layer!=='companies'||!session.workspace||inspector.busy||editorPanel.open||contextToolbar.editing)return;
+  event.preventDefault();
+  const node=folder.scene?.byId.get(row.dataset.entityId);
+  if(node)openTargetMenu({layer:'companies',node,writable:isWritable(),model:describeEntity(session.workspace.organization,node.id)},{x:event.clientX,y:event.clientY});
+});
 dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:structureGesturesEnabled,
   contextMenu:{
     eligible:(p,options)=>!hit(p,options)&&canvasMenuEligible(p,options),

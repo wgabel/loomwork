@@ -3,6 +3,7 @@ import {readFileSync,writeFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {workCommandTypes} from '../src/application/work-commands.js';
 import {historyCommandTypes} from '../src/application/history-commands.js';
+import {deletionCommandTypes} from '../src/application/deletion.js';
 import {exportNote} from '../src/application/note-export.js';
 import {OrganizationClient} from '../src/application/organization-client.js';
 
@@ -21,6 +22,9 @@ const help=`Loomwork CLI (run npm start in another terminal)
   npm run cli -- history-image --id NOTE --image IMAGE --output screenshot.png
   npm run cli -- history-export --id NOTE --format html --output note.html
   npm run cli -- history-remove --id NOTE
+  npm run cli -- work-remove --id ITEM
+  npm run cli -- project-remove --id PROJECT
+  npm run cli -- node-remove --id NODE
   npm run cli -- work-add --title "Review API" --project PROJECT --assignee d-0-t-0
   npm run cli -- work-update --id ITEM --status in-progress
   npm run cli -- dependency-add --id ITEM --dependency PREDECESSOR
@@ -35,7 +39,7 @@ try{
   const [type,...extra]=positionals;
   if(values.help||!type){console.log(help);}
   else{
-    if(extra.length||!['list','history-image','history-export','add','rename','move','link','unlink','set-color',...workCommandTypes,...historyCommandTypes].includes(type))throw new Error('Unknown command; use --help');
+    if(extra.length||!['list','history-image','history-export','add','rename','move','link','unlink','set-color',...workCommandTypes,...historyCommandTypes,...deletionCommandTypes].includes(type))throw new Error('Unknown command; use --help');
     const client=new OrganizationClient(values.url);
     const snapshot=await client.snapshot();
     if(type==='list')console.log(JSON.stringify(snapshot,null,2));

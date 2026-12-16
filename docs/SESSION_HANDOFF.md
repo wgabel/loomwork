@@ -471,3 +471,6 @@ Replaced the horizontal project/task graph with a vertical ownership tree, round
 Local GitHub clone check failed with DNS resolution. Added browser collapse/expand scenario sampling intermediate task positions and opacity, preserving the header position, verifying hidden hit targets and invoking keyboard context-menu expansion. The isolated renderer test exposed an unnecessary fourth fillText argument after fitting labels; corrected to the existing three-argument text contract.
 
 PR #117 CI: browser job succeeded, test job failed; GitHub job log endpoint returned BlobNotFound. Reproduced a regression in the prepared morph/reference edge contract: unconditional `kind: undefined` adds an enumerable property to Structure edges. Preserve kind only for typed edges and test both forms. Isolated reproduction fails before and passes after; full CI still required.
+
+## Deletion commands — 2026-12-16
+Shared right-click confirmation for node, project, task and note. A node deletion removes its subtree and owned projects/tasks, reassigns tasks in surviving projects to their owner, removes dangling references/dependencies/links, and removes only notes left without references. The last root is protected. Both persistence adapters use the existing atomic revision/attachment plan; CLI has equivalent commands. Folder rows reuse the same menu. Full CI pending.
