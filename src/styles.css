@@ -377,9 +377,6 @@ canvas.dragging { cursor:grabbing; }
 .context-toolbar[data-fixed=true] .context-toolbar-actions,.context-inline-editor{grid-auto-rows:max-content;align-content:start}
 
 
-/* More is a compact chooser, not another all-properties surface. */
-.context-advanced-menu{display:grid;gap:4px;padding:0 4px 4px;min-width:0}
-.context-advanced-menu button{min-height:44px;text-align:left;justify-content:flex-start;white-space:normal;overflow-wrap:anywhere}
 .context-editor-fields>.layout-settings,.context-editor-fields>.entity-advanced,.context-editor-fields>.children{padding-top:0;border-top:0;min-width:0}
 .context-editor-fields>.layout-settings>summary,.context-editor-fields>.entity-advanced>summary,.context-editor-fields>.children>h3:first-child{display:none}
 .context-editor-fields select,.context-editor-fields input{width:100%;min-width:0;max-width:100%}
@@ -486,3 +483,19 @@ canvas.dragging { cursor:grabbing; }
 .note-export-actions{display:flex;gap:4px;flex-wrap:wrap}
 .note-export-actions select,.note-export-actions button{flex:1;min-width:0;min-height:44px}
 .note-export-controls [role=status]:empty{display:none}
+
+/* Background creation is a single screen-space surface; it never creates a
+ * placeholder node or changes the current selection before a successful save. */
+.canvas-root-menu {
+  position:fixed;inset:auto;margin:0;padding:4px;width:max-content;max-width:calc(100% - 16px);
+  background:var(--surface-panel);color:var(--text-primary);border:1px solid var(--border-subtle);
+  border-radius:var(--radius-popover);overflow:auto;opacity:0;transform:translateY(-4px);
+  transition:opacity 160ms ease,transform 160ms ease,display 160ms allow-discrete,overlay 160ms allow-discrete;
+}
+.canvas-root-menu:popover-open {display:grid;opacity:1;transform:translateY(0)}
+@starting-style {.canvas-root-menu:popover-open {opacity:0;transform:translateY(-4px)}}
+.canvas-root-menu button {min-height:44px}
+.canvas-root-menu .inspector-form {width:224px;max-width:100%;padding:4px;gap:8px}
+.canvas-root-menu input {width:100%;min-width:0;font-size:16px}
+.canvas-root-menu [data-state=error] {color:var(--status-error)}
+@media(prefers-reduced-motion:reduce){.canvas-root-menu {transition:none}}

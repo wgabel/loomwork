@@ -363,3 +363,8 @@ PR #96 merged and main CI/Pages passed at f528e5114947c674b704c7fd3cf0b9e5d3c3f2
 ## Descendant-size visual experiment (2026-12-12)
 
 PR #97 merged. User asked to experiment with node size after discussing data glyphs. Lab-only smooth bounded descendant-count sizing and a matching marker cap; production unchanged. One version in the existing lab, no selector. See [Node size experiment](design/NODE_SIZE_EXPERIMENT.md). The user also reported stiff inherited drag and wants elastic follow-through; that remains a separate unresolved behavior item. Do not treat size work as resolving it. Performance studies deferred at user request. Await visual approval and CI before production adoption.
+
+
+## Selected-node menu simplification and background root creation (2026-12-16)
+
+User explicitly requested removing More and its chooser actions from selected nodes and adding Add root node on free Structure canvas space via mouse right-click or mobile long press. Keep existing quick actions, node dragging/pinning, folder disclosure, independent Explore summary links, CLI/domain operations and revisioned persistence. Background creation uses one native popover with a name form, no selected node requirement, and the existing add command with parentId:null. Only editable spatial Structure permits creation; the existing projection transition places the new root (the click is a menu anchor, not a persistent pin). Keyboard Shift+F10/ContextMenu is equivalent. More was also removed from project/history selection; reading a note remains available from its Explore preview. Unit gesture regressions and browser expectations updated; full CI/device verification required. No local repository checkout available.

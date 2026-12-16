@@ -1,9 +1,9 @@
 /** Pointer gestures use CSS pixels, independent of DPR and graph representation.
  * A pinch never becomes a click. Optional node drag is armed on mouse down or touch hold.
  */
-export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},beginManipulation=()=>{},enabled=()=>true,dragCandidate=()=>null,beginNodeDrag=()=>null}) {
+export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},beginManipulation=()=>{},enabled=()=>true,dragCandidate=()=>null,beginNodeDrag=()=>null,backgroundContext=null}) {
   const pointers=new Map();
-  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null,pendingMouse=null,firstPick=null,doubleReady=false;
+  let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null,pendingMouse=null,firstPick=null,doubleReady=false,backgroundOpened=false;
   const position=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.clientWidth/Math.max(1,r.width),y:(e.clientY-r.top)*canvas.clientHeight/Math.max(1,r.height)};};
   const pair=()=>{
     const [a,b]=pointers.values();
@@ -24,14 +24,22 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     if(!enabled()||e.button!==0||pointers.has(e.pointerId)||pointers.size>=2)return;
     const p=position(e);
     if(!pointers.size){
-      dragged=false;wasPinch=false;pendingMouse=null;doubleReady=false;
+      dragged=false;wasPinch=false;pendingMouse=null;doubleReady=false;backgroundOpened=false;
       if(e.pointerType!=='mouse')firstPick=null;
       candidate=dragCandidate(p,{touch:e.pointerType==='touch',single:e.shiftKey});
-      if(candidate&&e.pointerType==='touch')hold=setTimeout(()=>{hold=null;if(pointers.size===1&&!dragged)startNodeDrag();},380);
+      if(e.pointerType==='touch'){
+        if(candidate)hold=setTimeout(()=>{hold=null;if(pointers.size===1&&!dragged&&enabled())startNodeDrag();},380);
+        else if(backgroundContext?.eligible(p,{touch:true}))hold=setTimeout(()=>{
+          hold=null;
+          if(pointers.size===1&&!dragged&&enabled()&&backgroundContext.eligible(p,{touch:true})&&backgroundContext.open(p)){
+            backgroundOpened=true;dragged=true;canvas.classList.remove('dragging');
+          }
+        },500);
+      }
     }
     pointers.set(e.pointerId,{...p,startX:p.x,startY:p.y,touch:e.pointerType==='touch'});
     canvas.setPointerCapture(e.pointerId);
-    if(pointers.size===2){cancelNodeDrag();wasPinch=true;dragged=true;beginManipulation();}
+    if(pointers.size===2){if(backgroundOpened)backgroundContext?.dismiss?.();backgroundOpened=false;cancelNodeDrag();wasPinch=true;dragged=true;beginManipulation();}
     canvas.classList.add('dragging');
   };
   const move=e=>{
@@ -41,6 +49,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
       const before=pair();Object.assign(tracked,p);const after=pair();
       camera.gesture(before.center,after.center,after.distance/before.distance);invalidate();return;
     }
+    if(backgroundOpened)return;
     if(!dragged&&Math.hypot(p.x-tracked.startX,p.y-tracked.startY)<4)return;
     if(!dragged){
       clearHold();if(tracked.touch)candidate=null;
@@ -54,7 +63,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     if(!pointers.has(e.pointerId))return;
     pointers.delete(e.pointerId);
     if(pointers.size)return;
-    clearHold();candidate=null;
+    clearHold();candidate=null;backgroundOpened=false;
     canvas.classList.remove('dragging','moving-node');
     if(nodeDrag){const session=nodeDrag;nodeDrag=null;if(e.type==='pointerup')session.finish();else session.cancel();invalidate();return;}
     if(enabled()&&!dragged&&!wasPinch&&e.type==='pointerup'){
@@ -83,6 +92,9 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
   };
   const keys=e=>{
     if(!enabled())return;
+    if((e.key==='ContextMenu'||e.key==='F10'&&e.shiftKey)&&backgroundContext?.keyboard?.()){
+      e.preventDefault();return;
+    }
     if(e.key==='Escape'){
       if(nodeDrag||candidate)cancelNodeDrag();
       else if(!pointers.size)deselect();
