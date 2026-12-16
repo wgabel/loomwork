@@ -42,9 +42,10 @@ export class CanvasRootMenu {
     this.#point=point;this.#active=true;
     this.#input.value='';this.#status.textContent='';this.#status.dataset.state='';
     this.#form.hidden=true;this.#action.hidden=false;
+    for(const control of [this.#input,this.#submit,this.#cancel])control.disabled=false;
     this.#view=this.#editor.beginView({writable:true,revision,
       announce:(message,state='')=>{this.#status.textContent=message;this.#status.dataset.state=state;},
-      onSaved:()=>this.#dismiss(false)});
+      onSaved:()=>this.#dismiss(true)});
     this.#view.controls.push(this.#input,this.#submit,this.#cancel);
     this.#view.draftChecks.push(()=>Boolean(this.#input.value));
     this.#root.showPopover();this.#position();
