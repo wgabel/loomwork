@@ -488,3 +488,7 @@ Selection no longer displays action buttons. The existing shared context menu ow
 ## Projects and notes demo
 
 Select **Projects and notes (demo)** in the Dataset menu for five fictional projects and eight dated notes. The read-only dataset uses normal node and project references and leaves saved workspaces untouched.
+
+## Explore layout
+
+The shared Explore panel uses the navigation area while open. Browser checks cover desktop and 320px and 390px mobile widths, plus restoration on close.

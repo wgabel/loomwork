@@ -136,6 +136,9 @@ canvas.dragging { cursor:grabbing; }
 .projects-symbol {--layer-color:#64d8b0;color:var(--layer-color);}
 .notes-symbol {--layer-color:#f3c879;color:var(--layer-color);}
 .atlas-rail {position:absolute;right:8px;top:50%;transform:translateY(-50%);z-index:2;display:grid;gap:12px;padding:4px 0;background:var(--surface-canvas);border-radius:10px;}
+/* Release the rail before camera measurement and through the closing animation.
+   Hidden controls have no canvas exclusion rectangles or keyboard targets. */
+.atlas-stage:has(#context-toolbar[data-fixed=true]:is([data-focused=true],[data-exploring])) .atlas-rail {display:none;}
 .atlas-rail::before {content:"";position:absolute;top:24px;bottom:24px;left:21px;width:1px;background:var(--border-control);pointer-events:none;}
 .atlas-rail button {position:relative;display:flex;justify-content:flex-start;align-items:center;min-height:44px;background:transparent;border:0;padding:0 9px;width:44px;}
 .atlas-rail button:hover {background:var(--surface-control);}

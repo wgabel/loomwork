@@ -87,11 +87,12 @@ export function contextViewportBounds(width,height,reserved=[]){
 }
 
 
-/** One animated width policy, independent of graph neighbors. The same
- * endpoint is used by camera accommodation before the reveal starts. */
-export function explorationShellWidth(viewport,progress){
+/** Reserve a subject region when planning the camera. Once the marker is
+ * painted, fill the space from its edge to the outer 8px canvas gutter. */
+export function explorationShellWidth(viewport,progress,anchor=null){
   const w=Math.max(1,viewport.right-viewport.left),available=Math.max(1,w-16);
   const quick=Math.min(192,available);
-  const expanded=Math.max(quick,Math.min(360,available,viewport.side==='right'?Math.floor(w*.46):available));
+  const remaining=anchor?viewport.right-anchor.right-16:Math.floor(w*.46);
+  const expanded=viewport.side==='right'?Math.min(available,Math.max(quick,remaining)):available;
   return quick+(expanded-quick)*Math.max(0,Math.min(1,progress));
 }

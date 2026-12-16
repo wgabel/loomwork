@@ -105,7 +105,7 @@ export class ContextToolbar {
     this.#fixed=!container&&['companies','projects','notes'].includes(this.#surface.dataset.surface);
     if(wasFixed!==this.#fixed){
       this.cancelEditorContinuation();this.#finishEditor();
-      this.#reveal.start(0,performance.now(),0);this.#focusProgress=0;this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
+      this.#reveal.start(0,performance.now(),0);this.#focusProgress=0;this.#root.removeAttribute('data-exploring');this.#wanted=false;this.#lastPosition=null;this.#viewportKey=null;
       if(this.#pending){const p=this.#pending;this.#pending=null;this.#applyActions(p.node,p.key);}
       for(const name of ['opacity','clip-path','visibility'])this.#root.style.removeProperty(name);
       this.#root.dataset.visible='false';this.#root.inert=true;
@@ -166,10 +166,13 @@ export class ContextToolbar {
     }
     this.#measure();
   }
-  #paintWidth(){
+  #paintWidth(anchor=null){
     if(this.#fixed&&this.#viewport){
       const progress=Math.max(0,this.#focusProgress);
-      this.#root.style.width=explorationShellWidth(this.#viewport,progress)+'px';
+      const width=explorationShellWidth(this.#viewport,progress,anchor)+'px';
+      if(this.#root.style.width===width)return false;
+      this.#root.style.width=width;
+      return true;
     }
   }
   configureViewport(viewport){
@@ -263,7 +266,8 @@ export class ContextToolbar {
     const value=Math.max(0,Math.min(1,progress));
     if(this.#focusProgress===value&&this.#summary.style.maxHeight)return;
     this.#focusProgress=value;
-    this.#paintWidth();
+    this.#root.toggleAttribute('data-exploring',value>0);
+    if(this.#viewport?.side!=='right'||value===0)this.#paintWidth();
     const contentHeight=this.#summaryContent?.scrollHeight??0;
     Object.assign(this.#summary.style,{maxHeight:value===1?'none':contentHeight*value+'px',opacity:String(value),padding:(6*value)+'px 6px',
       borderBottomWidth:value+'px',visibility:value===0?'hidden':'visible',overflow:value===1?'visible':'hidden'});
@@ -318,6 +322,7 @@ export class ContextToolbar {
       if(value===0)return null;
       return {...p,right:p.side==='right'?p.left+(p.right-p.left)*value:p.right,bottom:p.side==='bottom'?p.top+(p.bottom-p.top)*value:p.bottom};
     }
+    if(this.#fixed&&this.#focusProgress>0&&viewport.side==='right'&&this.#paintWidth(anchor))this.#measure();
     const point=this.#fixed?fixedContextToolbar(anchor,this.#size,viewport):placeContextToolbar(anchor,this.#size,viewport,reserved,preferred);
     return point?{...point,right:point.left+this.#size.width,bottom:point.top+this.#size.height}:null;
   }
