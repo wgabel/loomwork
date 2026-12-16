@@ -10,12 +10,11 @@ export function contextActions(model,writable){
   const actions=[];
   if(writable){
     actions.push('edit');
-    if(model.actions.length||model.canAddExternal)actions.push('add');
+    if(model.actions.length)actions.push('add');
   }
   if(model.contextCounts?.projects)actions.push('projects');
   if(model.contextCounts?.history)actions.push('history');
   actions.push('focus');
-  actions.push('more');
   return actions;
 }
 
@@ -23,7 +22,7 @@ export function contextActions(model,writable){
  * Never infer a mutation from a mismatched layer or entity kind. */
 export function atlasContextActions(node,writable,layer='projects'){
   if(!node)return [];
-  const read=['explore','more'];
+  const read=['explore'];
   if(!writable)return read;
   if(layer==='notes')return ['note','meeting','decision'].includes(node.kind)?['edit-history',...read]:read;
   if(layer==='projects'&&(node.kind==='project'||node.kind==='ticket'))
@@ -31,44 +30,14 @@ export function atlasContextActions(node,writable,layer='projects'){
   return read;
 }
 
-/** More retains the same operations without promoting all of them to quick actions. */
-export function atlasAdvancedActions(node,writable,layer='projects'){
-  if(!node)return [];
-  const actions=[{id:'read-context',label:'Details'}];
-  if(writable&&layer==='projects'&&(node.kind==='project'||node.kind==='ticket')){
-    actions.push({id:'edit-color',label:'Change color'},{id:'history',label:'Show related history'});
-  }
-  return actions;
-}
-
-/** Secondary actions are discovered from the existing entity description.
- * Placement is local presentation state, including in read-only demos. */
-export function advancedContextActions(model,{writable,spatial,collapsed=false}){
-  const actions=[];
-  const add=(id,label)=>actions.push({id,label});
-  if(writable)add('edit-color','Change color');
-  if(spatial)add('focus','Focus hierarchy');
-  if(model.contextCounts?.projects)add('projects','Show related projects');
-  if(model.contextCounts?.history)add('history','Show related history');
-  if(writable&&model.parent)add('move','Change parent');
-  if(writable&&model.canAddExternal)add('add-root','Add root node');
-  if(model.links.length||(writable&&model.linkCandidates.length))add('relationships','Relationships');
-  if(spatial)add('placement','Canvas placement');
-  if(model.children.length){add('children','Children');add('toggle-children',collapsed?'Expand children':'Collapse children');}
-  if(model.work&&(model.work.projects.length||model.work.items.length||(writable&&(model.work.canCreateProject||model.work.canCreateItem))))add('work','Work');
-  add('entity-details','Entity details');
-  if(writable)add('refresh','Refresh workspace');
-  return actions;
-}
-
 /** Structure projections expose the same operations, except spatial-only Explore. */
 export function structureContextActions(model,writable,{spatial=true}={}){
-  const actions=contextActions(model,writable).filter(action=>!['projects','history','focus','more'].includes(action));
-  return [...actions,spatial?'explore':'focus','more'];
+  const actions=contextActions(model,writable).filter(action=>!['projects','history','focus'].includes(action));
+  return [...actions,spatial?'explore':'focus'];
 }
 
 const editorTitles={
-  edit:'Rename',add:'Add child','edit-color':'Change color',more:'More actions',
+  edit:'Rename',add:'Add child','edit-color':'Change color',
   move:'Change parent','add-root':'Add root node',relationships:'Relationships',
   placement:'Canvas placement',children:'Children','entity-details':'Entity details',
   'edit-work':'Edit work','edit-history':'Edit history entry','read-context':'Details',work:'Work','new-project':'New project','new-task':'New task','new-history':'New history entry'
@@ -84,8 +53,7 @@ const definitions={
   explore:['Explore','Explore selected entity','M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
   focus:['Focus','Focus selected hierarchy','M8 4H4v4M16 4h4v4M4 16v4h4M20 16v4h-4'],
   projects:['Projects','Show related projects','M3 7H9L11 9H21V20H3Z M3 7V4H9L11 6H21V9'],
-  history:['History','Show related history','M12 8V12L15 14 M3 12a9 9 0 1 0 3-7 M3 3V8H8'],
-  more:['More','More selected entity actions','M5 12h.01M12 12h.01M19 12h.01']
+  history:['History','Show related history','M12 8V12L15 14 M3 12a9 9 0 1 0 3-7 M3 3V8H8']
 };
 const ns='http://www.w3.org/2000/svg';
 function actionButton(action,activate){
@@ -185,7 +153,7 @@ export class ContextToolbar {
     header.append(element('strong',editorTitles[action]??'Entity actions'),back);
     host.append(header,borrowed.content);this.#root.append(host);
     this.#editor={host,wide:this.#surface.dataset.surface==='notes'&&['edit-history','new-history','read-context'].includes(action),borrowed:{...borrowed,input:borrowed.input??back}};this.#editorOpen=true;const returnAction=action==='new-task'?'add-task':action;
-    this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:'more';
+    this.#returnAction=this.#actionsRoot.querySelector('[data-action="'+returnAction+'"]')?returnAction:(this.#actionsRoot.querySelector('[data-action=explore]')?'explore':null);
     this.#root.dataset.editorActive='true';this.#actionsRoot.inert=true;host.inert=false;
     this.#editMotion.start(1,performance.now(),matchMedia('(prefers-reduced-motion: reduce)').matches?0:220);
     this.#paintEditor();this.#invalidate();return true;
@@ -282,10 +250,10 @@ export class ContextToolbar {
         const legend=element('div',undefined,'context-summary-branches');
         legend.setAttribute('aria-label','Descendants by direct branch, including the child itself');
         fact.groups.forEach((group,i)=>{
-          const row=button(undefined,()=>this.#activate(group.id===null?'more':'explore-child',group.id??this.#root.dataset.entityId),'context-summary-branch quiet');
+          const row=group.id===null?element('div',undefined,'context-summary-branch'):button(undefined,()=>this.#activate('explore-child',group.id),'context-summary-branch quiet');
           const swatch=element('span',undefined,'context-summary-swatch');swatch.style.background=hierarchyColors[i];swatch.setAttribute('aria-hidden','true');
           row.append(swatch,element('span',group.name),element('strong',String(group.size)));
-          row.setAttribute('aria-label',group.name+', '+group.size+' nodes'+(group.id===null?', more actions':', navigate to child'));
+          row.setAttribute('aria-label',group.name+', '+group.size+' nodes'+(group.id===null?'':', navigate to child'));
           legend.append(row);
         });
         sections.push(metrics,legend);

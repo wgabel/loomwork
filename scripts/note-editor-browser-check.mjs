@@ -126,7 +126,9 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.deepEqual(saved.document.blocks.filter(block=>block.type==='image').map(block=>block.id),ids);
       assert.ok(!JSON.stringify(saved).includes(png));
       for(const [i,id] of ids.entries())assert.equal(await readImage(saved.id,id),imageData[i]);
-      await shell.getByRole('button',{name:'More selected entity actions'}).click();await waitOpen();
+      await shell.getByRole('button',{name:'Explore selected entity'}).click();
+      await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1);
+      await shell.locator('.context-note-preview').first().click();await waitOpen();
       const frames=shell.locator('.atlas-reading-body .note-image-frame');
       assert.equal(await frames.count(),2);
       for(let i=0;i<2;i++){
@@ -186,6 +188,8 @@ export async function verifyInlineScreenshotNotes(browser,url){
         }
       }
       await shell.locator('[data-context-back]').click();await waitClosed();
+      await shell.getByRole('button',{name:'Exit entity focus'}).click();
+      await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
       await page.waitForFunction(()=>window.notePreviewUrls.size===0);
       await shell.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
       assert.equal(await text.nth(0).inputValue(),'Before ');

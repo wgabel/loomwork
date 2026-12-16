@@ -65,17 +65,15 @@ try{
    await editorShell(target).locator('[data-action="'+action+'"]').click();
    await waitEditor(target);
  };
- const openSecondary=async(target,action,selector)=>{
-   await openQuick(target,'more');
-   await editorShell(target).locator('[data-context-choice="'+action+'"]').click();
-   if(selector)await target.waitForFunction(selector=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar '+selector),selector);
- };
+
  const selectRoot=async target=>{
    if(!await target.locator('#navigation-panel').isVisible())await target.click('#toggle-navigation');
    await target.locator('#companies button').first().click();
    await target.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
  };
  const setDataset=async(value)=>{await page.locator('#workspace-menu summary').click();await page.selectOption('#dataset',value);};
+ const fixtureClient=new OrganizationClient(url);
+ const executeFixture=async command=>fixtureClient.execute(command,(await fixtureClient.snapshot()).revision);
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  // Inspect actual label background rectangles in CSS pixels, outside timed benchmarks.
  const verifyLabelExclusions=async target=>{
@@ -164,8 +162,7 @@ try{
       }finally{ctx.arc=arc;ctx.setTransform=transform;}
      };
     });
-    await openSecondary(focusPage,'toggle-children');
-    await waitEditorClosed(focusPage);
+     await focusPage.evaluate(()=>document.querySelector('#collapse-all').click());
     await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
     // Keep the focused camera, so the reveal is visible even on the edge
     // of the cold overview. Start sampling after the contextual menu settles.
@@ -173,8 +170,9 @@ try{
      window.structureFrames=[];window.sampleDisclosure=true;
      document.querySelector('#canvas').addEventListener('loomwork:transition',e=>{window.branchTransition=e.detail;},{once:true});
     });
-    await openSecondary(focusPage,'toggle-children');
-    await focusPage.waitForFunction(()=>window.branchTransition?.reason==='branch'&&document.querySelector('#canvas').dataset.transition==='idle');
+     const closedBranch=await structurePoint(focusPage,'d-0-t-0');
+     await focusPage.mouse.dblclick(closedBranch.x,closedBranch.y);
+     await focusPage.waitForFunction(()=>window.branchTransition?.reason==='focus'&&document.querySelector('#canvas').dataset.transition==='idle');
     const sample=await focusPage.evaluate(()=>({frames:window.structureFrames,stalled:window.structureStall,report:window.branchTransition}));
     await focusPage.evaluate(()=>{window.sampleDisclosure=false;});
     assert.equal(sample.report.strategy,'endpoint-pd');
@@ -211,9 +209,9 @@ try{
     await focusPage.evaluate(()=>{const select=document.querySelector('#view');for(const mode of ['radial','cluster','folder','radial','cluster']){select.value=mode;select.dispatchEvent(new Event('change'));}});
     await focusPage.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#atlas-stage').dataset.organizationView==='cluster');
     assert.equal(await focusPage.locator('#details h2').textContent(),'Engineering 1');
-    await openSecondary(focusPage,'placement','.layout-settings');
-    await focusPage.getByRole('button',{name:'Pin position',exact:true}).click();
-    assert.equal(await focusPage.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
+     const pinTarget=await structurePoint(focusPage,'d-0-t-0');
+     await focusPage.mouse.click(pinTarget.x,pinTarget.y,{button:'right'});
+     await focusPage.waitForFunction(()=>JSON.parse(localStorage.getItem('loomwork:layout:cluster:v2:shared')??'[]').some(p=>p.id==='d-0-t-0'));
     const stored=await focusPage.evaluate(()=>JSON.parse(localStorage.getItem('loomwork:layout:cluster:v2:shared')??'[]'));
     assert.ok(stored.some(p=>p.id==='d-0-t-0'));
    }
@@ -267,22 +265,11 @@ try{
  await page.mouse.click(restoredPoint.x,restoredPoint.y);
  await page.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Engineering'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- const layoutToolbar=page.locator('#context-toolbar');
- await layoutToolbar.getByRole('button',{name:'More selected entity actions'}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
- await layoutToolbar.locator('[data-context-choice=placement]').click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar .layout-settings'));
- assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- assert.equal(await layoutToolbar.getByRole('button',{name:'Unpin position',exact:true}).isVisible(),true);
- if(screenshotDir)await page.screenshot({path:join(screenshotDir,'manual-branch-layout.png')});
- await page.getByRole('button',{name:'Reset branch layout',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='running');
+ assert.equal(await page.locator('#context-toolbar [data-action=more]').count(),0);
+ const unpinPoint=await structurePoint(page,'d-0');
+ await page.mouse.click(unpinPoint.x,unpinPoint.y,{button:'right'});
  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)??'[]').length===0,layoutKey);
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
- await layoutToolbar.locator('[data-context-back]').click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar [data-context-choice=placement]'));
- await page.keyboard.press('Escape');
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  await page.click('#root');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle');
  // A real organization node click uses the same camera tween as a project click.
  await page.click('#fit');await page.waitForFunction(()=>document.querySelector('#canvas').dataset.cameraTransition==='idle'&&document.querySelector('#canvas').dataset.transition==='idle');
@@ -318,7 +305,7 @@ try{
  const toolbar=page.locator('#context-toolbar');
  await toolbar.waitFor({state:'visible'});
  assert.equal(await toolbar.getAttribute('data-entity-id'),'d-0');
- assert.equal(await toolbar.locator('.context-action').count(),4);
+ assert.equal(await toolbar.locator('.context-action').count(),3);
  await verifyStructureExploration(page);
  const toolbarSize=await toolbar.boundingBox();
  const beforeToolbarZoom=parseFloat(await page.locator('#zoom').textContent());
@@ -373,33 +360,7 @@ try{
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'context-toolbar.png')});
  await toolbar.locator('[data-context-back]').click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
- await openSecondary(page,'edit-color','[name=entity-color]');
- assert.equal(await toolbar.locator('[name=entity-color]').count(),1);
- await page.keyboard.press('Escape');
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
-
- // More provides one task-specific editor, never the full inspector.
- const openAdvanced=async action=>{
-   await toolbar.getByRole('button',{name:'More selected entity actions'}).click();
-   await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
-   await toolbar.locator('[data-context-choice="'+action+'"]').click();
- };
- await openAdvanced('move');
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar [name=entity-parent]'));
- assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- assert.equal(await toolbar.locator('[name=entity-parent]').inputValue(),'company');
- await toolbar.locator('[name=entity-parent]').selectOption('d-1');
- page.once('dialog',dialog=>dialog.dismiss());
- await toolbar.locator('[data-context-back]').click();
- assert.equal(await toolbar.locator('[name=entity-parent]').inputValue(),'d-1');
- await toolbar.locator('[name=entity-parent]').selectOption('company');
- await toolbar.locator('[data-context-back]').click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar [data-context-choice=move]'));
- await toolbar.locator('[data-context-choice=children]').click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar [data-context-section=children]'));
- assert.ok(await toolbar.locator('[data-context-section=children] button').count()>0);
- await page.keyboard.press('Escape');
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ assert.equal(await toolbar.locator('[data-action=more],[data-context-choice]').count(),0);
  // Folder is another projection of the same selected entity and editor.
  const switchStructureView=async value=>{
    await page.evaluate(value=>{const input=document.querySelector('#view');input.value=value;input.dispatchEvent(new Event('change'));},value);
@@ -410,17 +371,11 @@ try{
  assert.equal(await folderShell.getAttribute('data-docked'),'true');
  assert.equal(await folderShell.getByRole('button',{name:'Explore selected entity'}).count(),0);
  assert.equal(await folderShell.getByRole('button',{name:'Edit selected color'}).count(),0);
- assert.equal(await folderShell.locator('.context-action').count(),4);
- await grid.focus();await page.keyboard.press('Enter');
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
- assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- assert.equal(await folderShell.locator('[data-context-choice=placement]').count(),0);
- assert.equal(await folderShell.locator('[data-context-choice=full-properties]').count(),0);
- assert.equal(await folderShell.locator('[data-context-choice=toggle-children]').count(),1);
- assert.equal(await folderShell.locator('[data-context-choice=refresh]').count(),1);
- assert.equal(await folderShell.locator('[data-context-choice=edit-color]').count(),1);
- await page.keyboard.press('Escape');
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0');
+ assert.equal(await folderShell.locator('.context-action').count(),3);
+ assert.equal(await folderShell.locator('[data-action=more],[data-context-choice]').count(),0);
+ await grid.focus();await page.keyboard.press('Enter');await waitEditor(page);
+ assert.equal(await folderShell.locator('[name=entity-name]').isVisible(),true);
+ await page.keyboard.press('Escape');await waitEditorClosed(page);
  const folderFrames=await page.evaluate(async()=>{
    const shell=document.querySelector('#context-toolbar'),samples=[];
    shell.querySelector('[data-action=edit]').click();
@@ -451,16 +406,12 @@ try{
  await folderShell.locator('[name=entity-name]').fill('Engineering');
  await folderShell.getByRole('button',{name:'Save name',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('.folder-row[aria-selected=true] .folder-name-text')?.textContent==='Engineering');
- // Branch toggle is explicit in the chooser, not dependent on Properties.
- await folderShell.getByRole('button',{name:'More selected entity actions'}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
- const expandedBefore=await page.locator('.folder-row[aria-selected=true]').getAttribute('aria-expanded');
- await folderShell.locator('[data-context-choice=toggle-children]').click();
- await page.waitForFunction(before=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('.folder-row[aria-selected=true]').getAttribute('aria-expanded')!==before,expandedBefore);
- await folderShell.getByRole('button',{name:'More selected entity actions'}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
- await folderShell.locator('[data-context-choice=toggle-children]').click();
- await page.waitForFunction(before=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('.folder-row[aria-selected=true]').getAttribute('aria-expanded')===before,expandedBefore);
+ const selectedRow=page.locator('.folder-row[aria-selected=true]');
+ const expandedBefore=await selectedRow.getAttribute('aria-expanded');
+ await selectedRow.locator('.folder-disclosure').click();
+ await page.waitForFunction(before=>document.querySelector('.folder-row[aria-selected=true]').getAttribute('aria-expanded')!==before,expandedBefore);
+ await selectedRow.locator('.folder-disclosure').click();
+ await page.waitForFunction(before=>document.querySelector('.folder-row[aria-selected=true]').getAttribute('aria-expanded')===before,expandedBefore);
  if(screenshotDir)await page.screenshot({path:join(screenshotDir,'folder-contextual-actions.png')});
  await switchStructureView('radial');
  // Example maps are available only in explicitly selected read-only demos.
@@ -521,14 +472,9 @@ try{
  const projectToolbar=page.locator('[data-surface=projects] #context-toolbar');
  await projectToolbar.waitFor({state:'visible'});
  assert.equal(await page.locator('#context-toolbar').count(),1);
- assert.equal(await projectToolbar.locator('.context-action').count(),2);
+ assert.equal(await projectToolbar.locator('.context-action').count(),1);
  assert.equal(await projectToolbar.getAttribute('data-fixed'),'true');
- await projectToolbar.getByRole('button',{name:'More selected entity actions'}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
- assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- assert.match(await projectToolbar.locator('.context-atlas-reading').textContent(),/Assigned to:/);
- await projectToolbar.locator('[data-context-back]').click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#project-canvas').dataset.cameraTransition==='idle');
+ assert.equal(await projectToolbar.locator('[data-action=more],[data-context-choice]').count(),0);
  const projectFocusZoom=await page.locator('#project-zoom').textContent();
  const focusFrames=await page.evaluate(async()=>{
    const shell=document.querySelector('#context-toolbar'),samples=[];
@@ -579,14 +525,9 @@ try{
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
  const historyToolbar=page.locator('[data-surface=notes] #context-toolbar');
  await historyToolbar.waitFor({state:'visible'});
- assert.equal(await historyToolbar.locator('.context-action').count(),2);
+ assert.equal(await historyToolbar.locator('.context-action').count(),1);
  assert.equal(await historyToolbar.getAttribute('data-fixed'),'true');
- await historyToolbar.getByRole('button',{name:'More selected entity actions'}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
- assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- assert.match(await historyToolbar.locator('.context-atlas-reading').textContent(),/Example note · not saved/);
- await historyToolbar.locator('[data-context-back]').click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
+ assert.equal(await historyToolbar.locator('[data-action=more],[data-context-choice]').count(),0);
 
  await historyToolbar.getByRole('button',{name:'Explore selected entity'}).click();
  await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1&&document.querySelector('#history-canvas').dataset.cameraTransition==='idle');
@@ -686,12 +627,7 @@ try{
  assert.match(await page.locator('#connection').textContent(),/synced with CLI/);
  // The root is explicitly selected through native navigation; no default editor.
  await selectRoot(page);
- await openQuick(page,'more');
- const branchCollapse=await clickTransition('#context-toolbar [data-context-choice=toggle-children]');
- assert.equal(branchCollapse.reason,'branch');assert.equal(branchCollapse.nodes,1);
- await openQuick(page,'more');
- const branchExpand=await clickTransition('#context-toolbar [data-context-choice=toggle-children]');
- assert.equal(branchExpand.reason,'branch');assert.ok(branchExpand.nodes>1);
+ assert.equal(await toolbar.locator('[data-action=more],[data-context-choice]').count(),0);
  assert.equal(await page.locator('#details h2').textContent(),selected);
  const cli=spawn(process.execPath,['scripts/cli.mjs','--url',url,'add','--parent','d-0-t-0','--name','Browser sync check','--id','browser-sync'],{stdio:'ignore'});
  const [code]=await once(cli,'exit');assert.equal(code,0);
@@ -713,57 +649,34 @@ try{
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Renamed in browser'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  assert.equal(await page.locator('#workspace-action-status').textContent(),'Changes saved');
  assert.equal(await page.locator('#workspace-action-status').isVisible(),true);
- await openSecondary(page,'edit-color','[name=entity-color]');
- await toolbar.locator('[name=entity-color]').fill('#ab12cd');
- await toolbar.getByRole('button',{name:'Save color',exact:true}).click();
+ await executeFixture({type:'set-color',id:'browser-sync',color:'#ab12cd'});
  await page.waitForFunction(()=>document.querySelector('#breadcrumbs [aria-current=location]').style.getPropertyValue('--crumb-color')==='#ab12cd'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  await selectRoot(page);
  await openQuick(page,'add');
  await toolbar.locator('[name=child-name]').fill('Browser department');
  await toolbar.getByRole('button',{name:'Add node',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Browser department'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
- await selectRoot(page);
- await openSecondary(page,'add-root','[name=external-name]');
- await toolbar.locator('[name=external-name]').fill('External browser vendor');
- await toolbar.getByRole('button',{name:'Add root node',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='External browser vendor'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
- // A new root may be placed at the edge of the force layout. Verify that
- // the real menu button remains actionable without forcing the click.
  await page.waitForFunction(()=>document.querySelector('#canvas').dataset.transition==='idle'&&document.querySelector('#canvas').dataset.cameraTransition==='idle');
- await toolbar.getByRole('button',{name:'More selected entity actions'}).click({trial:true});
- await openSecondary(page,'relationships','[name=collaboration-target]');
- await toolbar.getByLabel('Find link target',{exact:true}).fill('');
- await toolbar.locator('[name=collaboration-target]').selectOption('d-0-t-0');
- await toolbar.getByRole('button',{name:'Link to node',exact:true}).click();
- await waitEditorClosed(page);
- await openSecondary(page,'relationships','[data-context-section=relationships]');
- await toolbar.getByRole('button',{name:'Remove link',exact:true}).waitFor();
- await page.keyboard.press('Escape');await waitEditorClosed(page);
- // Create a project and assign a task through the contextual Work section.
- await selectRoot(page);
- const workToolbar=page.locator('#context-toolbar');
- const openWork=async()=>{
-   await openAdvanced('work');
-   await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1'&&document.querySelector('#context-toolbar .work-section'));
-   assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- };
- await openWork();
- await workToolbar.locator('input[name="project-title"]').fill('Browser project');
- await workToolbar.getByRole('button',{name:'Create project',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#details .work-section').textContent.includes('Browser project'));
- await page.fill('#search','Renamed in browser');
- await page.locator('#results button').first().click();
- await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='Renamed in browser');
- await openWork();
- await workToolbar.locator('input[name="work-title"]').fill('Browser task');
- await workToolbar.getByRole('button',{name:'Create work item',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#details .work-section').textContent.includes('Browser task'));
- await openWork();
- const taskRow=workToolbar.locator('.work-row').filter({hasText:'Browser task'});
- await taskRow.locator('summary').click();
- await taskRow.locator('select[name="work-status"]').selectOption('in-progress');
- await taskRow.getByRole('button',{name:'Save work item',exact:true}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#details .work-section').textContent.includes('Browser task · In progress'));
+ const emptyRootPoint=await blankPoint(page,'#canvas');
+ await page.mouse.click(emptyRootPoint.x,emptyRootPoint.y);
+ assert.equal(await page.locator('#details h2').textContent(),'Structure');
+ await page.mouse.click(emptyRootPoint.x,emptyRootPoint.y,{button:'right'});
+ const canvasMenu=page.locator('#canvas-root-menu');
+ await canvasMenu.waitFor({state:'visible'});
+ assert.equal(await canvasMenu.getByRole('button',{name:'Add root node',exact:true}).count(),1);
+ assert.equal(await page.locator('#details h2').textContent(),'Structure');
+ await canvasMenu.getByRole('button',{name:'Add root node',exact:true}).click();
+ await canvasMenu.getByLabel('Root node name').fill('External browser vendor');
+ await canvasMenu.getByRole('button',{name:'Add root node',exact:true}).click();
+ await canvasMenu.waitFor({state:'hidden'});
+ await page.waitForFunction(()=>document.querySelector('#details h2').textContent==='External browser vendor'&&document.querySelector('#canvas').dataset.transition==='idle');
+ const vendorId=(await fixtureClient.snapshot()).records.find(n=>n.name==='External browser vendor').id;
+ assert.equal((await fixtureClient.snapshot()).records.find(n=>n.id===vendorId).parentId,null);
+ await executeFixture({type:'link',id:'browser-vendor-link',externalId:vendorId,internalId:'d-0-t-0'});
+ await executeFixture({type:'project-add',id:'browser-project',title:'Browser project',ownerId:'company'});
+ await executeFixture({type:'project-update',id:'browser-project',color:'#8459dd'});
+ await executeFixture({type:'work-add',id:'browser-task',title:'Browser task',projectId:'browser-project',assigneeId:'browser-sync',status:'in-progress'});
+ await page.waitForFunction(()=>document.querySelector('#details [data-context-section=relationships]')?.textContent.includes('Engineering 1'));
  await page.click('#root');
  await layer('projects').click();await settle('projects');
  await page.locator('#atlas-navigation .nav-item').filter({hasText:'Browser project'}).first().click();
@@ -805,7 +718,7 @@ try{
    await page.locator('#context-toolbar').getByRole('button',{name:'Save work item',exact:true}).click();
    await page.waitForFunction(expected=>document.querySelector('#context-toolbar').dataset.editorProgress==='0'&&document.querySelector('#atlas-details h2')?.textContent===expected,title);
  }
- await openSecondary(page,'history');
+ await layer('notes').click();
  await settle('notes');await page.click('#history-new');
  await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
  assert.match(await creationToolbar.locator('.history-references').textContent(),/Direct task/);
@@ -821,22 +734,22 @@ try{
  await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project');
  // R0 characterization: project editor retains a draft when navigation is cancelled,
  // surfaces a rejected save, and prevents layer changes while a save is pending.
- await openSecondary(page,'edit-color','[name=entity-color]');
+ await openQuick(page,'edit-work');
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- const projectColorInput=page.locator('#context-toolbar input[name="entity-color"]');
- const projectColorSave=page.locator('#context-toolbar').getByRole('button',{name:'Save color',exact:true});
- await projectColorInput.fill('#8459dd');
+ const projectTitleInput=page.locator('#context-toolbar input[name="project-edit-title"]');
+ const projectTitleSave=page.locator('#context-toolbar').getByRole('button',{name:'Save project',exact:true});
+ await projectTitleInput.fill('Browser project revised');
  page.once('dialog',dialog=>dialog.dismiss());
  await layer('notes').click();
  assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'projects');
- assert.equal(await projectColorInput.inputValue(),'#8459dd');
+ assert.equal(await projectTitleInput.inputValue(),'Browser project revised');
  await page.route(url+'/api/organization/commands',route=>route.fulfill({
   status:409,contentType:'application/json',body:JSON.stringify({error:'Revision conflict; reload and retry'})
  }),{times:1});
- await projectColorSave.click();
+ await projectTitleSave.click();
  await page.waitForFunction(()=>document.querySelector('#context-toolbar [role="status"]').textContent.includes('Revision conflict'));
- assert.equal(await projectColorInput.inputValue(),'#8459dd');
- assert.equal(await projectColorSave.isEnabled(),true);
+ assert.equal(await projectTitleInput.inputValue(),'Browser project revised');
+ assert.equal(await projectTitleSave.isEnabled(),true);
  let releaseProjectSave,projectSaveStarted;
  const projectSaveGate=new Promise(resolve=>{releaseProjectSave=resolve;});
  const projectSaveRequest=new Promise(resolve=>{projectSaveStarted=resolve;});
@@ -846,18 +759,21 @@ try{
   await route.continue();
  },{times:1});
  try{
-  await projectColorSave.click();
+  await projectTitleSave.click();
   await projectSaveRequest;
-  assert.equal(await projectColorSave.isEnabled(),false);
+  assert.equal(await projectTitleSave.isEnabled(),false);
   await layer('notes').click();
   assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'projects');
  }finally{releaseProjectSave();}
- await page.waitForFunction(()=>document.querySelector('#breadcrumbs [aria-current=location]').style.getPropertyValue('--crumb-color')==='#8459dd');
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project revised'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  // The accepted revision must announce success visibly, not only in a backing form.
  assert.equal(await page.locator('#atlas-details [role="status"]').textContent(),'Changes saved');
  assert.equal(await page.locator('#workspace-action-status').textContent(),'Changes saved');
  assert.equal(await page.locator('#workspace-action-status').isVisible(),true);
  assert.notEqual(await page.locator('#details [role="status"]').textContent(),'Changes saved','Project save must not announce success in the hidden Structure inspector');
+ await openQuick(page,'edit-work');
+ await projectTitleInput.fill('Browser project');await projectTitleSave.click();
+ await page.waitForFunction(()=>document.querySelector('#atlas-details h2')?.textContent==='Browser project'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
  await page.click('#root');await settle('companies');
  const snapshot=await (await page.request.get(url+'/api/organization')).json();
  assert.equal(snapshot.records.find(n=>n.id==='browser-sync').color,'#ab12cd');
@@ -915,8 +831,9 @@ try{
  const editedEntry=(await (await page.request.get(url+'/api/organization')).json()).history.find(n=>n.id===entry.id);
  assert.deepEqual(editedEntry.document,{version:1,blocks:[{type:'text',text:revisedNote}]});
  assert.equal(editedEntry.content,revisedNote);
- await page.locator('#context-toolbar').getByRole('button',{name:'More selected entity actions'}).click();
- await page.waitForFunction(()=>document.querySelector('#context-toolbar').dataset.editorProgress==='1');
+ await page.locator('#context-toolbar').getByRole('button',{name:'Explore selected entity'}).click();
+ await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===1);
+ await page.locator('#context-toolbar .context-note-preview').first().click();await waitEditor(page);
  const noteReader=page.locator('#context-toolbar .atlas-reading-body');
  assert.equal(await noteReader.textContent(),revisedNote);
  assert.equal(await noteReader.locator('img,script').count(),0,'note markup remains literal text');
@@ -1267,7 +1184,7 @@ try{
     const geometry=await mobile.evaluate(()=>{const canvas=document.querySelector('#canvas'),toolbar=document.querySelector('#context-toolbar');return {canvas:canvas.getBoundingClientRect().toJSON(),toolbar:toolbar.getBoundingClientRect().toJSON(),rail:document.querySelector('.atlas-rail').getBoundingClientRect().toJSON(),zoom:document.querySelector('#zoom').textContent,buttons:[...toolbar.children].map(el=>({action:el.dataset.action,width:el.offsetWidth,height:el.offsetHeight}))};});
     throw new Error('Mobile contextual toolbar hidden: '+JSON.stringify({viewport:width,...geometry}),{cause:error});
   }
-  assert.equal(await mobileToolbar.locator('.context-action').count(),4);
+  assert.equal(await mobileToolbar.locator('.context-action').count(),3);
   assert.equal(await mobileToolbar.getByRole('button',{name:'Show related history'}).count(),0);
   assert.equal(await mobileToolbar.getByRole('button',{name:'Show related projects'}).count(),0);
   const bounds=await mobileToolbar.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
@@ -1340,11 +1257,20 @@ try{
   const touchPoints=[{x:cx-30,y:cy,id:1},{x:cx+30,y:cy,id:2}];
   assert.ok(await mobile.evaluate(points=>points.every(p=>document.elementFromPoint(p.x,p.y)?.id==='canvas'),touchPoints),'pinch contacts must hit the Structure canvas');
   const touch=(type,points)=>cdp.send('Input.dispatchTouchEvent',{type,touchPoints:points});
+  const blank=await blankPoint(mobile,'#canvas'),menu=mobile.locator('#canvas-root-menu');
+  const selection=await mobile.locator('#details h2').textContent();
+  await touch('touchStart',[{...blank,id:1}]);
+  await menu.waitFor({state:'visible'});
+  await touch('touchEnd',[]);
+  assert.equal(await menu.getByRole('button',{name:'Add root node',exact:true}).count(),1);
+  assert.equal(await mobile.locator('#details h2').textContent(),selection);
+  await mobile.keyboard.press('Escape');await menu.waitFor({state:'hidden'});
   await touch('touchStart',touchPoints);
   await pinchPainted();
   await touch('touchMove',[{x:cx-60,y:cy,id:1},{x:cx+60,y:cy,id:2}]);
   await pinchPainted();
   await touch('touchEnd',[]);
+  assert.equal(await menu.isVisible(),false);
   try{
    await mobile.waitForFunction(before=>parseFloat(document.querySelector('#zoom').textContent)>before*1.5,beforeZoom);
   }catch(error){
@@ -1353,49 +1279,7 @@ try{
   }
   assert.equal(await mobile.locator('#inspector-panel,#toggle-inspector').count(),0);
  }finally{await cdp.detach();await mobile.close();}
- // Large editable fixture: real domain commands over intercepted HTTP,
- // separate from the real SQLite save scenario above.
- const largeLinkPage=await browser.newPage({viewport:{width:1440,height:900},reducedMotion:'reduce'});
- largeLinkPage.on('pageerror',e=>errors.push(e.message));
- try{
-  const {initialWorkspace,executeWorkspace}=await import('../src/application/workspace-state.js');
-  const {applyCommand}=await import('../src/application/commands.js');
-  let largeOrg=createDemo(16,16,40);
-  largeOrg=applyCommand(largeOrg,{type:'add',id:'large-vendor',name:'Large search vendor',parentId:null});
-  largeOrg=applyCommand(largeOrg,{type:'add',id:'far-target',name:'ZZZ searchable collaboration target',parentId:largeOrg.rootId});
-  let fixture=initialWorkspace(largeOrg);
-  await largeLinkPage.route(url+'/api/organization',route=>route.fulfill({json:fixture}));
-  await largeLinkPage.route(url+'/api/organization/commands',route=>{
-   const {command,revision}=route.request().postDataJSON();
-   fixture=executeWorkspace(fixture,command,revision);
-   return route.fulfill({json:fixture});
-  });
-  await largeLinkPage.goto(url);
-  await largeLinkPage.waitForFunction(()=>document.querySelector('#connection').textContent.includes('synced with CLI')&&document.querySelector('#counts').textContent.includes('10,515 total nodes'));
-  await largeLinkPage.fill('#search','Large search vendor');
-  await largeLinkPage.locator('#results button').first().click();
-  await largeLinkPage.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Large search vendor');
-  await openSecondary(largeLinkPage,'relationships','[name=collaboration-target]');
-  const target=editorShell(largeLinkPage).locator('[name="collaboration-target"]');
-  const search=editorShell(largeLinkPage).getByLabel('Find link target',{exact:true});
-  assert.equal(await target.locator('option').count(),30,'large editable link selector must render only 30 choices');
-  assert.equal(await target.isEnabled(),true);
-  await search.fill('ZZZ searchable');
-  assert.equal(await target.locator('option').count(),2);
-  await target.focus();await target.press('End');
-  assert.equal(await target.inputValue(),'far-target');
-  await search.fill('no matching node');
-  assert.equal(await target.locator('option').count(),1);
-  assert.equal(await target.inputValue(),'far-target');
-  if(screenshotDir)await largeLinkPage.screenshot({path:join(screenshotDir,'desktop-bounded-link-search.png')});
-  await editorShell(largeLinkPage).getByRole('button',{name:'Link to node',exact:true}).click();
-  await waitEditorClosed(largeLinkPage);
-  await openSecondary(largeLinkPage,'relationships','[data-context-section=relationships]');
-  await editorShell(largeLinkPage).getByRole('button',{name:'Remove link',exact:true}).waitFor();
-  assert.ok(fixture.relationships.some(l=>l.externalId==='large-vendor'&&l.internalId==='far-target'));
-  await search.fill('ZZZ searchable');
-  assert.equal(await target.locator('option[value="far-target"]').count(),0);
- }finally{await largeLinkPage.close();}
+ // The removed collaboration chooser is covered at the application-query boundary.
  // Deselect without refitting or collapsing the graph. Use a separate page
  // so this does not change the selection baseline of earlier scenarios.
  const clearPage=await browser.newPage({viewport:{width:1440,height:900},deviceScaleFactor:1,reducedMotion:'reduce'});

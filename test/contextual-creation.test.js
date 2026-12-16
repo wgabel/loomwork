@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as placement from '../src/presentation/context-toolbar-position.js';
-import {advancedContextActions} from '../src/presentation/context-toolbar.js';
+import {structureContextActions} from '../src/presentation/context-toolbar.js';
 
 test('unanchored creation opens below its initiating control and stays inside viewport',()=>{
   const viewport={left:0,top:0,right:900,bottom:600,side:'right'};
@@ -12,10 +12,7 @@ test('unanchored creation opens below its initiating control and stays inside vi
 test('creation does not overlap its initiating control when vertical space is insufficient',()=>{
   assert.equal(placement.creationContextPosition({left:10,top:80,right:100,bottom:100},{width:192,height:150},{left:0,top:0,right:320,bottom:220}),null);
 });
-test('Structure work is directly available without full properties',()=>{
-  const model={parent:null,children:[],links:[],linkCandidates:[],canAddExternal:false,work:{canCreateProject:true,canCreateItem:true,projects:[],items:[]}};
-  assert.ok(advancedContextActions(model,{writable:true,spatial:true}).some(a=>a.id==='work'));
-  assert.ok(!advancedContextActions(model,{writable:false,spatial:true}).some(a=>a.id==='work'));
-  model.work.items=[{id:'task'}];
-  assert.ok(advancedContextActions(model,{writable:false,spatial:true}).some(a=>a.id==='work'));
+test('root and work capabilities do not leak into selected-node quick actions',()=>{
+  const model={node:{id:'root',name:'Root'},actions:[{type:'add'}],canAddExternal:true,work:{canCreateProject:true,canCreateItem:true}};
+  assert.deepEqual(structureContextActions(model,true),['edit','add','explore']);
 });

@@ -3,16 +3,16 @@ import assert from 'node:assert/strict';
 import * as toolbar from '../src/presentation/context-toolbar.js';
 
 test('editable projects and tasks expose compact edit and task actions',()=>{
-  assert.deepEqual(toolbar.atlasContextActions({kind:'project'},true,'projects'),['edit-work','add-task','explore','more']);
-  assert.deepEqual(toolbar.atlasContextActions({kind:'ticket'},true,'projects'),['edit-work','explore','more']);
+  assert.deepEqual(toolbar.atlasContextActions({kind:'project'},true,'projects'),['edit-work','add-task','explore']);
+  assert.deepEqual(toolbar.atlasContextActions({kind:'ticket'},true,'projects'),['edit-work','explore']);
 });
 test('history editing uses explicit edit and read actions for every entry kind',()=>{
   for(const kind of ['note','decision','meeting']){
-    assert.deepEqual(toolbar.atlasContextActions({kind},true,'notes'),['edit-history','explore','more']);
-    assert.deepEqual(toolbar.atlasContextActions({kind},false,'notes'),['explore','more']);
+    assert.deepEqual(toolbar.atlasContextActions({kind},true,'notes'),['edit-history','explore']);
+    assert.deepEqual(toolbar.atlasContextActions({kind},false,'notes'),['explore']);
   }
 });
 test('read-only work remains explorable without mutations',()=>{
-  assert.deepEqual(toolbar.atlasContextActions({kind:'project'},false,'projects'),['explore','more']);
+  assert.deepEqual(toolbar.atlasContextActions({kind:'project'},false,'projects'),['explore']);
   assert.deepEqual(toolbar.atlasContextActions(null,true,'notes'),[]);
 });
