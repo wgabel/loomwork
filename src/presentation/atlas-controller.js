@@ -435,7 +435,7 @@ export class AtlasController {
     if(action==='delete-note'&&layer==='notes'){
       if(!this.getEditState().writable||this.sampleHistory||!this.canLeave())return;
       if(!window.confirm('Delete this note?'))return;
-      Promise.resolve(this.execute({type:'history-remove',id},this.getEditState().revision)).catch(error=>this.feedback(error.message,'error'));
+      Promise.resolve().then(()=>this.execute({type:'history-remove',id},this.getEditState().revision)).catch(error=>this.feedback(error.message,'error'));
       return;
     }
     this.contextAction(action,id);

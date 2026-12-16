@@ -10,7 +10,7 @@ function setup({eligible=true,node=false}={}){
     camera:{scale:1,pan(){calls.pan++;},gesture(){calls.pinch++;},zoomAt(){}},invalidate(){},
     pick(){calls.pick++;},focus(){},dragCandidate:()=>node?{id:'n'}:null,
     beginNodeDrag:()=>{calls.drag++;return {move(){},finish(){},cancel(){}};},
-    contextMenu:{eligible:()=>eligible&&!node,open:()=>{calls.open++;return true;},keyboard:()=>{calls.keyboard++;return true;}}
+    contextMenu:{eligible:()=>eligible&&!node,open:(_point,options)=>{assert.equal(options.touch,true);calls.open++;return true;},keyboard:()=>{calls.keyboard++;return true;}}
   });
   const pointer=(type,{id=1,x=100,y=100}={})=>{
     const e=new Event(type,{cancelable:true});

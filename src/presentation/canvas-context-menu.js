@@ -75,7 +75,7 @@ export class CanvasContextMenu {
     this.#actions.replaceChildren(...actions.map(({id,label})=>{
       const control=button(label,()=>{
         if(id==='add-root'){if(this.#canCreate())this.#showForm();return;}
-        this.#dismiss(false);activate(id);
+        this.#dismiss(true);activate(id);
       },'quiet');control.dataset.action=id;return control;
     }));
     for(const control of [this.#input,this.#submit,this.#cancel])control.disabled=false;

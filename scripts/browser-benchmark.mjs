@@ -764,12 +764,9 @@ try{
    await taskPanel.getByRole('button',{name:'Save work item',exact:true}).click();
    await page.waitForFunction(expected=>document.querySelector('#atlas-details h2')?.textContent===expected,title);
  }
- await layer('notes').click();
- await settle('notes');
- const historyBlank=await blankPoint(page,'#canvas');
- await page.mouse.click(historyBlank.x,historyBlank.y,{button:'right'});
+ await page.locator('#canvas').focus();await page.keyboard.press('Shift+F10');
  await canvasMenu.getByRole('button',{name:'Create note',exact:true}).click();
- await waitDock(page);
+ await settle('notes');await waitDock(page);
  assert.match(await creationToolbar.locator('.manuscript-references').textContent(),/Direct task/);
  assert.equal(await creationToolbar.locator('.manuscript-details').evaluate(el=>el.inert),true);
  await creationToolbar.locator('[name=history-title]').fill('Cancelled note');
@@ -779,6 +776,10 @@ try{
  page.once('dialog',dialog=>dialog.accept());
  await creationToolbar.locator('#editor-panel-back').click();
  await waitDockClosed(page);
+ const historyBlank=await blankPoint(page,'#canvas');
+ await page.mouse.click(historyBlank.x,historyBlank.y,{button:'right'});
+ await canvasMenu.getByRole('button',{name:'Create note',exact:true}).click();await waitDock(page);
+ await page.locator('#editor-panel-back').click();await waitDockClosed(page);
  await layer('projects').click();await settle('projects');
  const projectBlank=await blankPoint(page,'#canvas');
  await page.mouse.click(projectBlank.x,projectBlank.y,{button:'right'});

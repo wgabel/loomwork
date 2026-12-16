@@ -31,7 +31,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
         if(candidate)hold=setTimeout(()=>{hold=null;if(pointers.size===1&&!dragged&&enabled())startNodeDrag();},380);
         else if(contextMenu?.eligible(p,{touch:true}))hold=setTimeout(()=>{
           hold=null;
-          if(pointers.size===1&&!dragged&&enabled()&&contextMenu.eligible(p,{touch:true})&&contextMenu.open(p)){
+          if(pointers.size===1&&!dragged&&enabled()&&contextMenu.eligible(p,{touch:true})&&contextMenu.open(p,{touch:true})){
             backgroundOpened=true;dragged=true;canvas.classList.remove('dragging');
           }
         },500);
