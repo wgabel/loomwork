@@ -126,6 +126,7 @@ try{
    await waitEditorClosed(target);
    await chooseAction(target,action);
    await waitEditor(target);
+   await target.waitForFunction(()=>document.activeElement?.matches('#context-toolbar .context-inline-editor input'));
  };
 
  const selectRoot=async target=>{
@@ -1183,7 +1184,11 @@ try{
    assert.equal(old.snapshot.records.find(n=>n.id==='browser-sync').name,'Renamed in browser');
    await openQuick(racePage,'edit');
    await editorShell(racePage).locator('[name=entity-name]').fill('Browser race saved');
-   await editorShell(racePage).getByRole('button',{name:'Save name',exact:true}).click();
+   const [raceSave]=await Promise.all([
+    racePage.waitForResponse(response=>response.url()===url+'/api/organization/commands'&&response.request().method()==='POST'),
+    editorShell(racePage).getByRole('button',{name:'Save name',exact:true}).click()
+   ]);
+   assert.ok(raceSave.ok(),await raceSave.text());
    await racePage.waitForFunction(()=>document.querySelector('#details h2')?.textContent==='Browser race saved'&&document.querySelector('#context-toolbar').dataset.editorProgress==='0');
    const committed=await (await racePage.request.get(url+'/api/organization')).json();
    assert.ok(committed.revision>old.snapshot.revision);
