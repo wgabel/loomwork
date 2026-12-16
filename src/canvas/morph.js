@@ -44,7 +44,7 @@ export class SceneMorph {
     const edges=new Map();
     for(const e of to.edges)edges.set(edgeKey(e),e);
     for(const e of from.edges){const key=edgeKey(e);if(!edges.has(key))edges.set(key,e);}
-    this.edges=Array.from(edges.values(),e=>({from:this.byId.get(e.from.id),to:this.byId.get(e.to.id),kind:e.kind,minX:0,minY:0,maxX:0,maxY:0}));
+    this.edges=Array.from(edges.values(),e=>({from:this.byId.get(e.from.id),to:this.byId.get(e.to.id),...(e.kind===undefined?{}:{kind:e.kind}),minX:0,minY:0,maxX:0,maxY:0}));
     this.bounds={...from.bounds};this.startBounds={...from.bounds};
     const relations=new Map();
     for(const link of to.relationships??[])relations.set(link.id,link);

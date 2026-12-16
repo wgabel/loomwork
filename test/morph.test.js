@@ -112,3 +112,13 @@ test('bulk projection transition drops stalled time instead of jumping to its de
  assert.equal(viewport.scene,b);assert.equal(t.active,false);
  assert.ok(report.discardedMs>1900);assert.ok(report.maxSteps<=2);
 });
+
+test('morph preserves typed work edges without adding properties to untyped structure edges',()=>{
+ const from=motionScene(),to=motionScene(100);
+ from.edges[0].kind='hierarchy';to.edges[0].kind='hierarchy';
+ const middle=new SceneMorph(from,to).sample(.5);
+ assert.equal(middle.edges[0].kind,'hierarchy');
+ assert.equal(Object.hasOwn(middle.edges[1],'kind'),false);
+ from.edges[0].kind='dependency';to.edges[0].kind='dependency';
+ assert.equal(new SceneMorph(from,to).sample(.5).edges[0].kind,'dependency');
+});
