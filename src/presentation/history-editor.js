@@ -33,6 +33,10 @@ function referenceMark(type){
 export function historyEditor({organization,entry=null,initialReferences=[],view,session,onSaved,loadImage=async()=>null}){
   const original=entry??{title:'',content:'',kind:'note',timestamp:new Date().toISOString(),references:initialReferences};
   const form=element('form',undefined,'inspector-form manuscript-form');
+  // The editor validates timestamps and context itself, including when
+  // the metadata controls are collapsed. Do not let native validation
+  // suppress the submit event before the context picker can be revealed.
+  form.noValidate=true;
   const paper=element('div',undefined,'manuscript-paper');
   const title=element('input',undefined,'manuscript-title');title.name='history-title';title.maxLength=200;title.value=original.title;
   title.placeholder='Title (optional)';title.setAttribute('aria-label','Note title');title.disabled=!view.writable;
@@ -84,7 +88,7 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
     for(const {reference,label} of candidates){
       const choice=button(undefined,()=>{
         if(save.disabled)return;
-        references.push({...reference});search.value='';renderReferences();renderChoices();view.updateDirty();search.focus({preventScroll:true});
+        references.push({...reference});search.value='';search.removeAttribute('aria-invalid');renderReferences();renderChoices();view.updateDirty();search.focus({preventScroll:true});
       },'quiet manuscript-match');
       choice.setAttribute('aria-label','Add reference '+label);choice.disabled=!view.writable;
       choice.append(referenceMark(reference.type),element('span',label),element('small',typeLabel[reference.type]),element('span','+','manuscript-add-mark'));choices.push(choice);matches.append(choice);
@@ -117,10 +121,20 @@ export function historyEditor({organization,entry=null,initialReferences=[],view
   const dirty=()=>title.value!==original.title||time.value!==initialTime||kind.value!==original.kind||note.dirty()||JSON.stringify(references)!==JSON.stringify(original.references);
   view.draftChecks.push(dirty);view.controls.push(title,time,kind,search,toggle,save);
   form.addEventListener('input',view.updateDirty);form.addEventListener('change',view.updateDirty);
+  function requireContext(){
+    if(references.length)return true;
+    setExpanded(true);search.setAttribute('aria-invalid','true');
+    view.announce('Link a node, project or task before saving.','error');
+    search.focus({preventScroll:true});return false;
+  }
+  // Handle the visible Save action before the browser attempts form
+  // submission; keyboard/programmatic submission uses the same guard.
+  save.addEventListener('click',event=>{
+    if(!note.pending()&&!save.disabled&&!requireContext())event.preventDefault();
+  });
   form.addEventListener('submit',async e=>{
     e.preventDefault();
-    if(note.pending()||save.disabled)return;
-    if(!references.length){view.announce('Link a node, project or task before saving.','error');setExpanded(true);search.focus();return;}
+    if(note.pending()||save.disabled||!requireContext())return;
     let timestamp;
     try{timestamp=time.value===initialTime?(entry?original.timestamp:new Date().toISOString()):new Date(time.value).toISOString();}
     catch{view.announce('Enter a valid date and time','error');setExpanded(true);time.focus();return;}

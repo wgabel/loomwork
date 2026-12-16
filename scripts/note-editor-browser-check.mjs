@@ -75,13 +75,20 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await shell.getByRole('button',{name:'Details',exact:true}).click();
       const removes=shell.getByRole('button',{name:/Remove reference /});
       while(await removes.count())await removes.first().click();
+      await shell.getByRole('button',{name:'Details',exact:true}).click();
+      await page.waitForFunction(()=>document.querySelector('#editor-panel .manuscript-details')?.inert===true);
       await text.fill('Unlinked draft');
       await shell.getByRole('button',{name:'Save',exact:true}).click();
-      await shell.locator('[role=status]').filter({hasText:'Link a node, project or task before saving'}).waitFor();
+      const picker=shell.getByRole('searchbox',{name:'Find reference'});
+      await picker.waitFor();
+      assert.equal(await picker.getAttribute('aria-invalid'),'true');
+      assert.equal(await shell.locator('.manuscript-details').evaluate(el=>el.inert),false);
+      assert.match(await shell.locator('[role=status]').textContent(),/Link a node, project or task before saving/);
       assert.equal((await readSnapshot()).history.some(entry=>entry.title===title),false);
       assert.equal(await text.textContent(),'Unlinked draft');
       await shell.getByRole('searchbox',{name:'Find reference'}).fill('Loomwork Company');
       await shell.getByRole('button',{name:'Add reference Loomwork Company',exact:true}).click();
+      assert.equal(await picker.getAttribute('aria-invalid'),null);
       await shell.getByRole('button',{name:'Details',exact:true}).click();
       await text.fill('Before replace After');
       await text.evaluate(el=>{
