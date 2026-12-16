@@ -17,10 +17,10 @@ function animateRow(row,enter,onDone=()=>{}){
 
 /** Native text editing, no HTML parsing. New bytes are draft-only until
  * EditorSession commits the existing history command. */
-export function noteBlockEditor({document,noteId,loadImage,view,save}){
+export function noteBlockEditor({document,noteId,loadImage,view,save,compact=false}){
   const draft=new NoteDraft(document),root=element('section',undefined,'note-block-editor');
   const heading=element('div',undefined,'note-block-heading');
-  heading.append(element('span','Notes'));
+  if(!compact)heading.append(element('span','Notes'));
   const picker=element('input');picker.type='file';picker.accept='image/png';picker.multiple=true;picker.hidden=true;
   const list=element('div',undefined,'note-block-list');
   const rows=new Map();
@@ -34,7 +34,8 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
   });
   const choose=register(button('Add image',()=>picker.click(),'quiet'));
   register(picker);heading.append(choose,picker);
-  root.append(heading,element('p','Paste a PNG screenshot into the text, or choose an image.','muted note-paste-hint'),list);
+  if(compact)root.append(list,heading);
+  else root.append(heading,element('p','Paste a PNG screenshot into the text, or choose an image.','muted note-paste-hint'),list);
 
   function endCapture(){
     if(!pending)return;
@@ -82,6 +83,7 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
     if(part.type==='text'){
       const input=register(element('textarea'));input.name='history-content';input.rows=4;
       input.value=part.text;input.setAttribute('aria-label','Notes text');
+      if(compact)input.placeholder='Write a note…';
       input.addEventListener('focus',()=>{lastText=part;});
       input.addEventListener('input',()=>{draft.setText(part,input.value);view.updateDirty();});
       input.addEventListener('paste',event=>{

@@ -225,17 +225,15 @@ export class AtlasController {
     this.lastAnchor=undefined;
     return this.deck.go(layer);
   }
-  /** Open the established creation flow with the explicit Structure origin. */
-  createForNode(kind,nodeId){
+  /** Project creation keeps the explicit Structure owner. Notes are captured
+   * in the Structure inspector without leaving the selected node. */
+  createProjectForNode(nodeId){
     const workspace=this.getWorkspace();
     if(this.deck.active!=='companies'||!this.getEditState().writable||
-       !['project','history'].includes(kind)||workspace?.selectedId!==nodeId||
+       nodeId==null||workspace?.selectedId!==nodeId||
        !workspace.organization.get(nodeId))return false;
-    const layer=kind==='project'?'projects':'notes';
-    if(!this.openNodeContext(nodeId,layer))return false;
-    if(kind==='history'&&this.historyScope==='all')
-      this.changeScope(defaultContextScope(workspace.organization,{type:'node',id:nodeId}));
-    this.beginCreation(kind,null,nodeId);
+    if(!this.openNodeContext(nodeId,'projects'))return false;
+    this.beginCreation('project',null,nodeId);
     return true;
   }
   returnToAnchor(ref){
@@ -537,7 +535,7 @@ export class AtlasController {
       const org=this.getWorkspace().organization,entry=!this.creation&&node?org.history.get(node.id):null;
       const status=element('p','','muted');status.setAttribute('role','status');
       const view=this.editorSession.beginView({writable:true,revision:edit.revision,announce:message=>{status.textContent=message;}});
-      const refs=this.creation?.nodeId?[{type:'node',id:this.creation.nodeId}]:this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor];
+      const refs=this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor];
       const editor=historyEditor({organization:org,entry,initialReferences:refs,view,loadImage:this.loadImage,session:this.editorSession,onSaved:id=>this.historySaved(id),onCancel:!entry?()=>this.cancelCreation():null});
       root.replaceChildren(element('h2',entry?.title??'New history entry'),editor,status);return;
     }
