@@ -440,3 +440,9 @@ Run 49803534333: unit/build job passed; browser passed Structure pin/unpin/root 
 
 ## Remove redundant canvas creation actions (2026-12-16)
 After merging #110, removed the Projects + Project and History New entry buttons from the top-left canvas labels, including obsolete bindings, visibility updates, focus targets and styles. Scope information remains passive; right rail and anchor navigation remain unchanged. Background creation goes through the shared context menu; keyboard label explains Shift+F10 and selection clearing. Browser tests assert no top-left creation controls, retain real context-menu clicks and existing note persistence scenarios now open the menu by keyboard, including browser-local mode. Full browser CI and visual validation pending.
+
+## 2026-12-16 — Mandatory history context
+- HistoryJournal is the authoritative shared validation: no empty reference arrays (including omitted references on creation or removal of the final reference on update). Existing valid node/project/ticket links remain valid; project and ticket records already have structural owners/assignees.
+- The shared manuscript editor rejects save without context, retains the draft and reveals the existing reference picker. All History remains a view; it never implies attachment to a root.
+- IndexedDB v4 and SQLite open invalidate previously unlinked entries and their image payloads atomically, advancing the workspace revision once only when entries are removed. Linked notes are preserved. Regression tests cover shared validation, legacy SQLite/IndexedDB migration and editor rejection; existing image fixtures now specify explicit context.
+- Local clone/test execution unavailable in this connector-only environment. Inspect final PR CI (unit, architecture, benchmark, Pages build, browser) before merging; no local pass claimed.

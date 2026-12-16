@@ -164,6 +164,7 @@ The user's most pressing missing capability is a contextual, zoomable journal. T
 - Write unstructured text without requiring metadata forms or a tagging taxonomy.
 - Inherit context from the selected project, ticket, company or person. Allow adding explicit references to multiple people and organizations. An optional @name mechanism was proposed.
 - A note should be stored once and discoverable through all its links (project journal, person history, company context, general time map).
+- Every saved history entry must have at least one valid node, project or task reference. All History is a view, not an attachment; creation without inherited context requires choosing an explicit reference. Do not silently attach to the root. Legacy unlinked notes and their image payloads are invalidated on database open.
 - Full original note remains available. Optional extraction of decisions, questions, responsibilities and next actions must not overwrite the source or silently invent facts.
 - Real notes must be distinct from example notes; never present fictional records as actual events.
 

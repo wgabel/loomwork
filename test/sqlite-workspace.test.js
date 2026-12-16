@@ -108,7 +108,7 @@ test('SQLite commits image BLOBs atomically, retrieves by owner and removes orph
   assert.deepEqual(db.snapshot(),baseline);
   const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC';
   const image={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:72,alt:'Synthetic'};
-  const command={type:'history-add',id:'image-note',title:'Image note',timestamp:'2026-12-10T10:00:00Z',document:{version:1,blocks:[{type:'text',text:'Before'},image,{type:'text',text:'After'}]},attachments:[{id:'shot',data}]};
+  const command={type:'history-add',id:'image-note',title:'Image note',timestamp:'2026-12-10T10:00:00Z',document:{version:1,blocks:[{type:'text',text:'Before'},image,{type:'text',text:'After'}]},attachments:[{id:'shot',data}],references:[{type:'node',id:'company'}]};
   const raw=new DatabaseSync(file);
   try{
    raw.exec("CREATE TRIGGER reject_image BEFORE INSERT ON note_images BEGIN SELECT RAISE(ABORT,'test image write failure'); END;");
@@ -135,5 +135,26 @@ test('SQLite commits image BLOBs atomically, retrieves by owner and removes orph
    assert.equal(raw.prepare('SELECT COUNT(*) AS count FROM note_images').get().count,0);
    assert.deepEqual(raw.prepare('PRAGMA foreign_key_check').all(),[]);
   }finally{raw.close();}
+ }finally{db?.close();rmSync(dir,{recursive:true,force:true});}
+});
+
+test('opening a legacy SQLite workspace invalidates only unlinked notes and their images',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'loomwork-orphan-')),file=join(dir,'workspace.sqlite');
+ let db=new SqliteWorkspace(file);
+ try{
+  const timestamp='2026-12-10T10:00:00Z';
+  const keep=db.execute({type:'history-add',id:'keep',title:'Keep',timestamp,content:'Linked',references:[{type:'node',id:'company'}]},db.snapshot().revision);
+  db.close();db=null;
+  const raw=new DatabaseSync(file);
+  try{
+   raw.prepare('INSERT INTO history_entries(id,title,timestamp,content,kind,position) VALUES (?,?,?,?,?,?)').run('orphan','Orphan',timestamp,'Unlinked','note',1);
+   raw.prepare('INSERT INTO note_images(id,entryId,mime,bytes) VALUES (?,?,?,?)').run(JSON.stringify(['orphan','shot']),'orphan','image/png',Buffer.from([1]));
+  }finally{raw.close();}
+  db=new SqliteWorkspace(file);
+  const cleaned=db.snapshot();
+  assert.deepEqual(cleaned,{...keep,revision:keep.revision+1});
+  assert.equal(db.getImage('orphan','shot'),null);
+  db.close();db=new SqliteWorkspace(file);
+  assert.deepEqual(db.snapshot(),cleaned);
  }finally{db?.close();rmSync(dir,{recursive:true,force:true});}
 });

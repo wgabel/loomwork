@@ -1249,7 +1249,7 @@ try{
      const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8AAAMBAQCNHeWCAAAAAElFTkSuQmCC';
      const image={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:72,alt:'Synthetic'};
      const document={version:1,blocks:[{type:'text',text:'Before'},image,{type:'text',text:'After'}]};
-     const command={type:'history-add',id:'image-note',title:'Image note',timestamp:'2026-12-10T10:00:00Z',document,attachments:[{id:'shot',data}]};
+     const command={type:'history-add',id:'image-note',title:'Image note',timestamp:'2026-12-10T10:00:00Z',document,attachments:[{id:'shot',data}],references:[{type:'node',id:'company'}]};
      let rejected=false;try{await a.execute({...command,attachments:[]},before.revision);}catch(e){rejected=/Missing image/.test(e.message);}
      const unchanged=JSON.stringify(await b.snapshot())===JSON.stringify(before);
      const saved=await a.execute(command,before.revision);
@@ -1260,7 +1260,7 @@ try{
      const ownerScoped=await b.getImage('other','shot')===null;
      const reopened=JSON.stringify(await a.snapshot())===JSON.stringify(saved);
      const rawBlob=await new Promise((resolve,reject)=>{
-       const req=indexedDB.open(name,3);
+       const req=indexedDB.open(name,4);
        req.onerror=()=>reject(req.error);
        req.onsuccess=()=>{
          const db=req.result,tx=db.transaction('note_images','readonly');
@@ -1280,6 +1280,38 @@ try{
    }
  });
  assert.deepEqual(idbImages,{upgraded:true,rejected:true,unchanged:true,same:true,raster:true,ownerScoped:true,reopened:true,rawBlob:true,snapshotOnly:true,removed:true});
+ // A real v3 database can contain reference-less notes and their image rows.
+ const orphanMigration=await staticPage.evaluate(async()=>{
+   const {BrowserWorkspace}=await import('/src/infrastructure/browser-workspace.js');
+   const {initialWorkspace,executeWorkspace}=await import('/src/application/workspace-state.js');
+   const {createDemo}=await import('/src/infrastructure/demo.js');
+   const {workspaceRows}=await import('/src/infrastructure/workspace-rows.js');
+   const name='loomwork-orphans-'+crypto.randomUUID(),timestamp='2026-12-10T10:00:00Z';
+   const initial=initialWorkspace(createDemo(2,2,3));
+   const baseline=executeWorkspace(initial,{type:'history-add',id:'keep',title:'Keep',timestamp,content:'Linked',references:[{type:'node',id:'company'}]},initial.revision);
+   await new Promise((resolve,reject)=>{
+     const req=indexedDB.open(name,3);
+     req.onupgradeneeded=()=>{
+       const rows={metadata:[{id:'workspace',revision:baseline.revision}],...workspaceRows(baseline),note_images:[{id:JSON.stringify(['orphan','shot']),entryId:'orphan',mime:'image/png',blob:new Blob([new Uint8Array([1])])}]};
+       rows.history_entries.push({id:'orphan',title:'Orphan',timestamp,content:'Unlinked',kind:'note',document:null,position:1});
+       for(const [table,records] of Object.entries(rows)){
+         const store=req.result.createObjectStore(table,{keyPath:'id'});for(const row of records)store.put(row);
+       }
+     };
+     req.onsuccess=()=>{req.result.close();resolve();};req.onerror=()=>reject(req.error);
+   });
+   const db=new BrowserWorkspace(indexedDB,name);
+   try{
+     const cleaned=await db.snapshot(),gone=await db.getImage('orphan','shot')===null;
+     await db.close();
+     const reopened=await db.snapshot();
+     return {ids:cleaned.history.map(n=>n.id),revision:cleaned.revision,expected:baseline.revision+1,gone,reopened:JSON.stringify(reopened)===JSON.stringify(cleaned)};
+   }finally{
+     await db.close();
+     await new Promise((resolve,reject)=>{const r=indexedDB.deleteDatabase(name);r.onsuccess=resolve;r.onerror=()=>reject(r.error);r.onblocked=()=>reject(new Error('Orphan database remained open'));});
+   }
+ });
+ assert.deepEqual(orphanMigration,{ids:['keep'],revision:orphanMigration.expected,expected:orphanMigration.expected,gone:true,reopened:true});
  await staticPage.close();
  const mobile=await browser.newPage({viewport:{width:390,height:844},deviceScaleFactor:1,hasTouch:true,isMobile:true});
  mobile.on('pageerror',e=>errors.push(e.message));
@@ -1533,7 +1565,7 @@ try{
    let out='',err='';child.stdout.on('data',data=>{out+=data;});child.stderr.on('data',data=>{err+=data;});
    const [code]=await once(child,'close');assert.equal(code,0,err);return JSON.parse(out);
  };
- const created=await runCli(['history-add','--id','http-image-note','--title','Screenshot fixture','--document',JSON.stringify(imageDocument),'--attachments-file',file]);
+ const created=await runCli(['history-add','--id','http-image-note','--title','Screenshot fixture','--document',JSON.stringify(imageDocument),'--attachments-file',file,'--references',JSON.stringify([{type:'node',id:'company'}])]);
  const snapshot=await imageClient.snapshot();
  assert.deepEqual(snapshot.history.find(n=>n.id==='http-image-note').document,imageDocument);
  assert.ok(!JSON.stringify(snapshot).includes(attachmentData));

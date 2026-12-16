@@ -1,7 +1,7 @@
 import {createDemo} from './demo.js';
 import {initialWorkspace,prepareWorkspaceCommand} from '../application/workspace-state.js';
 import {attachmentKey} from '../application/note-attachments.js';
-import {workspaceTables,workspaceRows,workspaceSnapshot,workspaceChanges} from './workspace-rows.js';
+import {workspaceTables,workspaceRows,workspaceSnapshot,workspaceChanges,unlinkedHistoryIds} from './workspace-rows.js';
 
 export const WORKSPACE_DATABASE_NAME='loomwork-structure';
 const stores=['metadata',...workspaceTables];
@@ -15,6 +15,22 @@ function completion(tx){
     tx.oncomplete=resolve;
     tx.onabort=()=>reject(tx.error??new Error('Workspace transaction aborted'));
   });
+}
+/** Run once during the v4 upgrade, in the same versionchange transaction.
+ * Keep valid notes, delete only unlinked records and their image payloads. */
+async function invalidateUnlinkedHistory(tx){
+  const [entries,references]=await Promise.all([
+    requestResult(tx.objectStore('history_entries').getAll()),
+    requestResult(tx.objectStore('history_references').getAll())
+  ]);
+  const ids=new Set(unlinkedHistoryIds(entries,references));
+  if(!ids.size)return;
+  const images=tx.objectStore(imageStore),metadata=tx.objectStore('metadata');
+  const [imageRows,meta]=await Promise.all([requestResult(images.getAll()),requestResult(metadata.get('workspace'))]);
+  if(!meta)throw new Error('Workspace metadata missing');
+  for(const image of imageRows)if(ids.has(image.entryId))images.delete(image.id);
+  for(const id of ids)tx.objectStore('history_entries').delete(id);
+  metadata.put({...meta,revision:meta.revision+1});
 }
 function write(tx,before,snapshot){
   for(const {table,upsert,remove} of workspaceChanges(before,workspaceRows(snapshot))){
@@ -38,12 +54,13 @@ export class BrowserWorkspace {
     if(!this.#opening){
       this.#opening=new Promise((resolve,reject)=>{
         if(!this.#factory){reject(new Error('IndexedDB is unavailable'));return;}
-        const request=this.#factory.open(this.#name,3);
+        const request=this.#factory.open(this.#name,4);
         let blocked=false;
         request.onupgradeneeded=event=>{
           const db=request.result;
           for(const name of [...stores,imageStore])if(!db.objectStoreNames.contains(name))db.createObjectStore(name,{keyPath:'id'});
           if(event.oldVersion===0)write(request.transaction,null,initialWorkspace(createDemo(2,2,3)));
+          else invalidateUnlinkedHistory(request.transaction).catch(()=>{try{request.transaction.abort();}catch{}});
         };
         request.onerror=()=>reject(request.error);
         request.onblocked=()=>{blocked=true;reject(new Error('Database upgrade blocked by another tab'));};

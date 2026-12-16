@@ -9,7 +9,7 @@ const data='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAAD0lEQVR4AQEEAPv/AP8A
 const image={type:'image',id:'shot',mime:'image/png',width:1,height:1,byteLength:72,alt:'Synthetic screenshot'};
 const document={version:1,blocks:[{type:'text',text:'Before\n'},image,{type:'text',text:'After'}]};
 const initial=()=>workspace.initialWorkspace(new Organization([{id:'root',name:'Root',parentId:null}],[],{},[]));
-const command={type:'history-add',id:'note',title:'Meeting',timestamp:'2026-12-10T10:00:00Z',document,attachments:[{id:'shot',data}]};
+const command={type:'history-add',id:'note',title:'Meeting',timestamp:'2026-12-10T10:00:00Z',document,attachments:[{id:'shot',data}],references:[{type:'node',id:'root'}]};
 test('image bytes are prepared separately from canonical snapshot',()=>{
  const result=workspace.prepareWorkspaceCommand(initial(),command,0);
  assert.equal(result.snapshot.history[0].content,'Before\nAfter');

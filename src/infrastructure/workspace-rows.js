@@ -14,6 +14,13 @@ export const workspaceTables=Object.freeze(Object.keys(tableFields));
 const ordered=rows=>[...rows].sort((a,b)=>a.position-b.position);
 const withColor=(row,color)=>color==null?row:{...row,color};
 
+/** Legacy journals allowed entries with no context. Identify only entries
+ * with no stored reference; linked records and their ordering are preserved. */
+export function unlinkedHistoryIds(entries,references){
+  const linked=new Set(references.map(ref=>ref.entryId));
+  return entries.filter(entry=>!linked.has(entry.id)).map(entry=>entry.id);
+}
+
 /** @param {import('../application/workspace-state.js').WorkspaceSnapshot} snapshot */
 export function workspaceRows(snapshot){
   return {

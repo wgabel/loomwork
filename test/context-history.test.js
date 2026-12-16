@@ -28,15 +28,15 @@ test('project context distinguishes root, all, direct, branch and explicit parti
 test('history stores one record with several valid references and queries by context',()=>{
  let s=make();
  s=run(s,note('n',[{type:'node',id:'alex'},{type:'project',id:'p'},{type:'ticket',id:'t'}]));
- s=run(s,note('general',[]));s=run(s,note('other-note',[{type:'node',id:'other'}]));
+ s=run(s,note('other-note',[{type:'node',id:'other'}]));
  const org=hydrateWorkspace(s);
- assert.equal(s.history.length,3);
+ assert.equal(s.history.length,2);
  assert.deepEqual(ids(query.historyInContext(org,{type:'node',id:'team'},'branch')),['n']);
  assert.deepEqual(ids(query.historyInContext(org,{type:'node',id:'team'},'direct')),[]);
  assert.deepEqual(ids(query.historyInContext(org,{type:'node',id:'sam'},'branch')),[]);
  assert.deepEqual(ids(query.historyInContext(org,{type:'project',id:'p'},'branch')),['n']);
  assert.deepEqual(ids(query.historyInContext(org,{type:'ticket',id:'t'},'direct')),['n']);
- assert.equal(query.historyInContext(org,null).length,3);
+ assert.equal(query.historyInContext(org,null).length,2);
  assert.throws(()=>run(s,note('bad',[{type:'project',id:'alex'}])),/reference/i);
  assert.throws(()=>run(s,note('bad',[{type:'node',id:'alex'},{type:'node',id:'alex'}])),/duplicate/i);
  assert.throws(()=>run(s,note('p',[])),/duplicate/i);
@@ -44,7 +44,7 @@ test('history stores one record with several valid references and queries by con
  const updated=run(s,{type:'history-update',id:'n',content:'Revised'});
  assert.equal(updated.history[0].content,'Revised');assert.equal(s.history[0].content,'Notes');
  assert.deepEqual(updated.history[0].references,s.history[0].references);
- assert.deepEqual(ids(run(updated,{type:'history-remove',id:'n'}).history),['general','other-note']);
+ assert.deepEqual(ids(run(updated,{type:'history-remove',id:'n'}).history),['other-note']);
 });
 test('history and participants survive ordered row roundtrip; unrelated edits preserve history',()=>{
  let s=run(make(),{type:'project-update',id:'p',participantIds:['sam','alex']});
@@ -92,7 +92,7 @@ test('Structure indicators agree with default context queries and deduplicate re
  let s=make();
  s=run(s,{type:'project-update',id:'p',participantIds:['alex','sam']});
  s=run(s,note('n',[{type:'node',id:'alex'},{type:'project',id:'p'},{type:'ticket',id:'t'}]));
- s=run(s,note('general',[]));s=run(s,note('other-note',[{type:'node',id:'other'}]));
+ s=run(s,note('other-note',[{type:'node',id:'other'}]));
  const org=hydrateWorkspace(s);
  for(const node of org.values()){
    const ref={type:'node',id:node.id},scope=query.defaultContextScope(org,ref);
@@ -104,4 +104,16 @@ test('Structure indicators agree with default context queries and deduplicate re
  assert.deepEqual(query.nodeContextCounts(org,'team'),{projects:1,history:1});
  assert.deepEqual(query.nodeContextCounts(org,'sam'),{projects:1,history:0});
  assert.deepEqual(query.nodeContextCounts(org,'other'),{projects:1,history:1});
+});
+
+test('history requires at least one valid context on creation and update',()=>{
+ const s=make(),unlinked=note('unlinked',[]);
+ assert.throws(()=>run(s,unlinked),/reference|context/i);
+ const {references,...omitted}=unlinked;
+ assert.throws(()=>run(s,omitted),/reference|context/i);
+ let next=run(s,note('project-note',[{type:'project',id:'p'}]));
+ next=run(next,note('task-note',[{type:'ticket',id:'t'}]));
+ assert.throws(()=>run(next,{type:'history-update',id:'project-note',references:[]}),/reference|context/i);
+ assert.deepEqual(next.history.map(n=>n.references),[[{type:'project',id:'p'}],[{type:'ticket',id:'t'}]]);
+ assert.throws(()=>hydrateWorkspace({...s,history:[{id:'orphan',title:'Unlinked',timestamp,content:'Notes',kind:'note',references:[]}]}),/reference|context/i);
 });
