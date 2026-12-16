@@ -33,15 +33,19 @@ export class DockedEditorPanel {
   get entityId(){return this.open?this.panel.dataset.entityId:null;}
   get documentOpen(){return this.open&&this.panel.dataset.document==='true';}
   get focused(){return this.documentOpen&&this.#focused;}
+  get minimumShare(){return this.narrow?.matches?60:35;}
   updateDivider(){
     if(!this.documentOpen)return;
     this.divider.setAttribute('aria-orientation',this.narrow?.matches?'horizontal':'vertical');
-    this.divider.setAttribute('aria-valuenow',String(this.#noteShare));
+    const share=Math.max(this.minimumShare,this.#noteShare);
+    this.divider.setAttribute('aria-valuemin',String(this.minimumShare));
+    this.divider.setAttribute('aria-valuenow',String(share));
+    this.panel.style.setProperty('--note-share',share+'%');
   }
   setShare(value,{persist=true,snap=false}={}){
     if(!this.documentOpen||!Number.isFinite(value))return;
-    let share=Math.max(35,Math.min(90,Math.round(value)));
-    if(snap)for(const preset of [35,70,90])if(Math.abs(share-preset)<=3){share=preset;break;}
+    let share=Math.max(this.minimumShare,Math.min(90,Math.round(value)));
+    if(snap)for(const preset of [this.minimumShare,70,90])if(Math.abs(share-preset)<=3){share=preset;break;}
     this.#noteShare=share;
     this.panel.style.setProperty('--note-share',share+'%');
     this.updateDivider();
@@ -84,7 +88,8 @@ export class DockedEditorPanel {
     if(!this.documentOpen||this.#focused)return;
     const narrow=this.narrow?.matches;
     const increase=narrow?'ArrowUp':'ArrowLeft',decrease=narrow?'ArrowDown':'ArrowRight';
-    const value=event.key===increase?this.#noteShare+5:event.key===decrease?this.#noteShare-5:event.key==='Home'?35:event.key==='End'?90:null;
+    const current=Math.max(this.minimumShare,this.#noteShare);
+    const value=event.key===increase?current+5:event.key===decrease?current-5:event.key==='Home'?this.minimumShare:event.key==='End'?90:null;
     if(value===null)return;
     event.preventDefault();this.setShare(value);
   }
