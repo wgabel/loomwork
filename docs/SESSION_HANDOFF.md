@@ -408,3 +408,7 @@ User superseded the floating in-place notepad layout: note capture slides in fro
 
 ### PR #105 focus regression
 CI run 49777915370: test job succeeded; browser verified intermediate and final 40/60 non-overlapping geometry, then failed at line 850 because the textarea did not receive focus. The pane was transitioning CSS visibility from hidden while attempting synchronous focus. Keep the zero-basis pane clipped and inert instead of animating visibility, and retry focus after layout/transition only while the original focus is still present. Cancel pending focus when closing; do not steal focus from another control. Browser rerun required.
+
+
+## Reuse-not-redo correction (2026-12-16)
+PR #105 merged and main CI 49780724647 / Pages 49780724746 succeeded. User identified systemic fragmentation: the new note split applies only to Structure Create note, while History uses the floating editor and Projects tasks have another split implementation. This is a repeat of the earlier maintainability findings, not a reason to add another one-off panel. Read [UI consolidation plan](superpowers/plans/2026-12-16-consolidate-ui-lifecycles.md) and the new mandatory gate in AGENTS.md. Documentation-only follow-up: no runtime refactoring claimed. Start with parity tests and consolidation of the existing note editor/host, remove superseded routes, then migrate tasks and unify orchestration incrementally. Preserve all commands and stored notes.

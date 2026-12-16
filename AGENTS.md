@@ -14,6 +14,14 @@ Read [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) first for the complete p
 - Keep secrets, actual employee records, access tokens and customer data out of demo fixtures and public deployments.
 - Use small reviewable pull requests, update documentation when contracts change, and avoid speculative features. Always open normal (non-draft) pull requests; if a PR is already a draft, mark it ready for review. Report failing or pending checks explicitly rather than using draft status. No production authorization may rely on hidden canvas nodes.
 
+## Mandatory reuse-not-redo gate (2026-12-16)
+
+Before adding or changing any UI action, editor, view, gesture, or persistence flow, identify its existing canonical implementation and **all** entry points. Extend the existing implementation rather than cloning it for the currently requested view. One operation must use the same lifecycle and behavior wherever it starts; only contextual data, layout/visual policy, and genuinely distinct capabilities may differ. Reusing the domain command alone is not sufficient if UI orchestration is duplicated.
+
+If behavior replaces an older implementation, migrate its callers and remove the retired path in the same bounded refactoring slice. Do not leave a second permanent note editor, docked pane, viewport controller, compatibility alias, or duplicate guard merely to make one browser scenario pass. Document intentional differences and test parity across relevant entry points. Preserve existing tested primitives; no new universal framework or wholesale rewrite.
+
+Follow [UI consolidation plan](docs/superpowers/plans/2026-12-16-consolidate-ui-lifecycles.md) before further expansion of editor/canvas features. Update its evidence and acceptance criteria as work progresses.
+
 ## Approved visual memory direction (2026-12-10)
 
 Before working on exploration, notes, image persistence, todos or contextual markers, read [Visual memory roadmap](docs/design/VISUAL_MEMORY_ROADMAP.md). It records the user's approved nonredundant information-first design, rich screenshot notes and shared todo identity; it supersedes older ratio-ring/text-first design examples without changing REQUIREMENTS.md.
