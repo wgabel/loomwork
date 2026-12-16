@@ -30,6 +30,8 @@ SQLite for laptop/server + IndexedDB for Pages, shared record/command boundary, 
 See [Architecture and maintainability audit (2026-12-09)](ARCHITECTURE_MAINTAINABILITY_AUDIT_2026-12-09.md) for prioritized evidence, alternatives, regression risks, acceptance criteria and verification gates. Keep refactoring separate from product features; establish R0 baseline before invasive changes. The generic Structure hierarchy and dual database decisions remain authoritative.
 
 
+**Current priority (2026-12-16):** [consolidate editor and canvas lifecycles](superpowers/plans/2026-12-16-consolidate-ui-lifecycles.md) before further UI expansion. The earlier audit's ownership findings remain relevant even though some underlying primitives are now shared. Start with one docked note editor across Structure and History, migrate task editing to the same host, then consolidate active editor/viewport lifecycle. Preserve the domain/CLI/storage contracts.
+
 ## Approved next direction: visual memory
 
 See [Visual memory roadmap](design/VISUAL_MEMORY_ROADMAP.md) for the approved exploration redesign, database-backed rich screenshot notes, self-contained export, standalone/shared todos, contextual markers and visual summaries. Deliver in the ordered testable slices there; do not treat later features as implemented.
