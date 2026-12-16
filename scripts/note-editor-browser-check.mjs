@@ -61,6 +61,8 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await page.locator('[data-layer-target=notes]').click();
       await page.waitForFunction(()=>document.querySelector('#atlas-stage').dataset.layer==='notes'&&document.querySelector('[data-surface=notes]').getAnimations().length===0);
       await page.locator('#history-new').click();await waitOpen();
+      assert.equal(await shell.locator('.manuscript-form').count(),1);
+      assert.equal(await shell.locator('.manuscript-details').evaluate(el=>el.inert),true);
       await shell.locator('[name=history-title]').fill(title);
       await text.fill('Before replace After');
       await text.evaluate(el=>{el.focus();el.setSelectionRange(7,14);});
@@ -111,12 +113,12 @@ export async function verifyInlineScreenshotNotes(browser,url){
       if(!local){
         const route='**/api/organization/commands';
         await page.route(route,r=>r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'Injected screenshot save failure'})}));
-        await shell.getByRole('button',{name:'Save entry',exact:true}).click();
+        await shell.getByRole('button',{name:'Save',exact:true}).click();
         await shell.locator('[role=status]').filter({hasText:'Injected screenshot save failure'}).waitFor();
         assert.equal(await shell.locator('[data-image-id]').count(),2);
         await page.unroute(route);
       }
-      await shell.getByRole('button',{name:'Save entry',exact:true}).click();await waitClosed();
+      await shell.getByRole('button',{name:'Save',exact:true}).click();await waitClosed();
       await page.waitForFunction(title=>document.querySelector('#atlas-details h2')?.textContent===title,title);
       await page.waitForFunction(()=>window.notePreviewUrls.size===0);
       assert.equal(local?await page.evaluate(()=>window.noteImageReads):reads,0,'hidden backing editor must not fetch screenshots');
@@ -198,7 +200,7 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await text.nth(2).fill(' Edited after');
       await shell.locator('[data-image-id]').first().getByRole('button',{name:'Remove image',exact:true}).click();
       await page.waitForFunction(()=>document.querySelectorAll('#editor-panel [data-image-id]').length===1);
-      await shell.getByRole('button',{name:'Save changes',exact:true}).click();await waitClosed();
+      await shell.getByRole('button',{name:'Save',exact:true}).click();await waitClosed();
       saved=(await readSnapshot()).history.find(entry=>entry.title===title);
       assert.equal(saved.content,'Edited before  Edited after');
       assert.deepEqual(saved.document.blocks.filter(block=>block.type==='image').map(block=>block.id),[ids[1]]);
