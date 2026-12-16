@@ -670,6 +670,10 @@ function openTargetMenu(target,point,returnFocus=canvas){
     if(action.startsWith('delete-')){confirmDeletion(action,target,revision,organization);return;}
     if(layer!=='companies'){atlas.runCanvasAction(layer,action,node?.id);return;}
     if(!node)return;
+    if(action==='expand'||action==='collapse'){
+      if(session.workspace.isCollapsed(node.id)===(action==='expand'))toggle(node.id);
+      return;
+    }
     if(action==='pin'||action==='unpin'){layoutAction(action,node.id);return;}
     activateStructureNode(node,action);
   },returnFocus);
@@ -704,7 +708,7 @@ folderGrid.addEventListener('keydown',event=>{
   const rect=row?.getBoundingClientRect();
   if(rect&&openFolderRowMenu(row,{x:rect.left+16,y:rect.top+rect.height/2}))event.preventDefault();
 });
-dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:structureGesturesEnabled,
+dragBinding=bindCanvas(canvas,{camera,invalidate,doubleTap:true,beginManipulation,enabled:structureGesturesEnabled,
   contextMenu:{
     eligible:canvasMenuEligible,
     open:showCanvasMenu,

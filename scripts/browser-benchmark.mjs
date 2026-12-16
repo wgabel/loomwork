@@ -165,6 +165,39 @@ try{
  };
  const screenshotDir=process.env.LOOMWORK_SCREENSHOTS;
  if(screenshotDir){await mkdir(screenshotDir,{recursive:true});await page.screenshot({path:join(screenshotDir,'desktop-overview.png')});}
+ // Touch the actual Structure marker. The second tap stays at the first
+ // screen coordinate while the camera is already moving toward the node.
+ const touchFocus=await browser.newPage({viewport:{width:390,height:844},hasTouch:true,isMobile:true});
+ touchFocus.on('pageerror',e=>errors.push(e.message));
+ try{
+  await touchFocus.goto(url);
+  await touchFocus.waitForFunction(()=>document.querySelector('#counts').textContent==='7 visible / 19 total nodes');
+  await installStructureProbe(touchFocus);
+  const settled=async count=>touchFocus.waitForFunction(count=>{
+    const canvas=document.querySelector('#canvas');
+    return canvas.dataset.transition==='idle'&&canvas.dataset.cameraTransition==='idle'&&
+      document.querySelector('#counts').textContent===count+' visible / 19 total nodes';
+  },count);
+  await touchFocus.click('#fit');await settled(7);
+  const point=await structurePoint(touchFocus,'d-0-t-0');
+  await touchFocus.touchscreen.tap(point.x,point.y);
+  await touchFocus.waitForTimeout(100);
+  await touchFocus.touchscreen.tap(point.x,point.y);
+  await settled(10);
+  assert.equal(await touchFocus.locator('#breadcrumbs [aria-current=location]').textContent(),'Engineering 1');
+  const cdp=await touchFocus.context().newCDPSession(touchFocus);
+  for(const [action,count] of [['collapse',7],['expand',10]]){
+   const {x,y}=await structurePoint(touchFocus,'d-0-t-0');
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:1}]});
+   await touchFocus.waitForTimeout(500);
+   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+   const command=touchFocus.locator('#canvas-context-menu [data-action='+action+']');
+   await command.waitFor({state:'visible'});
+   if(screenshotDir)await touchFocus.screenshot({path:join(screenshotDir,'touch-'+action+'.png')});
+   await command.tap();await settled(count);
+  }
+  await cdp.detach();
+ }finally{await touchFocus.close();}
  // Exercise the real double-click path in a separate viewport so the existing
  // layout, editor and benchmark scenarios retain their independent baseline.
  for(const projection of ['radial','cluster'])for(const reducedMotion of ['no-preference','reduce']){

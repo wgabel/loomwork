@@ -81,3 +81,27 @@ test('double click focuses the first picked identity even when the camera moves 
   assert.deepEqual(focused,['first'],'a cancelled second gesture must not focus the old node');
   dispose();
 });
+
+test('touch focus follows the first tap across camera movement and rejects interrupted pairs',()=>{
+  const canvas=new EventTarget(),focused=[],picks=[];
+  Object.assign(canvas,{clientWidth:390,clientHeight:844,getBoundingClientRect:()=>({left:0,top:0,width:390,height:844}),setPointerCapture(){},classList:{add(){},remove(){}}});
+  const dispose=bindCanvas(canvas,{camera:new Camera(),doubleTap:true,invalidate(){},
+    pick:p=>{picks.push(p.x);return 'node-'+picks.length;},focus:id=>focused.push(id)});
+  function fire(type,time,x=90,id=1){
+    const e=new Event(type);
+    Object.defineProperty(e,'timeStamp',{value:time});
+    Object.assign(e,{button:0,pointerId:id,pointerType:'touch',clientX:x,clientY:100});
+    canvas.dispatchEvent(e);
+  }
+  function tap(time,x){fire('pointerdown',time,x);fire('pointerup',time+40,x);}
+  tap(0);tap(170,98);fire('dblclick',220);
+  assert.deepEqual(picks,[90]);assert.deepEqual(focused,['node-1']);
+  tap(800);tap(900,170);tap(1500,170);
+  assert.equal(picks.length,4);
+  fire('pointerdown',1600,170);fire('pointercancel',1620,170);tap(1650,170);
+  fire('pointerdown',1800,170);fire('pointermove',1810,210);fire('pointerup',1820,210);tap(1850,170);
+  fire('pointerdown',1960,170);fire('pointerdown',1970,210,2);
+  fire('pointerup',2000,210,2);fire('pointerup',2010,170);tap(2050,170);
+  assert.deepEqual(focused,['node-1']);
+  dispose();
+});
