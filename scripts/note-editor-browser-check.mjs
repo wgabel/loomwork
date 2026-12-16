@@ -64,8 +64,15 @@ export async function verifyInlineScreenshotNotes(browser,url){
       assert.equal(await shell.locator('.manuscript-form').count(),1);
       assert.equal(await shell.locator('.manuscript-details').evaluate(el=>el.inert),true);
       await shell.locator('[name=history-title]').fill(title);
+      assert.equal(await text.count(),1);
+      assert.equal(await text.getAttribute('contenteditable'),'true');
+      assert.equal(await shell.locator('textarea').count(),0);
+      const tokens=()=>text.evaluate(async el=>(await import('/src/presentation/note-block-editor.js')).readNoteTokens(el));
       await text.fill('Before replace After');
-      await text.evaluate(el=>{el.focus();el.setSelectionRange(7,14);});
+      await text.evaluate(el=>{
+        el.focus();const range=document.createRange(),selection=document.getSelection();
+        range.setStart(el.firstChild,7);range.setEnd(el.firstChild,14);selection.removeAllRanges();selection.addRange(range);
+      });
       if(!local){
         // A mixed invalid batch must not partially insert or replace text.
         await text.evaluate((el,png)=>{
@@ -76,9 +83,10 @@ export async function verifyInlineScreenshotNotes(browser,url){
         },png);
         await shell.locator('[role=status]').filter({hasText:'Invalid PNG'}).waitFor();
         assert.equal(await shell.locator('[data-image-id]').count(),0);
-        assert.equal(await text.inputValue(),'Before replace After');
+        assert.deepEqual(await tokens(),[{type:'text',text:'Before replace After'}]);
         const frames=await text.evaluate(async(el,images)=>{
-          el.focus();el.setSelectionRange(7,14);
+          el.focus();const range=document.createRange(),selection=document.getSelection();
+          range.setStart(el.firstChild,7);range.setEnd(el.firstChild,14);selection.removeAllRanges();selection.addRange(range);
           const transfer=new DataTransfer();
           for(const [i,data] of images.entries())transfer.items.add(new File([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],'shot-'+i+'.png',{type:'image/png'}));
           el.dispatchEvent(new ClipboardEvent('paste',{clipboardData:transfer,bubbles:true,cancelable:true}));
@@ -101,15 +109,29 @@ export async function verifyInlineScreenshotNotes(browser,url){
         await shell.locator('input[type=file]').setInputFiles([{name:'first.png',mimeType:'image/png',buffer:fixture},{name:'second.png',mimeType:'image/png',buffer:Buffer.from(largePng,'base64')}]);
       }
       await page.waitForFunction(()=>document.querySelectorAll('#editor-panel [data-image-id]').length===2&&!document.querySelector('#editor-panel button[type=submit]').disabled);
-      assert.equal(await text.count(),3);
-      assert.equal(await text.nth(0).inputValue(),'Before ');
-      assert.equal(await text.nth(2).inputValue(),' After');
+      assert.equal(await text.count(),1);
+      assert.equal(await shell.locator('textarea').count(),0);
+      assert.equal(await text.locator('[data-image-id][contenteditable=false]').count(),2);
+      const afterPaste=await tokens();
+      assert.deepEqual(afterPaste.map(t=>t.type),['text','image','image','text']);
+      assert.equal(afterPaste[0].text,'Before ');
+      assert.equal(afterPaste[3].text,' After');
+      // Both inserted images share the original editing host and caret.
+      assert.equal(await text.evaluate(el=>el===document.activeElement),true);
+      await page.keyboard.insertText('middle');
+      assert.equal((await tokens()).at(-1).text,'middle After');
+      // Restore fixture text through the same caret without another field.
+      // Select exactly the six inserted characters using native caret motion.
+      for(let i=0;i<6;i++)await page.keyboard.press('Shift+ArrowLeft');
+      await page.keyboard.press('Backspace');
+      assert.equal((await tokens()).at(-1).text,' After');
       const ids=await shell.locator('[data-image-id]').evaluateAll(nodes=>nodes.map(node=>node.dataset.imageId));
       assert.notEqual(ids[0],ids[1]);
       // Closing while dirty must be guarded, including a draft with images.
       page.once('dialog',dialog=>dialog.dismiss());
       await shell.locator('#editor-panel-back').click();
       assert.equal(await shell.locator('[data-image-id]').count(),2);
+      assert.equal(await text.count(),1);
       if(!local){
         const route='**/api/organization/commands';
         await page.route(route,r=>r.fulfill({status:400,contentType:'application/json',body:JSON.stringify({error:'Injected screenshot save failure'})}));
@@ -194,10 +216,20 @@ export async function verifyInlineScreenshotNotes(browser,url){
       await page.waitForFunction(()=>Number(getComputedStyle(document.querySelector('#context-toolbar .context-focus-summary')).opacity)===0);
       await page.waitForFunction(()=>window.notePreviewUrls.size===0);
       await toolbar.getByRole('button',{name:'Edit history entry',exact:true}).click();await waitOpen();
-      assert.equal(await text.nth(0).inputValue(),'Before ');
-      assert.equal(await text.nth(2).inputValue(),' After');
-      await text.nth(0).fill('Edited before ');
-      await text.nth(2).fill(' Edited after');
+      assert.equal(await text.count(),1);
+      const reopened=await tokens();
+      assert.equal(reopened[0].text,'Before ');assert.equal(reopened.at(-1).text,' After');
+      // Select text runs in the single DOM document without touching images.
+      await text.evaluate(el=>{
+        el.focus();const r=document.createRange(),s=document.getSelection(),first=el.firstChild;
+        r.setStart(first,0);r.setEnd(first,first.length);s.removeAllRanges();s.addRange(r);
+      });
+      await page.keyboard.insertText('Edited before ');
+      await text.evaluate(el=>{
+        const r=document.createRange(),s=document.getSelection(),last=el.lastChild;
+        r.setStart(last,0);r.setEnd(last,last.length);s.removeAllRanges();s.addRange(r);
+      });
+      await page.keyboard.insertText(' Edited after');
       await shell.locator('[data-image-id]').first().getByRole('button',{name:'Remove image',exact:true}).click();
       await page.waitForFunction(()=>document.querySelectorAll('#editor-panel [data-image-id]').length===1);
       await shell.getByRole('button',{name:'Save',exact:true}).click();await waitClosed();

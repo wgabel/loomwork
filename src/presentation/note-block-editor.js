@@ -121,11 +121,12 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
     const caption=element('div',undefined,'manuscript-image-caption');
     const alt=register(element('input'));alt.type='text';alt.maxLength=500;alt.value=block.alt;alt.placeholder='Describe screenshot';alt.setAttribute('aria-label','Screenshot description');alt.hidden=true;alt.disabled=!view.writable;
     const describe=register(button('Description',()=>{
+      if(body.disabled||save.disabled)return;
       alt.hidden=!alt.hidden;describe.setAttribute('aria-expanded',String(!alt.hidden));
       if(!alt.hidden)alt.focus();else describe.focus();
     },'quiet manuscript-describe'));
     describe.setAttribute('aria-expanded','false');describe.disabled=!view.writable;
-    alt.addEventListener('input',()=>{draft.setAlt(block.id,alt.value);preview.querySelector('img').alt=alt.value||'Screenshot';view.updateDirty();});
+    alt.addEventListener('input',()=>{if(body.disabled||save.disabled)return;draft.setAlt(block.id,alt.value);preview.querySelector('img').alt=alt.value||'Screenshot';view.updateDirty();});
     const remove=register(button('×',()=>{
       if(save.disabled||body.disabled||row.dataset.retired)return;
       const range=doc.createRange();range.setStartBefore(row);range.collapse(true);
@@ -167,10 +168,8 @@ export function noteBlockEditor({document,noteId,loadImage,view,save}){
       }
       if(!inBody(range))return;
       // Validate the full projected document before touching the live DOM.
-      const before=doc.createRange();before.selectNodeContents(body);before.setEnd(range.startContainer,range.startOffset);
-      const after=doc.createRange();after.selectNodeContents(body);after.setStart(range.endContainer,range.endOffset);
       const inserted=captures.map(({block})=>({type:'image',id:block.id}));
-      draft.replaceContent([...readNoteTokens(before.cloneContents()),...inserted,...readNoteTokens(after.cloneContents())],captures);
+      draft.replaceContent([...readNoteTokens(body),...inserted],captures);
       const fragment=doc.createDocumentFragment(),rows=[];
       for(const capture of captures){
         const part=draft.parts.find(p=>p.type==='image'&&p.block.id===capture.block.id);

@@ -849,6 +849,8 @@ try{
  assert.ok(Math.abs(splitNote.width/splitNote.total-.4)<.005&&Math.abs(splitNote.canvas/splitNote.total-.6)<.005,'exact 40/60 desktop split');
  assert.equal(await notePanel.getAttribute('data-entity-id'),'d-0');
  assert.equal(await notePanel.locator('.manuscript-form').count(),1);
+  assert.equal(await notePanel.locator('[name=history-content][contenteditable=true]').count(),1);
+  assert.equal(await notePanel.locator('textarea').count(),0);
  assert.equal(await notePanel.locator('.manuscript-details').evaluate(el=>el.inert),true);
  assert.equal(await notePanel.locator('[name=history-time]').isVisible(),false);
  assert.match(await notePanel.locator('.manuscript-references').textContent(),/Engineering/);
@@ -860,7 +862,7 @@ try{
  await notePanel.locator('[name=history-content]').fill(noteText);
  page.once('dialog',dialog=>dialog.dismiss());
  await notePanel.getByRole('button',{name:'Back',exact:true}).click();
- assert.equal(await notePanel.locator('[name=history-content]').inputValue(),noteText);
+ assert.equal(await notePanel.locator('[name=history-content]').evaluate(async el=>(await import('/src/presentation/note-block-editor.js')).readNoteTokens(el).map(t=>t.text??'').join('')),noteText);
  await notePanel.getByRole('button',{name:'Save',exact:true}).click();
  await page.waitForFunction(()=>document.querySelector('#atlas-workspace').dataset.editorOpen==='false'&&document.querySelector('#editor-panel').getBoundingClientRect().width<1);
  assert.equal(await page.locator('#atlas-stage').getAttribute('data-layer'),'companies');
@@ -909,7 +911,7 @@ try{
  await page.locator('#context-toolbar').getByRole('button',{name:'Edit history entry',exact:true}).click();
  await waitDock(page);
  assert.equal(await page.locator('#inspector-panel,#toggle-inspector').count(),0);
- assert.equal(await page.locator('#editor-panel [name=history-content]').inputValue(),noteText);
+ assert.equal(await page.locator('#editor-panel [name=history-content]').evaluate(async el=>(await import('/src/presentation/note-block-editor.js')).readNoteTokens(el).map(t=>t.text??'').join('')),noteText);
  const revisedNote=noteText+'\nRevised decision';
  await page.locator('#editor-panel [name=history-content]').fill(revisedNote);
  await page.locator('#editor-panel').getByRole('button',{name:'Save',exact:true}).click();
@@ -1316,6 +1318,8 @@ try{
   assert.equal(await mobile.locator('#atlas-stage').getAttribute('data-layer'),'companies');
   assert.equal(await mobileNote.getAttribute('data-entity-id'),'d-0');
   assert.equal(await mobileNote.locator('.manuscript-form').count(),1);
+   assert.equal(await mobileNote.locator('[name=history-content][contenteditable=true]').count(),1);
+   assert.equal(await mobileNote.locator('textarea').count(),0);
  assert.equal(await mobileNote.locator('.manuscript-details').evaluate(el=>el.inert),true);
   const mobileSplit=await mobile.evaluate(()=>{const c=document.querySelector('#canvas').getBoundingClientRect(),p=document.querySelector('#editor-panel').getBoundingClientRect();return {gap:p.top-c.bottom,canvasWidth:c.width,paneWidth:p.width};});
   assert.ok(Math.abs(mobileSplit.gap)<2&&Math.abs(mobileSplit.canvasWidth-mobileSplit.paneWidth)<2,'mobile notepad is a non-overlapping vertical split');
