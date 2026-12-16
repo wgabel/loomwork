@@ -38,6 +38,7 @@
       <footer class="workspace-status"><span class="status-dot" aria-hidden="true"></span><p id="connection" class="muted" role="status"></p></footer>
       <p id="layout-conflict" class="muted" role="status" hidden></p>
     </aside>
+    <div id="atlas-workspace" class="atlas-workspace" data-note-open="false">
     <section id="atlas-stage" class="canvas-shell atlas-stage" aria-label="Workspace atlas" data-layer="companies">
       <section class="atlas-surface" data-surface="companies" data-position="active" aria-label="Structure map">
       <canvas id="canvas" tabindex="0" aria-label="Structure canvas. Drag empty space to pan, drag a node to move its branch, Shift-drag to move one node, touch and hold a node to move its branch, right-click or touch and hold empty space to add a root node in editable workspaces, Shift+F10 for canvas actions, wheel or pinch to zoom, click to focus, double click to reveal its hierarchy in context. Use search and selection controls for keyboard navigation."></canvas>
@@ -77,6 +78,13 @@
         <button data-layer-target="notes"><span class="rail-dot notes-symbol" aria-hidden="true"></span><span class="rail-label">History</span></button>
       </nav>
     </section>
+    <aside id="note-capture-panel" class="note-capture-panel" aria-label="New note" inert>
+      <div class="note-capture-inner">
+        <header class="note-capture-header"><h2>New note</h2><button id="note-capture-back" class="quiet">Back</button></header>
+        <div id="note-capture-content" class="note-capture-content"></div>
+      </div>
+    </aside>
+    </div>
     <!-- Live form ownership; contextual shell borrows the actual controls. -->
     <div id="editor-sources" hidden>
       <section id="details" aria-label="Selected entity"></section>

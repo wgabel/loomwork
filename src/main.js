@@ -18,6 +18,7 @@ import {Inspector} from './presentation/inspector.js';
 import {explorationSummaries,hierarchyGroups} from './presentation/exploration-summaries.js';
 import {ContextToolbar} from './presentation/context-toolbar.js';
 import {CanvasRootMenu} from './presentation/canvas-root-menu.js';
+import {NoteCapturePanel} from './presentation/note-capture-panel.js';
 import {accommodateContextCamera,contextCameraCorrection,contextViewportBounds} from './presentation/context-toolbar-position.js';
 import {RevealMotion} from './canvas/reveal-motion.js';
 import {element,button,readCanvasExclusions,observeViewport} from './presentation/dom.js';
@@ -123,7 +124,7 @@ function showFolder({reveal=false}={}){
   setFolderMode(true);canvas.dataset.tableVisible='true';
   byId('relationship-legend').hidden=true;
   folder.show();layerPortals.hide();
-  if(active){if(contextSelected&&folder.selectedIndex>=0)contextToolbar.presentDocked();else contextToolbar.hide();}
+  if(active){if(!notePanel.open&&contextSelected&&folder.selectedIndex>=0)contextToolbar.presentDocked();else contextToolbar.hide();}
 }
 function hideFolder(){
   const focused=folder.hide();
@@ -148,10 +149,18 @@ const contextToolbar=new ContextToolbar(companySurface,{
 });
 const layerPortals=new LayerPortals(companySurface,contextAction,focusActiveViewport);
 const rootMenu=new CanvasRootMenu(canvas,{execute:executeCommand,canCreate:()=>isWritable()});
+const notePanel=new NoteCapturePanel(byId('atlas-workspace'),byId('note-capture-panel'),byId('note-capture-content'),{back:()=>closeContextEditor(),focusCanvas:focusActiveViewport,reducedMotion});
 /** Closing an editor is a presentation operation, but cannot bypass its
  * existing revision, pending-save or draft contract. */
 function closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
   if(byId('atlas-stage').dataset.layer!=='companies')return atlas.closeContextEditor({saved,restoreFocus});
+  if(notePanel.open){
+    if(!saved&&!inspector.canLeave())return false;
+    if(!saved&&inspector.busy){inspector.reset();updatePanels(transition.target??viewport.scene);}
+    notePanel.close({restoreFocus});
+    if(folder.visible)showFolder({reveal:true});else viewport.invalidate();
+    return true;
+  }
   if(!contextToolbar.editing){contextToolbar.cancelEditorContinuation();return true;}
   if(!saved&&!inspector.canLeave())return false;
   // Rebuild before closing: reduced motion can run the continuation synchronously.
@@ -160,11 +169,18 @@ function closeContextEditor({saved=false,restoreFocus=true,next=null}={}){
   return true;
 }
 function openContextEditor(action,id){
-  if(contextToolbar.editorTransitioning||contextToolbar.editing)return;
+  if(notePanel.open||contextToolbar.editorTransitioning||contextToolbar.editing)return;
+  notePanel.finish();
   if(inspector.busy){if(!inspector.canLeave())return;inspector.reset();updatePanels();}
   const borrowed=inspector.borrowContextForm(action);
   if(!borrowed)return;
   
+  if(action==='create-note'){
+    cancelLayoutDrag();contextCorrectionPending=false;cameraMotion.cancel();transition.releaseCamera();
+    contextToolbar.hide();layerPortals.hide();
+    notePanel.show(id,borrowed);
+    viewport.invalidate();return;
+  }
   const back=()=>closeContextEditor();
   if(!contextToolbar.showEditor(action,borrowed,back)){borrowed.release();return;}
   if(folder.visible){folder.revealSelected();invalidate();return;}
@@ -186,7 +202,7 @@ function contextAction(action,id){
     return;
   }
   if(id==null||session.workspace?.selectedId!==id)return;
-  if(contextToolbar.editing&&!closeContextEditor({restoreFocus:false}))return;
+  if((notePanel.open||contextToolbar.editing)&&!closeContextEditor({restoreFocus:false}))return;
   if(action==='create-project'){atlas.createProjectForNode(id);return;}
   if(['edit','add','relationships','create-note'].includes(action)){openContextEditor(action,id);return;}
   if(action==='explore'){toggleEntityFocus(id);return;}
@@ -204,7 +220,7 @@ function canvasExclusions(){
  * Neighboring graph nodes are deliberately not exclusions. */
 function contextViewport(reserved=canvasExclusions()??[]){return contextViewportBounds(width,height,reserved);}
 function accommodateSelection(target,node,{focus=false}={}){
-  if(!node||!contextSelected||!contextToolbar.fixed)return target;
+  if(notePanel.open||!node||!contextSelected||!contextToolbar.fixed)return target;
   const bounds=contextViewport();
   contextToolbar.configureViewport(bounds);
   const size=contextToolbar.targetSize(focus);
@@ -248,7 +264,7 @@ function leaveEntityFocus({restore=false,immediate=false}={}){
   viewport.invalidate();return true;
 }
 function resolveContextToolbar(anchor,labels,reserved){
-  if(view()==='folder'||!contextSelected||activeDrag||!anchor||reserved===null)return null;
+  if(notePanel.open||view()==='folder'||!contextSelected||activeDrag||!anchor||reserved===null)return null;
   // An occluded entity is not a useful toolbar anchor; the header remains a fallback.
   if(reserved.some(r=>r.left<=anchor.left&&r.right>=anchor.right&&r.top<=anchor.top&&r.bottom>=anchor.bottom))return null;
   const bounds=contextViewport(reserved);
@@ -296,7 +312,7 @@ function drawNow(now=performance.now()){
   if(explorationId===null&&!explorationMotion.active&&!cameraMotion.active){explorationReturn=null;explorationModel=null;}
   const reserved=canvasExclusions();
   let toolbarPosition=null;
-  const portalsEnabled=spatial()&&contextSelected&&!activeDrag&&reserved!==null&&byId('atlas-stage').dataset.layer==='companies';
+  const portalsEnabled=!notePanel.open&&spatial()&&contextSelected&&!activeDrag&&reserved!==null&&byId('atlas-stage').dataset.layer==='companies';
   if(!portalsEnabled)layerPortals.hide();
   const anchor=renderer.draw(viewport.scene,viewport.index,camera,session.workspace.selectedId,{
     showWork:byId('show-work').checked,contextActive:contextSelected,hoveredId,reserved:reserved??[],now,reducedMotion:reducedMotion.matches,
@@ -462,7 +478,7 @@ function navigateOrganization(id){
 function isWritable(){return session.writable;}
 function executeCommand(command,expectedRevision){
   return session.execute(command,expectedRevision,({organizationAdded})=>{
-    if(contextToolbar.editing){
+    if(notePanel.open||contextToolbar.editing){
       if(byId('atlas-stage').dataset.layer==='companies'){inspector.announce('Changes saved','success');closeContextEditor({saved:true});}
       else atlas.closeContextEditor({saved:true});
     }
@@ -494,7 +510,7 @@ function rebuild({refit=true}={}) {
  * its camera target and stop any in-flight focus at the current pose. */
 function deselectStructure(){
   if(!session.workspace||session.workspace.selectedId===null)return false;
-  if(contextToolbar.editing)return closeContextEditor();
+  if(notePanel.open||contextToolbar.editing)return closeContextEditor();
   if(!inspector.canLeave())return false;
   if(leaveEntityFocus({restore:true}))return true;
   session.workspace.deselect();announceWorkspace();contextCorrectionPending=false;contextSelected=false;contextFocus=false;hoveredId=null;
@@ -569,7 +585,7 @@ function loadDemo(){
     byId('search').value='';updateSearch();rebuild();
   });
 }
-function canRefreshShared(){return !rootMenu.active&&!contextToolbar.editing&&!contextToolbar.editorTransitioning&&isWritable()&&!transition.active&&!activeDrag&&!cameraMotion.active&&!inspector.busy&&!atlas.busy;}
+function canRefreshShared(){return !rootMenu.active&&!notePanel.open&&!contextToolbar.editing&&!contextToolbar.editorTransitioning&&isWritable()&&!transition.active&&!activeDrag&&!cameraMotion.active&&!inspector.busy&&!atlas.busy;}
 function refreshShared(){
   return session.refresh(canRefreshShared,()=>{
     updateSearch();if(spatial())animateProjection('update');else rebuild({refit:false});
@@ -606,7 +622,7 @@ canvas.addEventListener('pointermove',event=>{
   if(id!==hoveredId){hoveredId=id;invalidate();}
 });
 canvas.addEventListener('pointerleave',()=>{if(hoveredId!==null){hoveredId=null;invalidate();}});
-const structureGesturesEnabled=()=>byId('atlas-stage').dataset.layer==='companies'&&!layerMorph.active&&spatial()&&!folder.visible&&explorationId===null&&!contextToolbar.editing;
+const structureGesturesEnabled=()=>byId('atlas-stage').dataset.layer==='companies'&&!layerMorph.active&&spatial()&&!folder.visible&&explorationId===null&&!notePanel.open&&!contextToolbar.editing;
 const canOpenRootMenu=()=>structureGesturesEnabled()&&isWritable()&&!transition.active&&!contextToolbar.editorTransitioning&&!inspector.busy;
 function showRootMenu(point){
   if(!canOpenRootMenu())return false;
@@ -624,7 +640,7 @@ dragBinding=bindCanvas(canvas,{camera,invalidate,beginManipulation,enabled:struc
   beginNodeDrag:beginLayoutDrag,
   pick:(p,options)=>{const orbit=orbitAt(p,options);if(orbit){if(select(orbit.id))contextAction(orbit.kind,orbit.id);return null;}const n=hit(p,options);if(!n){deselectStructure();return null;}return select(n.id)?n.id:null;},focus,deselect:deselectStructure});
 canvas.addEventListener('contextmenu',event=>{
-  if(!spatial()||byId('atlas-stage').dataset.layer!=='companies'||contextToolbar.editing)return;
+  if(!spatial()||byId('atlas-stage').dataset.layer!=='companies'||notePanel.open||contextToolbar.editing)return;
   event.preventDefault();
   // Native touch contextmenu must not duplicate the pointer hold or toggle a pin.
   if(event.pointerType==='touch'||event.sourceCapabilities?.firesTouchEvents)return;
@@ -639,7 +655,7 @@ canvas.addEventListener('contextmenu',event=>{
 document.addEventListener('keydown',event=>{
   if(event.target?.closest?.('dialog[data-screenshot-viewer]'))return;
   if(event.key==='Escape'&&atlas.taskEditorOpen){event.preventDefault();event.stopImmediatePropagation();atlas.closeTaskPanel();return;}
-  if(event.key==='Escape'&&(contextToolbar.editing||contextToolbar.editorTransitioning)){event.preventDefault();event.stopImmediatePropagation();closeContextEditor();}
+  if(event.key==='Escape'&&(notePanel.open||contextToolbar.editing||contextToolbar.editorTransitioning)){event.preventDefault();event.stopImmediatePropagation();closeContextEditor();}
 },true);
 document.addEventListener('keydown',event=>{
   if(event.key!=='Escape'||event.defaultPrevented||event.target?.closest?.('input,textarea,select,[contenteditable=true],dialog[data-screenshot-viewer]'))return;
@@ -677,7 +693,17 @@ const resize=()=>{
   renderer.resize(width,height,window.devicePixelRatio);
   if(viewport.scene){
     if(folder.visible){showFolder();return;}
-    if(first)fit();else if(changed&&explorationId!==null){
+    if(first)fit();else if(changed&&notePanel.open){
+      // ResizeObserver supplies the actual animated viewport. Preserve zoom,
+      // and only translate a selected marker if the shrinking edge needs it.
+      const node=(transition.target??viewport.scene).byId.get(session.workspace.selectedId);
+      if(node&&spatial()){
+        const point=camera.worldToScreen(node.x,node.y);
+        const xMargin=Math.min(60,width/4),yMargin=Math.min(60,height/4);
+        camera.x+=Math.max(xMargin,Math.min(width-xMargin,point.x))-point.x;
+        camera.y+=Math.max(yMargin,Math.min(height-yMargin,point.y))-point.y;
+      }
+    }else if(changed&&explorationId!==null){
       const node=(transition.target??viewport.scene).byId.get(explorationId);
       if(node)cameraMotion.start(accommodateSelection(camera,node,{focus:true}),performance.now(),reducedMotion.matches?0:320);
     }else if(retarget)zoomToSelection(session.workspace.selectedId,contextFocus);
