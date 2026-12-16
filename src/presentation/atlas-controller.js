@@ -302,13 +302,15 @@ export class AtlasController {
     if(this.source!==source||this.lastScope!==key){
       const refit=this.lastScope!==key||!this.source||!this.maps.projects.scene?.nodes.length;
       this.source=source;this.lastScope=key;this.projectOrg=source;
-      this.maps.projects.setScene(buildProjectMap(source,projectsInContext(source,anchor,scope),{anchorId:anchor,collapsed:this.collapsedProjects}),{refit});
-      const selected=this.maps.projects.scene.byId.get(this.maps.projects.selectedId);
+      const map=this.maps.projects,next=buildProjectMap(source,projectsInContext(source,anchor,scope),{anchorId:anchor,collapsed:this.collapsedProjects});
+      const removed=!refit&&map.targetScene?.nodes.some(n=>!next.byId.has(n.id));
+      map.setScene(next,{refit,animate:removed});
+      const selected=map.targetScene.byId.get(map.selectedId);
       this.projectContext=selected?(selected.kind==='project'?selected.id:selected.record.projectId):null;
     }
     const label=scope==='all'?'All projects':contextReferenceLabel(org,{type:'node',id:anchor});
     byId('project-scope').textContent=(this.sampleProjects?'Example · not saved · ':'')+label;
-    byId('project-empty').hidden=Boolean(this.maps.projects.scene?.nodes.some(n=>n.kind==='project'));
+    byId('project-empty').hidden=Boolean(this.maps.projects.targetScene?.nodes.some(n=>n.kind==='project'));
   }
   setProjectCollapsed(id,collapsed){
     const org=this.projectOrg,map=this.maps.projects;
@@ -334,9 +336,11 @@ export class AtlasController {
       const refit=this.historyKey!==key||!this.historySource||!this.maps.notes.scene?.nodes.length;
       this.historySource=org;this.historyKey=key;this.sampleHistory=sample;
       const entries=sample?exampleHistory:historyInContext(org,this.historyAnchor,this.historyScope);
-      this.maps.notes.setScene(buildHistoryMap(entries,{org:sample?null:org,anchor:this.historyAnchor,scope:this.historyScope}),{refit});
+      const map=this.maps.notes,old=map.targetScene,ids=new Set(entries.map(n=>n.id));
+      const removed=!refit&&old?.nodes.some(n=>!ids.has(n.id));
+      map.setScene(buildHistoryMap(entries,{org:sample?null:org,anchor:this.historyAnchor,scope:this.historyScope,calendarOrigin:!refit?old?.first??null:null}),{refit,animate:removed});
     }
-    byId('history-empty').hidden=Boolean(this.maps.notes.scene?.nodes.length);
+    byId('history-empty').hidden=Boolean(this.maps.notes.targetScene?.nodes.length);
     byId('history-scope').textContent=sample?'Fictional example · not saved':this.historyScope==='all'?'All history':contextReferenceLabel(org,this.historyAnchor);
   }
   changeScope(scope){
@@ -424,7 +428,7 @@ export class AtlasController {
   canvasMenuContext(point,options={}){
     const layer=this.deck.active,map=this.maps[layer];
     if(!map?.gesturesEnabled()||this.busy||!this.getWorkspace())return null;
-    const node=options.keyboard?map.scene?.byId.get(map.selectedId):map.hitTest(point,options);
+    const node=options.keyboard?map.targetScene?.byId.get(map.selectedId):map.hitTest(point,options);
     const writable=this.getEditState().writable&&!(layer==='projects'?this.sampleProjects:this.sampleHistory);
     return {layer,node:node??null,writable};
   }
@@ -437,7 +441,7 @@ export class AtlasController {
       else if(action==='create-note')this.newEntry();
       return;
     }
-    const node=map.scene?.byId.get(id);
+    const node=map.targetScene?.byId.get(id);
     if(!node)return;
     if(action==='toggle-project')return this.toggleProject(id);
     // Selection invokes the same live task editor and draft protections as
@@ -489,7 +493,7 @@ export class AtlasController {
   renderNavigation(){
     const layer=this.deck.active,map=this.maps[layer],root=byId('atlas-navigation');
     if(!map)return;
-    const nodes=(map.scene?.nodes??[]).filter(n=>n.kind!=='structure');
+    const nodes=(map.targetScene?.nodes??[]).filter(n=>n.kind!=='structure');
     const title=element('h3',layer==='projects'?'Find a project or ticket':'Find a history entry','section-title');
     const search=element('input');search.type='search';search.placeholder='Search this layer';search.setAttribute('aria-label','Search '+layerNames[layer].toLowerCase());
     const list=element('div',undefined,'atlas-list');
@@ -554,7 +558,7 @@ export class AtlasController {
   }
   renderDetails(){
     const layer=this.deck.active,map=this.maps[layer],root=byId('atlas-details');if(!map)return;
-    const node=map.scene?.byId.get(map.selectedId),edit=this.getEditState();
+    const node=map.targetScene?.byId.get(map.selectedId),edit=this.getEditState();
     // An accepted command updates the scene before its editor promise resolves.
     // Keep creation UI mounted until creationSaved selects the committed record.
     if(this.creation&&this.editorSession.busy&&this.detailKey!==null)return;

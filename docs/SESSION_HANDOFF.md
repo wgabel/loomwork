@@ -474,3 +474,5 @@ PR #117 CI: browser job succeeded, test job failed; GitHub job log endpoint retu
 
 ## Deletion commands — 2026-12-16
 Shared right-click confirmation for node, project, task and note. A node deletion removes its subtree and owned projects/tasks, reassigns tasks in surviving projects to their owner, removes dangling references/dependencies/links, and removes only notes left without references. The last root is protected. Both persistence adapters use the existing atomic revision/attachment plan; CLI has equivalent commands. Folder rows reuse the same menu. Full CI pending.
+
+Deletion follow-up: guard confirmation with the exact displayed aggregate and revision; cancel leaves draft and data unchanged. Project and history removals reuse the atlas projection transition and keep the calendar origin during same-scope updates. Five isolated application deletion tests passed; full CI remains required.

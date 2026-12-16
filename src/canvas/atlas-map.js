@@ -33,6 +33,7 @@ export class AtlasMap {
   }
   anchorPoint(id){const node=this.scene?.byId.get(id);return node?{...this.camera.worldToScreen(node.x,node.y),radius:projectMarkerRadius(node,this.camera.scale)}:null;}
   get scene(){return this.viewport.scene;}
+  get targetScene(){return this.projectTransition.target??this.scene;}
   get index(){return this.viewport.index;}
   get active(){return this.surface?.dataset.position==='active';}
   gesturesEnabled(){return this.active&&!this.layerMorph?.active&&(!this.editorOpen()||this.taskEditing())&&this.focusId===null;}
@@ -56,7 +57,8 @@ export class AtlasMap {
     if(target){this.projectTransition.cancel();this.viewport.setScene(target);}
   }
   setScene(scene,{refit=false,animate=false}={}){
-    if(animate&&this.kind==='projects'&&this.scene&&this.active){
+    if(animate&&this.scene&&this.active){
+      if(!scene.byId.has(this.selectedId)){this.leaveFocus({restore:false});this.selectedId=null;}
       this.projectTransition.start(scene,this.camera,{duration:this.reducedMotion.matches?0:300,strategy:'bounded-smoothstep'});
       this.projectTransition.releaseCamera();this.invalidate();return;
     }
@@ -94,7 +96,7 @@ export class AtlasMap {
   }
   referenceAt(point){
     if(this.kind!=='notes')return null;
-    return this.referenceRegions.find(({box})=>point.x>=box.left&&point.x<=box.right&&point.y>=box.top&&point.y<=box.bottom)??null;
+    return this.referenceRegions.find(({box,noteId})=>this.targetScene?.byId.has(noteId)&&point.x>=box.left&&point.x<=box.right&&point.y>=box.top&&point.y<=box.bottom)??null;
   }
   hitTest(point,options={}){
     // Right-click/hold on a reference belongs to its note, not empty canvas.
@@ -104,7 +106,7 @@ export class AtlasMap {
     }
     const reference=this.referenceAt(point);
     if(reference)return this.scene?.byId.get(reference.noteId)??null;
-    return this.viewport.pick(point,{touch:options.touch,mouseTolerance:7,touchTolerance:14,minOpacity:null,
+    return this.viewport.pick(point,{target:this.targetScene,touch:options.touch,mouseTolerance:7,touchTolerance:14,minOpacity:null,
       eligible:n=>n.kind!=='structure'&&(this.kind==='notes'||n.kind==='project'||this.camera.scale>=.18)});
   }
   pick(point,options={}){

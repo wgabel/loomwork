@@ -88,7 +88,7 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
   const scale=camera.scale,bounds=camera.bounds(width,height),world=(x,y)=>camera.worldToScreen(x,y);
   c.font=theme.font;c.textAlign='center';c.textBaseline='top';c.lineWidth=1;
   let selectedAnchor=null;
-  const focus=Math.max(0,Math.min(1,focusProgress)),alphaFor=node=>node?.id===selectedId?1:1-.72*focus;
+  const focus=Math.max(0,Math.min(1,focusProgress)),alphaFor=node=>(node?.opacity??1)*(node?.id===selectedId?1:1-.72*focus);
   const include=box=>{if(selectedAnchor)selectedAnchor={left:Math.min(selectedAnchor.left,box.left),top:Math.min(selectedAnchor.top,box.top),right:Math.max(selectedAnchor.right,box.right),bottom:Math.max(selectedAnchor.bottom,box.bottom)};};
   const setSelectedAnchor=(p,r)=>{if(p.x>=0&&p.x<=width&&p.y>=0&&p.y<=height)selectedAnchor={left:p.x-r,top:p.y-r,right:p.x+r,bottom:p.y+r};};
   if(kind==='notes'){

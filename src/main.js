@@ -650,20 +650,19 @@ function showCanvasMenu(point,options={}){
 }
 function openTargetMenu(target,point){
   const {layer,node}=target,actions=canvasContextActions(layer,target);
-  const revision=session.revision;
+  const revision=session.revision,organization=session.workspace.organization;
   return canvasMenu.open(point,revision,actions,action=>{
     if(byId('atlas-stage').dataset.layer!==layer)return;
-    if(action.startsWith('delete-')){confirmDeletion(action,target,revision);return;}
+    if(action.startsWith('delete-')){confirmDeletion(action,target,revision,organization);return;}
     if(layer!=='companies'){atlas.runCanvasAction(layer,action,node?.id);return;}
     if(!node)return;
     if(action==='pin'||action==='unpin'){layoutAction(action,node.id);return;}
     if((contextSelected&&session.workspace.selectedId===node.id)||select(node.id))contextAction(action,node.id);
   });
 }
-function confirmDeletion(action,target,revision){
+function confirmDeletion(action,target,revision,organization){
   const types={'delete-node':'node-remove','delete-project':'project-remove','delete-task':'work-remove','delete-note':'history-remove'};
-  if(!target.writable||!isWritable()||!target.node||!types[action]||session.revision!==revision){announceWorkspace('Workspace changed; reopen the menu and retry.','error');return;}
-  if(target.layer==='companies'?!canChangeSelection(target.node.id)||!inspector.canLeave():!atlas.canLeave())return;
+  if(!target.writable||!isWritable()||!target.node||!types[action]||session.revision!==revision||session.workspace?.organization!==organization){announceWorkspace('Workspace changed; reopen the menu and retry.','error');return;}
   const command={type:types[action],id:target.node.id};
   try{
     const {name,impact}=planDeletion(session.workspace.organization,command);
@@ -671,6 +670,7 @@ function confirmDeletion(action,target,revision){
     const counts=[['nodes','nodes deleted'],['projects','projects deleted'],['tasks','tasks deleted'],['notes','notes deleted (including notes losing their last reference)'],['reassigned','tasks reassigned to their project owners'],['updatedNotes','notes kept with remaining references'],['participants','participant links removed'],['dependencies','task dependency links removed'],['links','collaboration links removed']];
     for(const [key,label] of counts)if(impact[key])lines.push(impact[key]+' '+label);
     if(!window.confirm(lines.join('\\n')+'\\n\\nThis cannot be undone.'))return;
+    if(target.layer==='companies'?(!closeContextEditor({restoreFocus:false})||!inspector.canLeave()):!atlas.canLeave())return;
     Promise.resolve().then(()=>executeCommand(command,revision)).catch(error=>announceWorkspace(error.message,'error'));
   }catch(error){announceWorkspace(error.message,'error');}
 }

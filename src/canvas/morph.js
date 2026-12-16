@@ -8,7 +8,7 @@ import {BoundedMotionClock} from './bounded-motion-clock.js';
  * The moving index uses a linear scan; the settled scene uses a spatial grid.
  */
 const opacity=n=>n.opacity??1;
-function parents(scene){return new Map(scene.edges.map(e=>[e.to.id,e.from.id]));}
+function parents(scene){return new Map(scene.edges.filter(e=>e.kind!=='dependency').map(e=>[e.to.id,e.from.id]));}
 function anchor(id,parentIds,other,fallback){
   for(let parent=parentIds.get(id);parent!==undefined;parent=parentIds.get(parent)){
     const match=other.byId.get(parent);
@@ -50,7 +50,7 @@ export class SceneMorph {
     for(const link of to.relationships??[])relations.set(link.id,link);
     for(const link of from.relationships??[])if(!relations.has(link.id))relations.set(link.id,link);
     this.relationships=Array.from(relations.values(),l=>({...l,from:this.byId.get(l.from.id),to:this.byId.get(l.to.id)}));
-    this.scene={nodes:this.nodes,byId:this.byId,edges:this.edges,relationships:this.relationships,bounds:this.bounds,table:this.fromTable};
+    this.scene={nodes:this.nodes,byId:this.byId,edges:this.edges,relationships:this.relationships,bounds:this.bounds,table:this.fromTable,...(to.first===undefined?{}:{first:to.first,last:to.last,counts:to.counts})};
     this.index=new MovingIndex(this.nodes);
   }
   sample(t){

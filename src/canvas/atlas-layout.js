@@ -70,9 +70,10 @@ function calendarEntry(entry){
   const time=pad(d.getHours())+':'+pad(d.getMinutes());
   return {...entry,day,time,body:entry.content};
 }
-export function buildHistoryMap(entries,{org=null,anchor=null,scope='all'}={}){
+export function buildHistoryMap(entries,{org=null,anchor=null,scope='all',calendarOrigin=null}={}){
   const sorted=entries.map(calendarEntry).sort((a,b)=>a.day.localeCompare(b.day)||(a.timestamp&&b.timestamp?Date.parse(a.timestamp)-Date.parse(b.timestamp):a.time.localeCompare(b.time))||a.id.localeCompare(b.id));
-  const first=sorted.length?dayNumber(sorted[0].day):dayNumber('1970-01-01');
+  const earliest=sorted.length?dayNumber(sorted[0].day):dayNumber('1970-01-01');
+  const first=calendarOrigin!==null?Math.min(earliest===dayNumber('1970-01-01')&&!sorted.length?calendarOrigin:earliest,calendarOrigin):earliest;
   const last=sorted.length?dayNumber(sorted.at(-1).day):first;
   const nodes=[],counts=new Map();
   let maxY=100;
