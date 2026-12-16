@@ -464,3 +464,6 @@ After PR #113 the user clarified that margins mean exterior space around the bod
 
 ## 2026-12-16 — History note identity tags
 Replaced the left-side labels with the approved inline rounded identity tags beneath each note. Reused the same reference model and hit-test/navigation contract; no new renderer or data changes. Bold titles, left timestamps, larger note glyphs, bounded names and progressive detail. Added renderer regression coverage. Isolated V8 renderer red/green probe passed; local git clone failed DNS, full npm/browser CI and rendered review remain pending.
+
+## 2026-12-16 — Compact project blocks
+Replaced the horizontal project/task graph with a vertical ownership tree, rounded identity pills and project blocks containing task rows. Preserved IDs, shared status/progress queries, existing context menu/editor and layer transitions. Chevron disclosure uses the existing ProjectionTransition; keyboard context menu provides the same toggle and task selection reopens a collapsed block. Updated geometry and renderer tests. Full CI and rendered review pending.

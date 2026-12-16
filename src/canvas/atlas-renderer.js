@@ -1,13 +1,11 @@
 import {dayWidth,dayAt} from './atlas-layout.js';
 import {paintNodeGlyph} from './node-glyph.js';
-import {labelCandidates,labelObstacles,projectMarkerRadius} from './labels.js';
-import {packCanvasLabels,paintCanvasLabels} from './label-painter.js';
+import {paintProjectBlocks} from './project-block-renderer.js';
 const monthNames=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const historyDateLabel=iso=>iso.slice(8,10)+'/'+monthNames[Number(iso.slice(5,7))-1];
 const short=(text,n)=>text.length>n?text.slice(0,n-1)+'…':text;
 function line(c,a,b){c.beginPath();c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);c.stroke();}
 function dot(c,x,y,r){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();}
-const inside=(edge,b)=>edge.minX<=b.maxX&&edge.maxX>=b.minX&&edge.minY<=b.maxY&&edge.maxY>=b.minY;
 const intersects=(a,b)=>a.left<b.right&&a.right>b.left&&a.top<b.bottom&&a.bottom>b.top;
 const clamp01=n=>Math.max(0,Math.min(1,n));
 function fitTagName(c,value,width){
@@ -84,9 +82,9 @@ function paintHistoryTags(c,notes,world,scale,width,height,theme,alphaFor,reserv
   return hits;
 }
 
-export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme,kind,{motion=null,now=performance.now(),reducedMotion=false,reserved=[],resolveOverlay=null,resolveReferences=null,focusProgress=0}={}){
+export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme,kind,{motion=null,now=performance.now(),reducedMotion=false,reserved=[],resolveOverlay=null,resolveReferences=null,resolveProjectRegions=null,focusProgress=0}={}){
   c.setTransform(dpr,0,0,dpr,0,0);c.fillStyle=theme.background;c.fillRect(0,0,width,height);
-  if(!scene){motion?.reset();resolveOverlay?.(null,[]);resolveReferences?.([]);return;}
+  if(!scene){motion?.reset();resolveOverlay?.(null,[]);resolveReferences?.([]);resolveProjectRegions?.([]);return;}
   const scale=camera.scale,bounds=camera.bounds(width,height),world=(x,y)=>camera.worldToScreen(x,y);
   c.font=theme.font;c.textAlign='center';c.textBaseline='top';c.lineWidth=1;
   let selectedAnchor=null;
@@ -145,37 +143,5 @@ export function drawAtlas(c,scene,index,camera,selectedId,width,height,dpr,theme
     resolveReferences?.(referenceRegions);
     return;
   }
-  const visible=index.query(bounds,130/scale).filter(n=>n.kind==='project'||n.kind==='structure'||scale>=.18||n.id===selectedId);
-  // Containment and dependency remain visually different; dependency edges appear at detail zoom.
-  c.globalAlpha=1-.72*focus;c.strokeStyle=theme.edge;c.beginPath();
-  for(const edge of scene.edges)if(edge.kind==='hierarchy'&&scale>=.18&&inside(edge,bounds)){
-    const a=world(edge.from.x,edge.from.y),b=world(edge.to.x,edge.to.y);c.moveTo(a.x,a.y);
-    if(edge.from.kind==='project'&&edge.to.kind==='ticket'){
-      const trunk=world(edge.from.x+65,edge.to.y-38);c.lineTo(trunk.x,a.y);c.lineTo(trunk.x,trunk.y);c.lineTo(b.x,trunk.y);
-    }else if(edge.from.kind==='structure'&&edge.to.kind==='structure')c.lineTo(a.x,b.y);
-    else if(edge.from.kind==='structure'&&edge.to.kind==='project')c.lineTo(a.x,b.y);
-    c.lineTo(b.x,b.y);
-  }
-  c.stroke();
-  if(scale>=.65){
-    c.strokeStyle='#f3c879';c.setLineDash([4,5]);c.beginPath();
-    for(const edge of scene.edges)if(edge.kind==='dependency'&&inside(edge,bounds)){const a=world(edge.from.x,edge.from.y),b=world(edge.to.x,edge.to.y);c.moveTo(a.x,a.y);c.lineTo(b.x,b.y);}
-    c.stroke();c.setLineDash([]);
-  }
-  for(const node of visible){
-    const p=world(node.x,node.y),chosen=node.id===selectedId,r=projectMarkerRadius(node,scale),alpha=alphaFor(node);
-    c.globalAlpha=alpha;
-    if(node.kind==='structure')c.globalAlpha=.72*alpha;
-    paintNodeGlyph(c,node,p.x,p.y,r,theme);
-    c.globalAlpha=alpha;
-    if(chosen){setSelectedAnchor(p,r+8);c.strokeStyle=theme.selection;c.lineWidth=2;c.beginPath();c.arc(p.x,p.y,r+6,0,Math.PI*2);c.stroke();c.lineWidth=1;}
-  }
-  c.globalAlpha=1;motion?.beginFrame(now,{reducedMotion});
-  const candidates=labelCandidates(visible,camera,selectedId,width,height,false,motion);
-  const obstacles=labelObstacles(visible,camera,selectedId);
-  const labels=packCanvasLabels(c,candidates,width,height,theme,{reserved,obstacles});
-  for(const label of labels)if(label.selected)include(label.box);
-  const overlay=resolveOverlay?.(selectedAnchor,labels.flatMap(label=>label.lines.map(line=>line.box)))??null;
-  paintCanvasLabels(c,labels,theme,{motion,overlay,alphaFor});
-  motion?.endFrame();
+  paintProjectBlocks(c,scene,index,camera,selectedId,width,height,theme,{motion,now,reducedMotion,reserved,focus,resolveOverlay,resolveRegions:resolveProjectRegions});
 }

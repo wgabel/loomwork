@@ -17,11 +17,12 @@ export function canvasContextActions(layer,{node=null,model=null,writable=false,
   }else if(layer==='projects'&&['project','ticket'].includes(node.kind)){
     ids=atlasContextActions(node,writable,layer);
     if(writable)ids.splice(ids.indexOf('explore'),0,'create-note');
+    if(node.kind==='project'&&node.total>0)ids.push('toggle-project');
   }else if(layer==='notes'&&['note','meeting','decision'].includes(node.kind)){
     ids=atlasContextActions(node,writable,layer);
     ids.splice(ids.indexOf('explore'),0,'read-context',...(writable?['delete-note']:[]));
   }
-  return ids.map(id=>({id,label:id==='edit-work'?(node.kind==='project'?'Edit project':'Edit task'):labels[id]}));
+  return ids.map(id=>({id,label:id==='edit-work'?(node.kind==='project'?'Edit project':'Edit task'):id==='toggle-project'?(node.collapsed?'Expand tasks':'Collapse tasks'):labels[id]}));
 }
 
 /** One canvas popover for every layer and entity. Only root creation
