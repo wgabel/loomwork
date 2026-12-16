@@ -184,6 +184,9 @@ function contextAction(action,id){
   }
   if(id==null||session.workspace?.selectedId!==id)return;
   if(contextToolbar.editing&&!closeContextEditor({restoreFocus:false}))return;
+  if(action==='create-project'||action==='create-note'){
+    atlas.createForNode(action==='create-project'?'project':'history',id);return;
+  }
   if(['edit','add','relationships'].includes(action)){openContextEditor(action,id);return;}
   if(action==='explore'){toggleEntityFocus(id);return;}
   if(action==='focus'){focus(id);return;}
