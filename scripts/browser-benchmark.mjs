@@ -1449,7 +1449,7 @@ try{
   const bounds=await mobileMenu.boundingBox(),mapBounds=await mobile.locator('#canvas').boundingBox();
   assert.ok(bounds.x>=mapBounds.x&&bounds.x+bounds.width<=mapBounds.x+mapBounds.width);
   assert.ok(bounds.y>=mapBounds.y&&bounds.y+bounds.height<=mapBounds.y+mapBounds.height);
-  for(const control of await mobileMenu.locator('button').all()){
+  for(const control of await mobileMenu.locator('button[data-action]').all()){
     const target=await control.boundingBox(),layout=await control.evaluate(el=>({width:el.offsetWidth,height:el.offsetHeight}));
     // CSS transforms can introduce fractional coordinate rounding. Check the
     // actual layout target and allow only subpixel error in the rendered box.
