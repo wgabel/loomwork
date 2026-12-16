@@ -11,6 +11,8 @@ export function contextActions(model,writable){
   if(writable){
     actions.push('edit');
     if(model.actions.length)actions.push('add');
+    if(model.work?.canCreateProject)actions.push('create-project');
+    actions.push('create-note');
   }
   if(model.contextCounts?.projects)actions.push('projects');
   if(model.contextCounts?.history)actions.push('history');
@@ -50,6 +52,8 @@ const definitions={
   'edit-color':['Color','Edit selected color','M12 3a9 9 0 1 0 0 18h1a2 2 0 0 0 1-3.7 2 2 0 0 1 1-3.7h2a4 4 0 0 0 4-4C21 6 17 3 12 3z M7 11h.01M10 7h.01M15 7h.01'],
   edit:['Rename','Edit selected entity','M4 20l4-1 12-12-3-3L5 16z M14 7l3 3'],
   add:['Add child','Add to selected entity','M12 5v14M5 12h14'],
+  'create-project':['Create project','Create project','M3 7H9L11 9H21V20H3Z M12 11V17 M9 14H15'],
+  'create-note':['Create note','Create note','M5 3H14L19 8V21H5Z M14 3V8H19 M12 11V17 M9 14H15'],
   explore:['Explore','Explore selected entity','M8 3H3v5M16 3h5v5M3 16v5h5M21 16v5h-5M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0'],
   focus:['Focus','Focus selected hierarchy','M8 4H4v4M16 4h4v4M4 16v4h4M20 16v4h-4'],
   projects:['Projects','Show related projects','M3 7H9L11 9H21V20H3Z M3 7V4H9L11 6H21V9'],

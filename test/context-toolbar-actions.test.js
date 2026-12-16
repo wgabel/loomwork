@@ -2,11 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {contextActions,atlasContextActions} from '../src/presentation/context-toolbar.js';
 
-const model=(actions=[],canAddExternal=false)=>({node:{id:'selected',name:'Selected'},actions,canAddExternal});
-test('editable nodes expose only discovered child creation, rename and navigation',()=>{
-  assert.deepEqual(contextActions(model([{type:'add'}]),true),['edit','add','focus']);
+const model=(actions=[],canAddExternal=false)=>({node:{id:'selected',name:'Selected'},actions,canAddExternal,work:{canCreateProject:true}});
+test('editable nodes expose rename, child creation, project creation, note creation and navigation',()=>{
+  assert.deepEqual(contextActions(model([{type:'add'}]),true),['edit','add','create-project','create-note','focus']);
   assert.deepEqual(contextActions(model([{type:'add'}]),false),['focus']);
-  assert.deepEqual(contextActions(model([],true),true),['edit','focus']);
+  assert.deepEqual(contextActions(model([],true),true),['edit','create-project','create-note','focus']);
 });
 test('atlas selections do not expose More or secondary actions',()=>{
   assert.deepEqual(atlasContextActions({kind:'project'},true),['edit-work','add-task','explore']);

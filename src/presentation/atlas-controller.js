@@ -225,6 +225,19 @@ export class AtlasController {
     this.lastAnchor=undefined;
     return this.deck.go(layer);
   }
+  /** Open the established creation flow with the explicit Structure origin. */
+  createForNode(kind,nodeId){
+    const workspace=this.getWorkspace();
+    if(this.deck.active!=='companies'||!this.getEditState().writable||
+       !['project','history'].includes(kind)||workspace?.selectedId!==nodeId||
+       !workspace.organization.get(nodeId))return false;
+    const layer=kind==='project'?'projects':'notes';
+    if(!this.openNodeContext(nodeId,layer))return false;
+    if(kind==='history'&&this.historyScope==='all')
+      this.changeScope(defaultContextScope(workspace.organization,{type:'node',id:nodeId}));
+    this.beginCreation(kind,null,nodeId);
+    return true;
+  }
   returnToAnchor(ref){
     if(ref.type==='node'&&this.getWorkspace().selectedId===ref.id)return this.deck.go('companies');
     if(ref.type!=='node'&&this.maps.projects.selectedId===ref.id)return this.deck.go('projects');
@@ -325,18 +338,18 @@ export class AtlasController {
     const anchor={left:r.left-canvas.left,top:r.top-canvas.top,right:r.right-canvas.left,bottom:r.bottom-canvas.top};
     return this.toolbar.creationPosition(anchor,map.contextBounds(reserved));
   }
-  beginCreation(kind,projectId=null){
+  beginCreation(kind,projectId=null,nodeId=null){
     this.feedback();
     const layer=kind==='history'?'notes':'projects',map=this.maps[layer];
     if(!this.getEditState().writable||this.deck.active!==layer)return;
     if(kind==='task'&&!this.getWorkspace().organization.work.project(projectId))return;
     if(this.toolbar?.editing){
-      this.closeContextEditor({restoreFocus:false,next:()=>{if(this.deck.active===layer)this.beginCreation(kind,projectId);}});return;
+      this.closeContextEditor({restoreFocus:false,next:()=>{if(this.deck.active===layer)this.beginCreation(kind,projectId,nodeId);}});return;
     }
     if(this.toolbar?.editorTransitioning||!this.canLeave())return;
     this.setTaskPanel(null);map.leaveFocus({restore:true});
     const returnId=map.selectedId;
-    this.creation={kind,projectId,returnId};this.detailKey=null;
+    this.creation={kind,projectId,returnId,nodeId};this.detailKey=null;
     // A task is anchored to its real parent. Standalone creation instead
     // opens from its explicit header control, even on an empty map.
     map.selectedId=kind==='task'?projectId:null;map.correctionPending=false;
@@ -516,7 +529,7 @@ export class AtlasController {
       const status=element('p','','muted');status.setAttribute('role','status');
       const view=this.editorSession.beginView({writable:true,revision:edit.revision,announce:message=>{status.textContent=message;}});
       const common={view,run:(command,dirty)=>this.editorSession.run(view,command,dirty),findNodes:(query,include)=>findWorkNodes(org,query,include),onSaved:id=>this.creationSaved('projects',id),onCancel:()=>this.cancelCreation()};
-      const project=org.work.project(creation.projectId),ownerId=this.projectScope==='all'?org.rootId:(this.anchor??org.rootId);
+      const project=org.work.project(creation.projectId),ownerId=creation.nodeId??(this.projectScope==='all'?org.rootId:(this.anchor??org.rootId));
       const editor=creation.kind==='project'?projectEditor({...common,ownerId,allowOwner:true,allowParticipants:true}):taskEditor({...common,projectId:project.id,projectTitle:project.title,assigneeId:project.ownerId,allowAssignee:true});
       root.replaceChildren(element('h2',creation.kind==='project'?'New project':'New task'),editor,status);return;
     }
@@ -524,7 +537,7 @@ export class AtlasController {
       const org=this.getWorkspace().organization,entry=!this.creation&&node?org.history.get(node.id):null;
       const status=element('p','','muted');status.setAttribute('role','status');
       const view=this.editorSession.beginView({writable:true,revision:edit.revision,announce:message=>{status.textContent=message;}});
-      const refs=this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor];
+      const refs=this.creation?.nodeId?[{type:'node',id:this.creation.nodeId}]:this.historyScope==='all'||!this.historyAnchor?[]:[this.historyAnchor];
       const editor=historyEditor({organization:org,entry,initialReferences:refs,view,loadImage:this.loadImage,session:this.editorSession,onSaved:id=>this.historySaved(id),onCancel:!entry?()=>this.cancelCreation():null});
       root.replaceChildren(element('h2',entry?.title??'New history entry'),editor,status);return;
     }
