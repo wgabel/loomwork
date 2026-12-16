@@ -2,6 +2,7 @@ import {createDemo,createPartnerDemo} from './infrastructure/demo.js';
 import {WorkspaceSession} from './application/workspace.js';
 import {isSpatialProjection} from './canvas/projections.js';
 import {ProjectionTransition} from './canvas/morph.js';
+import {LayerCanvasMorph,screenScene} from './canvas/layer-canvas-morph.js';
 import {ForceStructure} from './canvas/force-structure.js';
 import {project} from './canvas/projections.js';
 import {OrganizationClient} from './application/organization-client.js';
@@ -33,6 +34,7 @@ import {loadLayout,saveLayout} from './infrastructure/layout-storage.js';
 
 const byId=id=>document.getElementById(id);
 const canvas=byId('canvas'), camera=new Camera(),renderer=new CanvasRenderer(canvas,readCanvasTheme(document.documentElement));
+const layerMorph=new LayerCanvasMorph(canvas,readCanvasTheme(document.documentElement));
 let width=1,height=1;
 let dragBinding=null,activeDrag=null,contextSelected=false,hoveredId=null;
 const explorationMotion=new RevealMotion();
@@ -42,9 +44,10 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const labelsAnimating=()=>byId('atlas-stage').dataset.layer==='companies'&&renderer.labelsAnimating;
 const viewport=new ViewportRuntime(camera,{
   boundedCamera:true,
-  onState:state=>{canvas.dataset.cameraTransition=state;},
+  onState:state=>{if(byId('atlas-stage').dataset.layer==='companies')canvas.dataset.cameraTransition=state;},
   draw:now=>{
-    if(document.hidden)return false;
+    if(document.hidden||byId('atlas-stage').dataset.layer!=='companies')return false;
+    if(layerMorph.paint(now))return true;
     if(transition.active){const running=transition.advance(now);return running||cameraMotion.active||labelsAnimating()||explorationMotion.active||(byId('atlas-stage').dataset.layer==='companies'&&contextToolbar.animating);}
     if(folder.visible){
       if(byId('atlas-stage').dataset.layer!=='companies')return false;
@@ -132,7 +135,7 @@ function hideFolder(){
 const toolbarExclusions=[...document.querySelectorAll('.atlas-rail, .atlas-rail .rail-label, [data-surface=companies] .canvas-controls, #relationship-legend, #navigation-panel')];
 function focusActiveViewport(){
   const layer=byId('atlas-stage').dataset.layer;
-  byId(layer==='companies'?(folder.visible?'folder-grid':'canvas'):layer==='projects'?'project-canvas':'history-canvas').focus({preventScroll:true});
+  byId(layer==='companies'&&folder.visible?'folder-grid':'canvas').focus({preventScroll:true});
 }
 function announceWorkspace(message='',state=''){
   const output=byId('workspace-action-status');output.textContent=message;output.dataset.state=state;output.title=message;
@@ -254,11 +257,11 @@ function resolveContextToolbar(anchor,labels,reserved){
   contextToolbar.configureViewport(bounds);
   return contextToolbar.position(anchor,bounds,reserved,labels);
 }
-const atlas=new AtlasController({root:byId('atlas-stage'),loadImage:(noteId,imageId)=>client.getImage(noteId,imageId),getWorkspace:()=>session.workspace,structureAnchorPoint,onSelection:()=>navigation.revealSelection(),canChangeLayer,onReturn:()=>{
+const atlas=new AtlasController({root:byId('atlas-stage'),loadImage:(noteId,imageId)=>client.getImage(noteId,imageId),getWorkspace:()=>session.workspace,structureAnchorPoint,structureScene:()=>folder.visible?null:screenScene(viewport.scene,camera,'companies',width,height),layerMorph,onSelection:()=>navigation.revealSelection(),canChangeLayer,onReturn:()=>{
   contextToolbar.mount(companySurface);
   if(session.workspace?.selectedId!=null){const model=describeEntity(session.workspace.organization,session.workspace.selectedId);contextToolbar.setEntity(model,isWritable(),{explore:spatial()});}else contextToolbar.hide();
-  if(folder.visible&&folder.scene)showFolder();else invalidate();
-},onLayerChange:()=>{announceWorkspace();leaveEntityFocus({restore:true});cancelLayoutDrag();contextToolbar.hide();layerPortals.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,feedback:announceWorkspace,getEditState:()=>({revision:session.revision,writable:isWritable()})});
+  resize();if(folder.visible&&folder.scene)showFolder();else viewport.invalidate();
+},onLayerChange:()=>{if(transition.active){const target=transition.target;transition.cancel();viewport.setScene(target);canvas.dataset.transition='idle';}announceWorkspace();leaveEntityFocus({restore:true});cancelLayoutDrag();contextToolbar.hide();layerPortals.hide();renderer.resetLabels();},navigateOrganization,execute:executeCommand,toolbar:contextToolbar,feedback:announceWorkspace,getEditState:()=>({revision:session.revision,writable:isWritable()})});
 /** Return a marker in surface-local coordinates; the anchor adapter converts
  * to stage geometry before/after layer transforms. */
 function structureAnchorPoint(id){
@@ -326,6 +329,9 @@ function fitCamera(target,forView) {
 function animateProjection(reason,anchorId=null,options={}){
   if(!viewport.scene)return;
   cancelTransition();
+  if(byId('atlas-stage').dataset.layer!=='companies'){
+    viewport.setScene(makeScene(reason,options));updatePanels();return;
+  }
   if(reason==='view'||reason==='overview')leaveEntityFocus();
   if(reason!=='focus'&&reason!=='view')contextFocus=false;
   // Native table expansion is immediate: scroll and row focus are preserved.
@@ -534,7 +540,7 @@ function updatePanels(targetScene=viewport.scene) {
     }
     inspector.render(model,{writable,revision:session.revision,color:organizationColor(org,node.id),layout:{enabled:layoutEnabled(node.id),pinned:Boolean(layoutPrefs().get(node.id,node.parentId)?.world),spatial:spatial()}});
   }else if(byId('atlas-stage').dataset.layer==='companies')contextToolbar.hide();
-  if(folder.visible&&view()==='folder'&&!transition.target)showFolder();
+  if(byId('atlas-stage').dataset.layer==='companies'&&folder.visible&&view()==='folder'&&!transition.target)showFolder();
   atlas.update();
 }
 function updateSearch() {
@@ -596,12 +602,12 @@ function orbitAt(point,options={}){
   return nearest;
 }
 canvas.addEventListener('pointermove',event=>{
-  if(event.pointerType!=='mouse'||event.buttons||activeDrag||transition.active||!session.workspace||!spatial())return;
+  if(byId('atlas-stage').dataset.layer!=='companies'||layerMorph.active||event.pointerType!=='mouse'||event.buttons||activeDrag||transition.active||!session.workspace||!spatial())return;
   const rect=canvas.getBoundingClientRect(),id=hit({x:event.clientX-rect.left,y:event.clientY-rect.top})?.id??null;
   if(id!==hoveredId){hoveredId=id;invalidate();}
 });
 canvas.addEventListener('pointerleave',()=>{if(hoveredId!==null){hoveredId=null;invalidate();}});
-const structureGesturesEnabled=()=>byId('atlas-stage').dataset.layer==='companies'&&spatial()&&!folder.visible&&explorationId===null&&!contextToolbar.editing;
+const structureGesturesEnabled=()=>byId('atlas-stage').dataset.layer==='companies'&&!layerMorph.active&&spatial()&&!folder.visible&&explorationId===null&&!contextToolbar.editing;
 const canOpenRootMenu=()=>structureGesturesEnabled()&&isWritable()&&!transition.active&&!contextToolbar.editorTransitioning&&!inspector.busy;
 function showRootMenu(point){
   if(!canOpenRootMenu())return false;
@@ -633,6 +639,7 @@ canvas.addEventListener('contextmenu',event=>{
 // the active selection without sending a second request or stealing input.
 document.addEventListener('keydown',event=>{
   if(event.target?.closest?.('dialog[data-screenshot-viewer]'))return;
+  if(event.key==='Escape'&&atlas.taskEditorOpen){event.preventDefault();event.stopImmediatePropagation();atlas.closeTaskPanel();return;}
   if(event.key==='Escape'&&(contextToolbar.editing||contextToolbar.editorTransitioning)){event.preventDefault();event.stopImmediatePropagation();closeContextEditor();}
 },true);
 document.addEventListener('keydown',event=>{
@@ -661,6 +668,7 @@ bindViewportControls(byId('organization-canvas-controls'),{fit,zoom:factor=>{
   cancelLayoutDrag();beginManipulation();viewport.zoom(factor);invalidate();
 }});
 const resize=()=>{
+  if(byId('atlas-stage').dataset.layer!=='companies')return;
   const rect={width:canvas.clientWidth,height:canvas.clientHeight};
   const first=width===1&&height===1;
   const changed=rect.width!==width||rect.height!==height,retarget=changed&&(cameraMotion.active||(contextFocus&&transition.active&&spatial()));
@@ -688,5 +696,5 @@ document.addEventListener('visibilitychange',()=>{
   for(const map of Object.values(atlas.maps)){map.motion.resetClock();map.exploration.resetClock();if(!document.hidden&&map.active)map.invalidate();}
   if(document.hidden)viewport.cancelFrame();else viewport.invalidate();
 });
-reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches){transition.finishImmediately();cameraMotion.finishImmediately();explorationMotion.finishImmediately();for(const map of Object.values(atlas.maps)){map.motion.finishImmediately();map.exploration.finishImmediately();if(map.active)map.invalidate();}}viewport.invalidate();});
+reducedMotion.addEventListener('change',()=>{if(reducedMotion.matches){layerMorph.cancel();transition.finishImmediately();cameraMotion.finishImmediately();explorationMotion.finishImmediately();for(const map of Object.values(atlas.maps)){map.motion.finishImmediately();map.exploration.finishImmediately();if(map.active)map.invalidate();}}viewport.invalidate();});
 loadDemo();

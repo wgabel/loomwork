@@ -42,7 +42,7 @@ export function fixedContextToolbar(anchor,size,viewport){
   const side=viewport.side??(w>=600?'right':'bottom');
   const clamp=(n,min,max)=>Math.max(min,Math.min(max,n));
   return {side,left:side==='right'?anchor.right+gap:clamp((anchor.left+anchor.right-size.width)/2,viewport.left+gap,viewport.right-gap-size.width),
-    top:side==='bottom'?anchor.bottom+gap:clamp((anchor.top+anchor.bottom-size.height)/2,viewport.top+gap,viewport.bottom-gap-size.height)};
+    top:side==='bottom'?Math.max(viewport.top+gap,anchor.bottom+gap):clamp((anchor.top+anchor.bottom-size.height)/2,viewport.top+gap,viewport.bottom-gap-size.height)};
 }
 /** Translate a target camera only; caller owns timing and reserves chrome. */
 export function accommodateContextCamera(camera,node,viewport,size,extent,{focus=false}={}){
@@ -73,7 +73,18 @@ export function contextViewportBounds(width,height,reserved=[]){
   const rail=reserved.filter(r=>r.right>=width-75&&r.top<height*.72&&r.bottom>height*.28&&r.bottom-r.top<height*.8);
   const bottom=reserved.filter(r=>r.top>height*.72&&r.bottom>=height-75);
   const right=Math.max(Math.min(100,width),Math.min(width,...rail.map(r=>r.left)));
-  return {left:0,top:0,right,bottom:Math.max(Math.min(100,height),Math.min(height,...bottom.map(r=>r.top))),side:width>=600?'right':'bottom'};
+  const usableBottom=Math.max(Math.min(100,height),Math.min(height,...bottom.map(r=>r.top)));
+  // A shared full-height canvas now extends behind the previous-layer bars.
+  // Reserve contiguous full-width chrome at the top, just as we reserve the
+  // rail and bottom controls. Partial-width labels are not full-width bars.
+  let top=0;
+  const header=reserved.filter(r=>r.left<=1&&r.right>=width-1&&r.bottom>0&&r.top<height).sort((a,b)=>a.top-b.top);
+  for(const r of header){
+    if(r.top>top+1)break;
+    top=Math.max(top,r.bottom);
+  }
+  top=Math.min(top,Math.max(0,usableBottom-Math.min(100,height)));
+  return {left:0,top,right,bottom:usableBottom,side:width>=600?'right':'bottom'};
 }
 
 

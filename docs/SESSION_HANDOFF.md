@@ -1,3 +1,9 @@
+# Current handoff — 2026-12-16
+
+A review branch begins the unified canvas migration and hierarchy-preserving Projects layout. See [the staged plan](superpowers/plans/2026-12-16-unified-atlas.md). The branch also implements an animated editable-task split, using the existing form and revision guards. Full shared runtime consolidation remains follow-up work. Local test/benchmark execution blocked by repository clone DNS. CI on the initial slice found a project-focus bounds regression and a camera-zoom restoration regression; the follow-up commit fits the owner ancestry and freezes inactive camera motion. CI for b3ca097 passed the unit/architecture/build/benchmark job but timed out in the browser task click. The project toolbar was still using the right-side placement from the former vertical task layout; use a bottom anchor for projects. The browser test now samples the actual settled camera and asserts that the rendered task marker is not occluded before clicking. Verify the latest head before merge.
+
+---
+
 # Session handoff
 
 Updated: 2026-12-09.
@@ -377,3 +383,11 @@ User requested two additional direct actions on selected nodes. Editable Structu
 
 ### PR #100 CI follow-up
 Run 49747276616: unit tests, architecture, benchmark, Pages build and syntax passed; browser failed at direct project save (409, then timeout at line 694). The fixture test only waited for the earlier link to synchronize, although three later work commands had changed the revision. The new flow can reach its editor before the final poll. Wait for the final assigned work item in the browser's own inspector, and assert the project's actual request revision and HTTP success. Do not retry stale revisions automatically or weaken domain conflict handling. Browser rerun required.
+
+
+### Unified atlas merge reconciliation (2026-12-16)
+Merged main's direct project/note creation and revision-synchronized browser coverage into PR #101 while retaining one canvas, animated task split and rendered-position probes. User requires normal, never draft PRs; AGENTS.md records this rule. CI must verify the combined branch.
+
+
+### PR #101 browser failure after main reconciliation (2026-12-16)
+Run 49751328178: test job passed; browser completed the main atlas flows but the inline screenshot note scenario failed at note-editor-browser-check.mjs:211. Playwright reported that the previous Structure landmark intercepted the editor Back button. The single full-height canvas now includes the top landmark strip, unlike the former vertically offset surfaces. The existing contextual viewport calculation excluded the rail and bottom controls but not top bars. Reserve contiguous full-width top chrome and clamp bottom-side editor placement to the usable top boundary; keep the existing real browser click and add unit coverage for desktop and narrow layouts. Latest CI still required.

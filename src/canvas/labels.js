@@ -8,7 +8,7 @@ import {orbitMarks} from './context-portals.js';
  */
 // Spatial priority depends only on structural position / marker size.
 const isRoot=n=>n.root===true;
-const identityThreshold=n=>n.kind==='project'||isRoot(n)?0:n.kind==='ticket'?6:n.radius>=22?8:n.radius>=13?9:6;
+const identityThreshold=n=>n.kind==='project'||n.kind==='structure'||isRoot(n)?0:n.kind==='ticket'?6:n.radius>=22?8:n.radius>=13?9:6;
 const labelPriority=n=>n.kind==='project'||isRoot(n)?1:n.kind==='ticket'||n.radius>=22?2:n.radius>=13?3:4;
 
 function semanticDetails(node,level,showWork,selected){

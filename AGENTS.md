@@ -12,7 +12,7 @@ Read [docs/PROJECT_CONTEXT.md](docs/PROJECT_CONTEXT.md) first for the complete p
 - Layout and data generation must be deterministic. Benchmark before changing render technology. Canvas2D is a baseline, not a guarantee of performance.
 - Test invariants, invalid input, camera math, scene generation and interaction regressions. Run npm test and npm run benchmark; report actual results, never assume success. Keep CI green before merge.
 - Keep secrets, actual employee records, access tokens and customer data out of demo fixtures and public deployments.
-- Use small reviewable pull requests, update documentation when contracts change, and avoid speculative features. No production authorization may rely on hidden canvas nodes.
+- Use small reviewable pull requests, update documentation when contracts change, and avoid speculative features. Always open normal (non-draft) pull requests; if a PR is already a draft, mark it ready for review. Report failing or pending checks explicitly rather than using draft status. No production authorization may rely on hidden canvas nodes.
 
 ## Approved visual memory direction (2026-12-10)
 
