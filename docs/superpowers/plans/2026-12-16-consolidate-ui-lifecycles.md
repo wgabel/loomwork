@@ -88,3 +88,7 @@ Mention acceptance — Structure capture and History create/edit share historyEd
 ### Structure navigation reuse
 
 Projects and Notes links now use the same scene, physics, renderer, picking and placement commands as Structure leaves. Verify both spatial projections in test/layer-nodes.test.js and the parent-scoped navigation round trip in scripts/browser-benchmark.mjs. No per-selection overlay or separate arc hit test remains.
+
+### Touch disclosure reuse
+
+Touch and mouse focus share the same Structure focus callback. Branch commands from the context menu and folder chevrons use the same toggle function. Only Structure enables double-tap. Verify gesture cancellation in contextual-focus.test.js and the full interaction in browser-benchmark.mjs.

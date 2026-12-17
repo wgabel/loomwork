@@ -1,8 +1,11 @@
 /** Pointer gestures use CSS pixels, independent of DPR and graph representation.
  * A pinch never becomes a click. Optional node drag is armed on mouse down or touch hold.
  */
-export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},beginManipulation=()=>{},enabled=()=>true,dragCandidate=()=>null,beginNodeDrag=()=>null,contextMenu=null}) {
+export function bindCanvas(canvas,{camera,invalidate,pick,focus,doubleTap=false,deselect=()=>{},beginManipulation=()=>{},enabled=()=>true,dragCandidate=()=>null,beginNodeDrag=()=>null,contextMenu=null}) {
   const pointers=new Map();
+  // Keep the first identity across the selection tween. A new pointer
+  // consumes the pending tap even if it later cancels, pans or pinches.
+  let pendingTap=null;
   let dragged=false,wasPinch=false,candidate=null,nodeDrag=null,hold=null,pendingMouse=null,firstPick=null,doubleReady=false,backgroundOpened=false,dragArmed=false;
   const position=e=>{const r=canvas.getBoundingClientRect();return {x:(e.clientX-r.left)*canvas.clientWidth/Math.max(1,r.width),y:(e.clientY-r.top)*canvas.clientHeight/Math.max(1,r.height)};};
   const pair=()=>{
@@ -11,7 +14,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
   };
   const clearHold=()=>{if(hold!==null)clearTimeout(hold);hold=null;};
   const cancelNodeDrag=()=>{
-    clearHold();candidate=null;dragArmed=false;
+    pendingTap=null;clearHold();candidate=null;dragArmed=false;
     if(nodeDrag){nodeDrag.cancel();nodeDrag=null;canvas.classList.remove('moving-node');invalidate();}
   };
   const startNodeDrag=()=>{
@@ -21,6 +24,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     return false;
   };
   const down=e=>{
+    const previous=pendingTap;pendingTap=null;
     if(!enabled()||e.button!==0||pointers.has(e.pointerId)||pointers.size>=2)return;
     const p=position(e);
     if(!pointers.size){
@@ -37,7 +41,9 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
         },500);
       }
     }
-    pointers.set(e.pointerId,{...p,startX:p.x,startY:p.y,touch:e.pointerType==='touch'});
+    const touch=e.pointerType==='touch';
+    const repeat=touch&&previous&&e.timeStamp-previous.time<=350&&Math.hypot(p.x-previous.x,p.y-previous.y)<=24;
+    pointers.set(e.pointerId,{...p,startX:p.x,startY:p.y,touch,started:e.timeStamp,repeatId:repeat?previous.id:null});
     canvas.setPointerCapture(e.pointerId);
     if(pointers.size===2){if(backgroundOpened)contextMenu?.dismiss?.();backgroundOpened=false;cancelNodeDrag();wasPinch=true;dragged=true;beginManipulation();}
     canvas.classList.add('dragging');
@@ -60,7 +66,7 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     Object.assign(tracked,p);invalidate();
   };
   const up=e=>{
-    if(!pointers.has(e.pointerId))return;
+    const tracked=pointers.get(e.pointerId);if(!tracked)return;
     const heldNode=dragArmed&&candidate&&!dragged&&!wasPinch;
     pointers.delete(e.pointerId);
     if(pointers.size)return;
@@ -73,7 +79,13 @@ export function bindCanvas(canvas,{camera,invalidate,pick,focus,deselect=()=>{},
     }
     if(enabled()&&!dragged&&!wasPinch&&e.type==='pointerup'){
       if(e.pointerType==='mouse')pendingMouse=position(e);
-      else pick(position(e),{touch:e.pointerType==='touch'});
+      else {
+        const point=position(e);
+        const tap=doubleTap&&tracked.touch&&!heldNode&&e.timeStamp-tracked.started<350;
+        if(tap&&tracked.repeatId!==null){focus(tracked.repeatId);return;}
+        const id=pick(point,{touch:tracked.touch});
+        if(tap&&id!=null)pendingTap={...point,id,time:e.timeStamp};
+      }
     }
   };
   const wheel=e=>{

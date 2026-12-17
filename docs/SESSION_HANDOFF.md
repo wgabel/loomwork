@@ -504,3 +504,7 @@ Only an explicit Structure selection contributes its Projects and Notes links to
 ## Structure arc markers
 
 Restored the original green Projects and amber Notes arcs alongside the selection-only dashed links. Rendering, label exclusions and picking share the painted geometry. Both routes use the same parent-scoped navigation.
+
+## Mobile Structure disclosure
+
+Structure opts into double-tap in bindCanvas and uses the existing focus command with the first tap identity. Long-press release exposes the existing branch toggle through the canvas menu. Browser coverage exercises touch expansion, collapse and reopening.

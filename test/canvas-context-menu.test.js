@@ -33,3 +33,12 @@ test('project disclosure is available from the shared keyboard context menu even
 test('last root does not offer deletion',()=>{
  assert.ok(!ids('companies',{node,model:{...model,canDelete:false},writable:true}).includes('delete-node'));
 });
+
+test('Structure branches expose exactly the current disclosure action, including in read-only demos',()=>{
+  for(const writable of [false,true])for(const collapsed of [false,true]){
+    const target={node:{...node,collapsed},model:{...model,children:['child']},writable};
+    const actions=ids('companies',target);
+    assert.deepEqual(actions.filter(id=>id==='expand'||id==='collapse'),[collapsed?'expand':'collapse']);
+    assert.ok(!ids('companies',{...target,model:{...model,children:[]}}).includes(collapsed?'expand':'collapse'));
+  }
+});
